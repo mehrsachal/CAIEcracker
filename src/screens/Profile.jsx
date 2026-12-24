@@ -6,6 +6,8 @@ export function Profile({ user, profile, setProfile }) {
   const [name, setName] = useState(profile?.display_name || '');
   const [goal, setGoal] = useState(profile?.daily_goal_xp || 30);
   const [msg, setMsg] = useState(null);
+  const [theme, setTheme] = useState(localStorage.getItem('cc.theme') || 'light');
+  const pickTheme = (t) => { setTheme(t); localStorage.setItem('cc.theme', t); document.documentElement.dataset.theme = t; };
   async function save() {
     try {
       const p = await saveProfile(user, { display_name: name, daily_goal_xp: Number(goal) });
@@ -25,6 +27,13 @@ export function Profile({ user, profile, setProfile }) {
             <option value="30">Regular · 30 XP</option>
             <option value="50">Serious · 50 XP</option>
             <option value="100">Intense · 100 XP</option>
+          </select>
+        </label>
+        <label>Appearance
+          <select value={theme} onChange={(e) => pickTheme(e.target.value)}>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+            <option value="auto">Match my phone</option>
           </select>
         </label>
         <Btn class="block" onClick={save}>Save</Btn>

@@ -36,15 +36,25 @@ export async function loadTopics() {
 }
 
 export async function loadReadyCounts() {
-  return check(await sb.rpc('app_ready_counts'));
+  const rows = check(await sb.rpc('app_ready_counts')) || [];
+  return rows.map(([subject_code, topic_id, unit_id, difficulty, component, is_mcq, n]) => ({ subject_code, topic_id, unit_id, difficulty, component, is_mcq, n }));
 }
 
-export async function loadQuestions({ subject, unitId = null, topicId = null, dmin = 1, dmax = 5, limit = 6, mode = 'new', exclude = [] }) {
+export async function loadQuestions({ subject, unitId = null, topicId = null, dmin = 1, dmax = 5, limit = 6, mode = 'new', exclude = [], components = null, kind = null }) {
   return check(await sb.rpc('app_questions', {
     p_subject: subject, p_unit_id: unitId, p_topic_id: topicId, p_dmin: dmin, p_dmax: dmax,
     p_limit: limit, p_mode: mode, p_exclude: exclude,
+    p_components: components && components.length ? components : null, p_kind: kind || null,
   })) || [];
 }
+
+// Paper names per subject (component number -> label).
+export const PAPERS = {
+  '9702': { 1: 'Paper 1 · Multiple choice', 2: 'Paper 2 · AS structured', 3: 'Paper 3 · AS practical', 4: 'Paper 4 · A Level structured', 5: 'Paper 5 · Planning & analysis' },
+  '9701': { 1: 'Paper 1 · Multiple choice', 2: 'Paper 2 · AS structured', 3: 'Paper 3 · AS practical', 4: 'Paper 4 · A Level structured', 5: 'Paper 5 · Planning & analysis' },
+  '9709': { 1: 'Paper 1 · Pure Maths 1', 2: 'Paper 2 · Pure Maths 2', 3: 'Paper 3 · Pure Maths 3', 4: 'Paper 4 · Mechanics', 5: 'Paper 5 · Probability & Statistics 1', 6: 'Paper 6 · Probability & Statistics 2' },
+};
+export const paperShort = (subject, c) => (PAPERS[subject]?.[c] || `Paper ${c}`).split(' · ')[1] || `Paper ${c}`;
 
 export async function loadPapers(subject) {
   return check(await sb.rpc('app_papers', { p_subject: subject })) || [];
@@ -76,21 +86,53 @@ export async function completeSession({ mode, subject, attempts, unitId = null, 
   }));
 }
 
-// Figures: first the qb_assets table (via RPC), then the Storage bucket the pipeline fills.
+// Figures. Image blocks carry {bucket, path} (pipeline scans) or {asset} (older rows, also in qb_assets).
+// Signed URLs are requested in small batches to keep lessons fast.
 const assetCache = new Map();
-export function loadAsset(path) {
-  if (!assetCache.has(path)) {
-    assetCache.set(path, (async () => {
-      try {
-        const { data } = await sb.rpc('app_asset', { p_path: path });
-        if (data && data.b64) return `data:${data.mime || 'image/webp'};base64,${data.b64}`;
-      } catch (_) { /* fall through */ }
-      try {
-        const { data } = await sb.storage.from('qb-question-images').createSignedUrl(path, 3600);
-        if (data && data.signedUrl) return data.signedUrl;
-      } catch (_) { /* no image */ }
+let pending = [];
+let timer = null;
+
+function flush() {
+  const batch = pending; pending = []; timer = null;
+  const byBucket = new Map();
+  batch.forEach((j) => { if (!byBucket.has(j.bucket)) byBucket.set(j.bucket, []); byBucket.get(j.bucket).push(j); });
+  byBucket.forEach(async (jobs, bucket) => {
+    try {
+      const { data, error } = await sb.storage.from(bucket).createSignedUrls([...new Set(jobs.map((j) => j.path))], 3600);
+      if (error) throw error;
+      const map = new Map((data || []).map((d) => [d.path, d.signedUrl]));
+      jobs.forEach((j) => j.resolve(map.get(j.path) || null));
+    } catch (_) {
+      jobs.forEach((j) => j.resolve(null));
+    }
+  });
+}
+
+function signed(bucket, path) {
+  return new Promise((resolve) => {
+    pending.push({ bucket, path, resolve });
+    if (!timer) timer = setTimeout(flush, 25);
+  });
+}
+
+export function loadAsset({ bucket, path, asset }) {
+  const key = `${bucket || ''}|${path || asset || ''}`;
+  if (!assetCache.has(key)) {
+    assetCache.set(key, (async () => {
+      if (path) {
+        const u = await signed(bucket || 'qb-question-images', path);
+        if (u) return u;
+      }
+      if (asset) {
+        const u = await signed('qb-question-images', `pipeline/${asset}`);
+        if (u) return u;
+        try {
+          const { data } = await sb.rpc('app_asset', { p_path: asset });
+          if (data && data.b64) return `data:${data.mime || 'image/webp'};base64,${data.b64}`;
+        } catch (_) { /* no image */ }
+      }
       return null;
     })());
   }
-  return assetCache.get(path);
+  return assetCache.get(key);
 }

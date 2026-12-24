@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { completeSession } from '../api.js';
+import { completeSession, paperShort } from '../api.js';
 import { answerText, autoMark, isAuto, msPoints } from '../marking.js';
 import { Blocks, Btn, Md, diffLabel } from '../ui.jsx';
 
@@ -13,6 +13,9 @@ function partLabel(q) {
   return m ? m[0] : `Q${q.question_no || ''}${q.part || ''}`;
 }
 
+export const isScan = (q) => (q.stem_blocks || []).some((b) => b && b.type === 'image' && b.role === 'scan');
+const msImages = (q) => (q.mark_scheme_blocks || []).filter((b) => b && b.type === 'image');
+
 export function hasAnswer(q, a) {
   if (!a) return false;
   if (q.answer_type === 'mcq') return !!a.option;
@@ -23,9 +26,12 @@ export function hasAnswer(q, a) {
 function AnswerInput({ q, value, onChange, locked }) {
   const t = q.answer_type;
   if (t === 'mcq') {
-    const opts = Array.isArray(q.options) ? q.options : [];
+    let opts = Array.isArray(q.options) && q.options.length ? q.options : ['A', 'B', 'C', 'D'].map((id) => ({ id, blocks: [] }));
+    const lettersOnly = isScan(q) || q.options_layout === 'image';
     return (
-      <div class={`options ${q.options_layout === 'grid' || q.options_layout === 'table' ? 'grid' : ''}`}>
+      <>
+      {lettersOnly && <p class="hint small">Pick the letter of your answer from the options in the question above.</p>}
+      <div class={`options ${lettersOnly ? 'letters' : q.options_layout === 'grid' || q.options_layout === 'table' ? 'grid' : ''}`}>
         {opts.map((o) => {
           const picked = value?.option === o.id;
           const right = locked && o.id === q.correct_answer?.option;
@@ -34,11 +40,12 @@ function AnswerInput({ q, value, onChange, locked }) {
             <button class={`option ${picked ? 'picked' : ''} ${right ? 'right' : ''} ${wrong ? 'wrong' : ''}`} disabled={locked}
               onClick={() => onChange({ option: o.id })}>
               <span class="opt-id">{o.id}</span>
-              <Blocks blocks={o.blocks} class="opt-body" />
+              {!lettersOnly && <Blocks blocks={o.blocks} class="opt-body" />}
             </button>
           );
         })}
       </div>
+      </>
     );
   }
   if (t === 'numeric') {
@@ -53,8 +60,8 @@ function AnswerInput({ q, value, onChange, locked }) {
   const sketch = ['graph', 'sketch', 'practical'].includes(t) || ['sketch', 'drawing'].includes(q.question_type);
   return (
     <div class="written">
-      {sketch && <p class="hint">✏️ Sketch or work this out on paper, then tap Check to mark it.</p>}
-      <textarea rows={sketch ? 2 : 4} placeholder={sketch ? 'Notes (optional)' : 'Write your answer, then mark it against the mark scheme'}
+      <p class="hint">{sketch ? '✏️ Draw this on paper, then tap Check to see the mark scheme.' : '✏️ Work it out on paper or type it here, then tap Check to see the mark scheme.'}</p>
+      <textarea rows={3} placeholder="Your answer (optional)"
         value={value?.text || ''} disabled={locked} onInput={(e) => onChange({ text: e.target.value })} />
     </div>
   );
@@ -62,31 +69,65 @@ function AnswerInput({ q, value, onChange, locked }) {
 
 function QuestionCard({ q, value, onChange, locked }) {
   const hasCtx = Array.isArray(q.context_blocks) && q.context_blocks.length > 0;
+  const refs = Array.isArray(q.ref_blocks) ? q.ref_blocks : [];
   return (
     <div class="qcard">
       <div class="qmeta">
         <span class="chip small">{partLabel(q)}</span>
-        <span class="chip small">{q.marks} mark{q.marks === 1 ? '' : 's'}</span>
+        <span class="chip small">{q.marks || 1} mark{(q.marks || 1) === 1 ? '' : 's'}</span>
         {q.difficulty && <span class={`chip small d${q.difficulty}`}>{diffLabel(q.difficulty)}</span>}
-        {q.topic_title && <span class="chip small ghost">{q.topic_title}</span>}
+        {q.component && <span class="chip small ghost">{paperShort(q.subject_code, q.component)}</span>}
       </div>
-      {hasCtx && <details class="ctx" open><summary>Information for this question</summary><Blocks blocks={q.context_blocks} /></details>}
-      <Blocks blocks={q.stem_blocks} class="stem" />
+      {q.topic_title && <p class="topic-line">{q.topic_title}</p>}
+      <div class="paper-sheet">
+        {hasCtx && <Blocks blocks={q.context_blocks} class="ctx" />}
+        {refs.length > 0 && (
+          <div class="refs">
+            {refs.map((b) => <div class="ref"><p class="small muted">Fig. {b.ref_fig}, from an earlier part of this question</p><Blocks blocks={[b]} /></div>)}
+          </div>
+        )}
+        <Blocks blocks={q.stem_blocks} class="stem" />
+      </div>
       <AnswerInput q={q} value={value} onChange={onChange} locked={locked} />
-      <p class="source muted small">{q.paper_cie_code || q.code}</p>
+      <p class="source muted small">{q.paper_cie_code || ''} · {partLabel(q)}</p>
     </div>
   );
 }
 
-// Mark scheme with tick boxes. Returns marks via onChange.
-export function SelfMark({ q, ticks, setTicks, autoMarks }) {
-  const pts = msPoints(q);
-  const tickable = pts.filter((b) => b.type === 'ms_point');
+// Mark scheme. Scanned mark schemes get a marks stepper; text ones get tick boxes.
+function Stepper({ q, ticks, setTicks }) {
   const max = q.marks || 1;
-  const marks = Math.min(max, tickable.reduce((a, b, i) => a + (ticks.has(i) ? markWeight(b) : 0), 0));
+  const n = Math.min(ticks.size, max);
+  const set = (k) => setTicks(new Set([...Array(Math.max(0, Math.min(max, k))).keys()]));
+  return (
+    <div class="stepper">
+      <span>Marks you earned</span>
+      <div class="stepper-ctl">
+        <button onClick={() => set(n - 1)} aria-label="One mark less">−</button>
+        <b>{n} / {max}</b>
+        <button onClick={() => set(n + 1)} aria-label="One mark more">+</button>
+      </div>
+    </div>
+  );
+}
+
+export function SelfMark({ q, ticks, setTicks, autoMarks }) {
+  const imgs = msImages(q);
+  const pts = msPoints(q).filter((b) => b.type !== 'text' || !imgs.length);
+  const tickable = imgs.length ? [] : pts.filter((b) => b.type === 'ms_point');
+  const max = q.marks || 1;
+  const marks = tickable.length ? Math.min(max, tickable.reduce((a, b, i) => a + (ticks.has(i) ? markWeight(b) : 0), 0)) : Math.min(ticks.size, max);
+  const ans = answerText(q);
   return (
     <div class="selfmark">
-      <div class="model"><b>Answer:</b> <Md text={answerText(q)} inline /></div>
+      {ans && !/^Option /.test(ans) && <div class="model"><b>Answer:</b> <Md text={ans} inline /></div>}
+      {ans && /^Option /.test(ans) && <div class="model"><b>Correct answer:</b> {ans.replace('Option ', '')}</div>}
+      {imgs.length > 0 && (
+        <>
+          <p class="small muted">Mark scheme</p>
+          <div class="paper-sheet ms-sheet"><Blocks blocks={imgs} /></div>
+        </>
+      )}
       {tickable.length > 0 ? (
         <>
           <p class="small muted">{autoMarks != null ? 'Earned some method marks? Tick the points you got.' : 'Tick each mark-scheme point your answer has.'}</p>
@@ -104,23 +145,19 @@ export function SelfMark({ q, ticks, setTicks, autoMarks }) {
               );
             })}
           </ul>
+          <p class="selfmark-total"><b>{marks}</b> / {max} marks</p>
         </>
       ) : (
-        <div class="stepper">
-          <span>Marks you earned</span>
-          <button onClick={() => setTicks(new Set([...Array(Math.max(0, ticks.size - 1)).keys()]))}>−</button>
-          <b>{Math.min(ticks.size, max)}</b>
-          <button onClick={() => setTicks(new Set([...Array(Math.min(max, ticks.size + 1)).keys()]))}>+</button>
-        </div>
+        <Stepper q={q} ticks={ticks} setTicks={setTicks} />
       )}
-      <p class="selfmark-total"><b>{tickable.length ? marks : Math.min(ticks.size, max)}</b> / {max} marks</p>
     </div>
   );
 }
 
 export function selfMarks(q, ticks) {
-  const tickable = msPoints(q).filter((b) => b.type === 'ms_point');
   const max = q.marks || 1;
+  if (msImages(q).length) return Math.min(ticks.size, max);
+  const tickable = msPoints(q).filter((b) => b.type === 'ms_point');
   if (!tickable.length) return Math.min(ticks.size, max);
   return Math.min(max, tickable.reduce((a, b, i) => a + (ticks.has(i) ? markWeight(b) : 0), 0));
 }
@@ -271,14 +308,14 @@ export function Player({ cfg, questions, onExit, onFinished }) {
         <div class={`feedback f-${verdict}`}>
           {verdict === 'good' && <h3>✅ Correct! +{result.marks} mark{result.marks === 1 ? '' : 's'}</h3>}
           {verdict === 'bad' && <h3>{result.skipped ? '⏭ Skipped' : '❌ Not quite'}</h3>}
-          {verdict === 'self' && <h3>{result.skipped ? '⏭ Skipped' : '🧐 Mark your answer'}</h3>}
+          {verdict === 'self' && <h3>{result.skipped ? '⏭ Skipped' : '🧐 Compare with the mark scheme'}</h3>}
           {verdict === 'bad' && (q.marks || 1) > 1 && !result.skipped ? (
             <SelfMark q={q} ticks={tk} setTicks={setTk} autoMarks={0} />
           ) : verdict === 'bad' ? (
-            <div class="model"><b>Answer:</b> <Md text={answerText(q)} inline /></div>
+            <div class="model"><b>Correct answer:</b> <Md text={answerText(q).replace(/^Option /, '')} inline /></div>
           ) : null}
           {verdict === 'self' && !result.skipped && <SelfMark q={q} ticks={tk} setTicks={setTk} />}
-          {verdict === 'self' && result.skipped && <div class="model"><b>Answer:</b> <Md text={answerText(q)} inline /></div>}
+          {verdict === 'self' && result.skipped && <SelfMark q={q} ticks={new Set()} setTicks={() => {}} />}
           <Explain q={q} />
           <Btn class="block" kind={verdict === 'good' ? 'primary' : verdict === 'bad' ? 'danger' : 'primary'} onClick={next} disabled={phase === 'saving'}>
             {phase === 'saving' ? 'Saving…' : i + 1 < total ? 'Continue' : 'Finish'}

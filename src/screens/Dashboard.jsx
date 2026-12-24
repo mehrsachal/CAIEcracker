@@ -1,0 +1,101 @@
+import { useState } from 'preact/hooks';
+import { SUBJECTS, localDate } from '../api.js';
+import { Bar, Btn, Ring } from '../ui.jsx';
+import { QuizSheet, countReady } from './Learn.jsx';
+import { weakSpots } from './Progress.jsx';
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+}
+
+export function Dashboard({ profile, stats, ready, topics, onStart, openSubject, setSubject }) {
+  const [quizFor, setQuizFor] = useState(null);
+  const today = (stats?.daily || []).find((d) => d.day === localDate());
+  const todayXp = Number(today?.xp || 0);
+  const goal = profile?.daily_goal_xp || 30;
+  const bySubject = new Map((stats?.by_subject || []).map((r) => [r.subject_code, r]));
+  const weak = SUBJECTS.flatMap((s) => weakSpots(stats, s.code)).sort((a, b) => a.score - b.score).slice(0, 3);
+  const last = (stats?.recent || [])[0];
+  const name = (profile?.display_name || '').split(' ')[0];
+
+  return (
+    <div class="screen dashboard">
+      <section class="hello">
+        <div>
+          <p class="muted small">{greeting()}{name ? ',' : ''}</p>
+          <h1>{name || 'Welcome'} 👋</h1>
+        </div>
+        <Ring value={todayXp / goal} size={64} stroke={7} color="#58cc02">
+          <span class="ring-big">{Math.min(100, Math.round((todayXp / goal) * 100))}%</span>
+        </Ring>
+      </section>
+
+      <div class="stat-row">
+        <div class="stat-tile"><span>🔥</span><b>{profile?.streak || 0}</b><small>day streak</small></div>
+        <div class="stat-tile"><span>⚡</span><b>{profile?.xp || 0}</b><small>total XP</small></div>
+        <div class="stat-tile"><span>🎯</span><b>{todayXp}/{goal}</b><small>today's XP</small></div>
+      </div>
+
+      {last && (
+        <section class="card continue" onClick={() => setQuizFor(last.subject_code)}>
+          <div>
+            <small class="muted">Pick up where you left off</small>
+            <b>{SUBJECTS.find((s) => s.code === last.subject_code)?.name} · {Number(last.marks_awarded)}/{Number(last.marks_max)} marks last time</b>
+          </div>
+          <span class="go">›</span>
+        </section>
+      )}
+
+      <h3 class="section-title">Your subjects</h3>
+      <div class="subject-cards">
+        {SUBJECTS.map((s) => {
+          const r = bySubject.get(s.code);
+          const n = countReady(ready, { subject: s.code });
+          const acc = r ? Number(r.accuracy) : null;
+          return (
+            <section class="subject-card" style={{ '--accent': s.color }}>
+              <button class="subject-card-top" onClick={() => openSubject(s.code)}>
+                <span class="subject-icon">{s.emoji}</span>
+                <span class="sc-text">
+                  <b>{s.name}</b>
+                  <small class="muted">{r ? `${r.questions} done · ${acc}% of marks` : `${n.toLocaleString()} questions to try`}</small>
+                </span>
+                <span class="go">›</span>
+              </button>
+              <Bar value={acc ?? 0} color="var(--accent)" />
+              <div class="sc-actions">
+                <Btn kind="soft" onClick={() => setQuizFor(s.code)}>Quick quiz</Btn>
+                <Btn kind="ghost" onClick={() => openSubject(s.code)}>Topics</Btn>
+              </div>
+            </section>
+          );
+        })}
+      </div>
+
+      <h3 class="section-title">Focus next</h3>
+      {weak.length ? (
+        <ul class="weak-list card">
+          {weak.map((t) => (
+            <li>
+              <div class="weak-info">
+                <b>{t.topic_title}</b>
+                <small class="muted">{SUBJECTS.find((s) => s.code === t.subject_code)?.short} · {t.marks}/{t.max} marks</small>
+              </div>
+              <Btn kind="soft" onClick={() => onStart({ mode: 'weak', subject: t.subject_code, topicId: t.topic_id, unitId: t.unit_id, dmin: 1, dmax: 5, limit: 6, title: t.topic_title, qmode: Number(t.open_mistakes) ? 'mistakes' : 'new' })}>Practise</Btn>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div class="card empty">
+          <p><b>Start with a quick quiz.</b></p>
+          <p class="muted small">After a few questions, your weakest topics show up here so you know what to practise next.</p>
+          <Btn class="block" onClick={() => setQuizFor(SUBJECTS[0].code)}>Start a quiz</Btn>
+        </div>
+      )}
+
+      <QuizSheet open={!!quizFor} subject={quizFor || SUBJECTS[0].code} ready={ready} topics={topics} setSubject={setSubject}
+        onClose={() => setQuizFor(null)} onStart={(c) => { setQuizFor(null); onStart(c); }} />
+    </div>
+  );
+}

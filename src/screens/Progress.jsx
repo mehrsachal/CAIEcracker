@@ -41,7 +41,7 @@ export function Progress({ subject, stats, topics, ready, profile, onStart }) {
     return { u, acc: x ? Math.round((m / x) * 100) : null, tries: rows.reduce((a, t) => a + Number(t.attempts), 0), ready: countReady(ready, { subject, unitId: u.id }) };
   });
   const untried = byUnit.filter((r) => r.ready > 0 && r.tries === 0);
-  const types = (stats.by_type || []).filter((t) => t.attempts > 0).sort((a, b) => a.accuracy - b.accuracy);
+  const types = (stats.by_type || []).filter((t) => t.attempts > 0 && (!t.subject_code || t.subject_code === subject)).sort((a, b) => a.accuracy - b.accuracy);
 
   // last 35 days activity grid
   const daily = new Map((stats.daily || []).map((d) => [d.day, Number(d.xp)]));
@@ -99,10 +99,10 @@ export function Progress({ subject, stats, topics, ready, profile, onStart }) {
         </section>
       )}
 
-      {(stats.by_difficulty || []).length > 0 && (
+      {(stats.by_difficulty || []).filter((d) => !d.subject_code || d.subject_code === subject).length > 0 && (
         <section class="card">
           <h3>By difficulty</h3>
-          {(stats.by_difficulty || []).map((d) => (
+          {(stats.by_difficulty || []).filter((d) => !d.subject_code || d.subject_code === subject).map((d) => (
             <div class="row-bar"><span>Level {d.difficulty ?? '?'}</span><Bar value={d.accuracy} color={tone(Number(d.accuracy))} /><b>{d.accuracy}%</b></div>
           ))}
         </section>

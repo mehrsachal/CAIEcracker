@@ -45,8 +45,13 @@ export function blockHtml(b) {
       const cap = b.caption ? `<caption>${md(b.caption, true)}</caption>` : '';
       return `<div class="b-table"><table>${cap}${head ? `<thead><tr>${head}</tr></thead>` : ''}<tbody>${rows}</tbody></table></div>`;
     }
-    case 'image':
-      return `<figure class="b-img" data-asset="${escapeHtml(b.asset || '')}"><div class="img-ph">${escapeHtml(b.alt || 'Figure')}</div>${b.caption ? `<figcaption>${md(b.caption, true)}</figcaption>` : ''}</figure>`;
+    case 'image': {
+      const scan = b.role === 'scan' || b.role === 'ms_scan';
+      const ratio = b.w && b.h ? ` style="aspect-ratio:${b.w}/${b.h}"` : '';
+      return `<figure class="b-img ${scan ? 'scan' : ''} ${b.role === 'ms_scan' ? 'ms-scan' : ''}" data-img="${escapeHtml(JSON.stringify({ bucket: b.bucket || null, path: b.path || null, asset: b.asset || null }))}"><div class="img-ph"${ratio}><span class="img-loading"></span></div><div class="img-alt" hidden>${escapeHtml(b.alt || 'Figure')}</div>${b.caption ? `<figcaption>${md(b.caption, true)}</figcaption>` : ''}</figure>`;
+    }
+    case 'ms_text':
+      return '';
     case 'ms_point':
     case 'ms_alt':
       return `<div class="b-text">${md(b.md)}</div>`;

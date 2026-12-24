@@ -6,20 +6,24 @@ import { loadPaper, loadProfile, loadQuestions, loadReadyCounts, loadStats, load
 import { ErrorBox, Spinner } from './ui.jsx';
 import { Auth, NewPassword } from './screens/Auth.jsx';
 import { Learn, TopBar } from './screens/Learn.jsx';
+import { Dashboard } from './screens/Dashboard.jsx';
 import { Papers } from './screens/Papers.jsx';
 import { Player, Results } from './screens/Player.jsx';
 import { Profile } from './screens/Profile.jsx';
 import { Progress } from './screens/Progress.jsx';
 
+document.documentElement.dataset.theme = localStorage.getItem('cc.theme') || 'light';
+
 const TABS = [
-  { id: 'learn', label: 'Learn', icon: '🏠' },
+  { id: 'home', label: 'Home', icon: '🏠' },
+  { id: 'learn', label: 'Learn', icon: '📚' },
   { id: 'papers', label: 'Papers', icon: '📄' },
   { id: 'progress', label: 'Progress', icon: '📊' },
   { id: 'profile', label: 'Profile', icon: '👤' },
 ];
 
 function useHashRoute() {
-  const get = () => (window.location.hash.replace(/^#\/?/, '') || 'learn').split('?')[0];
+  const get = () => (window.location.hash.replace(/^#\/?/, '') || 'home').split('?')[0];
   const [route, setRoute] = useState(get());
   useEffect(() => {
     const f = () => setRoute(get());
@@ -27,7 +31,7 @@ function useHashRoute() {
     return () => window.removeEventListener('hashchange', f);
   }, []);
   const go = useCallback((r) => { window.location.hash = `/${r}`; }, []);
-  return [TABS.some((t) => t.id === route) ? route : 'learn', go];
+  return [TABS.some((t) => t.id === route) ? route : 'home', go];
 }
 
 function App() {
@@ -85,6 +89,7 @@ function Home({ user }) {
       const qs = await loadQuestions({
         subject: cfg.subject, unitId: cfg.unitId ?? null, topicId: cfg.topicId ?? null,
         dmin: cfg.dmin ?? 1, dmax: cfg.dmax ?? 5, limit: cfg.limit ?? 6, mode: cfg.qmode || 'new',
+        components: cfg.components || null, kind: cfg.kind || null,
       });
       if (!qs.length) throw new Error('No questions are ready for that choice yet.');
       setPlay({ cfg, questions: qs });
@@ -105,16 +110,18 @@ function Home({ user }) {
       onFinished={(d) => { setPlay(null); setResult(d); setProfile(d.res.profile); refresh(); }} />;
   }
   if (result) {
-    return <Results data={result} onDone={() => setResult(null)} onRetry={() => { const c = result.cfg; setResult(null); start(c); }} />;
+    return <Results data={result} onDone={() => { setResult(null); window.scrollTo(0, 0); }} onRetry={() => { const c = result.cfg; setResult(null); start(c); }} />;
   }
   if (!topics) return error ? <div class="screen"><ErrorBox error={error} onRetry={boot} /></div> : <Spinner label="Loading your course…" />;
 
   return (
     <div class="app">
-      <TopBar subject={subject} setSubject={setSubject} profile={profile} stats={stats} />
+      {route !== 'home' && route !== 'profile' && <TopBar subject={subject} setSubject={setSubject} profile={profile} stats={stats} />}
       <main>
         {error && <ErrorBox error={error} />}
         {loadingPlay && <div class="overlay"><Spinner label="Getting your questions…" /></div>}
+        {route === 'home' && <Dashboard profile={profile} stats={stats} ready={ready} topics={topics} onStart={start} setSubject={setSubject}
+          openSubject={(c) => { setSubject(c); go('learn'); }} />}
         {route === 'learn' && <Learn subject={subject} topics={topics} ready={ready} stats={stats} profile={profile} onStart={start} go={go} />}
         {route === 'papers' && <Papers subject={subject} stats={stats} onStartPaper={startPaper} />}
         {route === 'progress' && <Progress subject={subject} stats={stats} topics={topics} ready={ready} profile={profile} onStart={start} />}

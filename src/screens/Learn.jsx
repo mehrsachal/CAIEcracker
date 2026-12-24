@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'preact/hooks';
-import { DIFFICULTY, SUBJECTS, localDate } from '../api.js';
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { DIFFICULTY, PAPERS, SUBJECTS, localDate } from '../api.js';
 import { Btn, Ring, Sheet } from '../ui.jsx';
 
 export function subjectUnits(topics, subject) {
@@ -14,10 +14,13 @@ export function subjectUnits(topics, subject) {
   return units.map((u) => ({ ...u, children: kids.get(u.id) || [] }));
 }
 
-export function countReady(ready, { subject, unitId, topicId, dmin = 1, dmax = 5 }) {
+export function countReady(ready, { subject, unitId = null, topicId = null, dmin = 1, dmax = 5, components = null, kind = null }) {
   return ready
-    .filter((r) => r.subject_code === subject && (unitId == null || r.unit_id === unitId) && (topicId == null || r.topic_id === topicId)
-      && (r.difficulty ?? 3) >= dmin && (r.difficulty ?? 3) <= dmax)
+    .filter((r) => (subject == null || r.subject_code === subject)
+      && (unitId == null || r.unit_id === unitId) && (topicId == null || r.topic_id === topicId)
+      && (r.difficulty ?? 3) >= dmin && (r.difficulty ?? 3) <= dmax
+      && (!components || !components.length || components.includes(r.component))
+      && (!kind || (kind === 'mcq' ? r.is_mcq : !r.is_mcq)))
     .reduce((a, r) => a + r.n, 0);
 }
 
@@ -42,51 +45,160 @@ export function TopBar({ subject, setSubject, profile, stats }) {
       <div class="topbar-stats">
         <span class="stat streak" title="Day streak">🔥 {profile?.streak || 0}</span>
         <span class="stat xp" title="Total XP">⚡ {profile?.xp || 0}</span>
-        <Ring value={todayXp / goal} size={34} stroke={4} color="#ff9600"><span class="ring-txt">{Math.min(99, Math.round((todayXp / goal) * 100))}</span></Ring>
+        <Ring value={todayXp / goal} size={34} stroke={4} color="#ff9600"><span class="ring-txt">🎯</span></Ring>
       </div>
-      <Sheet open={pick} onClose={() => setPick(false)} title="Choose a subject">
-        <div class="subject-list">
-          {SUBJECTS.map((x) => (
-            <button class={`subject-row ${x.code === subject ? 'on' : ''}`} onClick={() => { setSubject(x.code); setPick(false); }}>
-              <span class="emoji big">{x.emoji}</span>
-              <span><b>{x.name}</b><br /><small class="muted">{x.code}</small></span>
-            </button>
-          ))}
-        </div>
-      </Sheet>
+      <SubjectSheet open={pick} subject={subject} onPick={(c) => { setSubject(c); setPick(false); }} onClose={() => setPick(false)} />
     </header>
   );
 }
 
-export function Learn({ subject, topics, ready, stats, profile, onStart, go }) {
+export function SubjectSheet({ open, subject, onPick, onClose }) {
+  return (
+    <Sheet open={open} onClose={onClose} title="Choose a subject">
+      <div class="subject-list">
+        {SUBJECTS.map((x) => (
+          <button class={`subject-row ${x.code === subject ? 'on' : ''}`} onClick={() => onPick(x.code)} style={{ '--accent': x.color }}>
+            <span class="subject-icon">{x.emoji}</span>
+            <span><b>{x.name}</b><br /><small class="muted">{x.code}</small></span>
+          </button>
+        ))}
+      </div>
+    </Sheet>
+  );
+}
+
+const KINDS = [
+  { id: null, label: 'All' },
+  { id: 'mcq', label: 'Multiple choice' },
+  { id: 'written', label: 'Written' },
+];
+const LENGTHS = [5, 10, 15];
+
+// One sheet for every quiz: pick paper, question type, difficulty, topic and length.
+export function QuizSheet({ open, onClose, onStart, ready, topics, subject: subj0, unit: unit0 = null, setSubject }) {
+  const [subject, setSubj] = useState(subj0);
+  const [unitId, setUnitId] = useState(unit0?.id ?? null);
+  const [topicId, setTopicId] = useState(null);
+  const [components, setComponents] = useState([]);
+  const [kind, setKind] = useState(null);
+  const [diff, setDiff] = useState('mixed');
+  const [len, setLen] = useState(10);
+  useEffect(() => {
+    if (open) { setSubj(subj0); setUnitId(unit0?.id ?? null); setTopicId(null); setComponents([]); setKind(null); setDiff('mixed'); }
+  }, [open, subj0, unit0?.id]);
+  if (!open) return null;
+  const units = subjectUnits(topics, subject);
+  const unit = units.find((u) => u.id === unitId) || null;
+  const d = DIFFICULTY.find((x) => x.id === diff);
+  const base = { subject, unitId, topicId, components, kind };
+  const avail = countReady(ready, { ...base, dmin: d.min, dmax: d.max });
+  const papers = Object.entries(PAPERS[subject] || {}).map(([c, label]) => ({ c: Number(c), label }));
+  const togglePaper = (c) => setComponents(components.includes(c) ? components.filter((x) => x !== c) : [...components, c]);
+
+  return (
+    <Sheet open={open} onClose={onClose} title={unit ? `${unit.code}. ${unit.title}` : 'Build a quiz'}>
+      {!unit0 && (
+        <>
+          <h3 class="label">Subject</h3>
+          <div class="seg three">
+            {SUBJECTS.map((x) => (
+              <button class={`seg-btn ${subject === x.code ? 'on' : ''}`} onClick={() => { setSubj(x.code); setUnitId(null); setTopicId(null); setComponents([]); setSubject && setSubject(x.code); }}>
+                <span>{x.emoji}</span>{x.short}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
+      <h3 class="label">Paper</h3>
+      <div class="chips">
+        <button class={`chip ${components.length === 0 ? 'on' : ''}`} onClick={() => setComponents([])}>Any paper</button>
+        {papers.map((p) => {
+          const n = countReady(ready, { ...base, components: [p.c] });
+          return <button class={`chip ${components.includes(p.c) ? 'on' : ''}`} disabled={!n} onClick={() => togglePaper(p.c)}>{p.label} <small>{n}</small></button>;
+        })}
+      </div>
+
+      <h3 class="label">Question type</h3>
+      <div class="seg three">
+        {KINDS.map((k) => {
+          const n = countReady(ready, { ...base, kind: k.id });
+          return <button class={`seg-btn ${kind === k.id ? 'on' : ''}`} disabled={!n} onClick={() => setKind(k.id)}>{k.label}<small>{n}</small></button>;
+        })}
+      </div>
+
+      <h3 class="label">Difficulty</h3>
+      <div class="seg">
+        {DIFFICULTY.map((x) => {
+          const n = countReady(ready, { ...base, dmin: x.min, dmax: x.max });
+          return <button class={`seg-btn ${diff === x.id ? 'on' : ''}`} onClick={() => setDiff(x.id)}>{x.label}<small>{n}</small></button>;
+        })}
+      </div>
+
+      {!unit0 && (
+        <>
+          <h3 class="label">Unit</h3>
+          <select value={unitId ?? ''} onChange={(e) => { setUnitId(e.target.value ? Number(e.target.value) : null); setTopicId(null); }}>
+            <option value="">All units</option>
+            {units.map((u) => <option value={u.id} disabled={!countReady(ready, { subject, unitId: u.id })}>{u.code}. {u.title}</option>)}
+          </select>
+        </>
+      )}
+
+      {unit && unit.children.length > 0 && (
+        <>
+          <h3 class="label">Topic</h3>
+          <div class="chips">
+            <button class={`chip ${topicId == null ? 'on' : ''}`} onClick={() => setTopicId(null)}>Whole unit</button>
+            {unit.children.map((t) => {
+              const n = countReady(ready, { ...base, topicId: t.id });
+              return <button class={`chip ${topicId === t.id ? 'on' : ''}`} disabled={!n} onClick={() => setTopicId(t.id)}>{t.code} {t.title} <small>{n}</small></button>;
+            })}
+          </div>
+        </>
+      )}
+
+      <h3 class="label">Length</h3>
+      <div class="seg three">
+        {LENGTHS.map((l) => <button class={`seg-btn ${len === l ? 'on' : ''}`} onClick={() => setLen(l)}>{l} questions</button>)}
+      </div>
+
+      <Btn class="block" disabled={!avail} onClick={() => onStart({
+        mode: 'lesson', subject, unitId, topicId, dmin: d.min, dmax: d.max, limit: len, components, kind,
+        title: topicId ? unit?.children.find((t) => t.id === topicId)?.title : unit ? unit.title : `${SUBJECTS.find((x) => x.code === subject).short} quiz`,
+      })}>
+        {avail ? `Start · ${Math.min(len, avail)} questions` : 'No questions match these choices'}
+      </Btn>
+    </Sheet>
+  );
+}
+
+export function Learn({ subject, topics, ready, stats, onStart, go }) {
   const units = useMemo(() => subjectUnits(topics, subject), [topics, subject]);
   const [open, setOpen] = useState(null);
+  const [quiz, setQuiz] = useState(false);
   const s = SUBJECTS.find((x) => x.code === subject);
   const totalReady = countReady(ready, { subject });
-  const today = (stats?.daily || []).find((d) => d.day === localDate());
-  const goal = profile?.daily_goal_xp || 30;
-  const mistakes = (stats?.by_topic || []).reduce((a, t) => a + Number(t.open_mistakes || 0), 0);
-  const weak = (stats?.by_topic || []).filter((t) => Number(t.max) >= 2 && Number(t.accuracy) < 65);
+  const mistakes = (stats?.by_topic || []).filter((t) => t.subject_code === subject).reduce((a, t) => a + Number(t.open_mistakes || 0), 0);
 
   return (
     <div class="screen learn">
-      <section class="hello card" style={{ '--accent': s.color }}>
-        <div>
+      <section class="subject-hero" style={{ '--accent': s.color }}>
+        <div class="subject-icon big">{s.emoji}</div>
+        <div class="hero-text">
           <h2>{s.name}</h2>
-          <p class="muted">{totalReady} past-paper questions ready · daily goal {Number(today?.xp || 0)}/{goal} XP</p>
-        </div>
-        <div class="quick">
-          <Btn kind="secondary" disabled={!mistakes} onClick={() => onStart({ mode: 'review', subject, title: 'Review mistakes', qmode: 'mistakes', limit: 8 })}>
-            🔁 Mistakes{mistakes ? ` (${mistakes})` : ''}
-          </Btn>
-          <Btn kind="secondary" disabled={!weak.length} onClick={() => go('progress')}>🎯 Weak spots{weak.length ? ` (${weak.length})` : ''}</Btn>
+          <p class="muted small">{totalReady.toLocaleString()} past-paper questions, 2017 to 2026</p>
         </div>
       </section>
+      <div class="quick">
+        <Btn onClick={() => setQuiz(true)}>Build a quiz</Btn>
+        <Btn kind="secondary" disabled={!mistakes} onClick={() => onStart({ mode: 'review', subject, title: 'Review mistakes', qmode: 'mistakes', limit: 10 })}>
+          Review mistakes{mistakes ? ` (${mistakes})` : ''}
+        </Btn>
+      </div>
 
-      {totalReady === 0 && (
-        <div class="card notice">Questions for {s.name} are still being added. Physics has a full sample paper ready now.</div>
-      )}
-
+      <h3 class="section-title">Your path</h3>
+      <p class="muted small">Tap a unit to practise it. Each ring fills as you score marks.</p>
       <div class="path">
         {units.map((u, i) => {
           const n = countReady(ready, { subject, unitId: u.id });
@@ -95,62 +207,22 @@ export function Learn({ subject, topics, ready, stats, profile, onStart, go }) {
           return (
             <div class="path-row" style={{ '--off': offset }}>
               <button class={`node ${n ? '' : 'locked'} ${m != null && m >= 0.8 ? 'gold' : ''}`} style={{ '--accent': s.color }}
-                onClick={() => setOpen(u)} aria-label={`${u.title}`}>
+                onClick={() => n && setOpen(u)} aria-label={u.title}>
                 <Ring value={m ?? 0} size={78} stroke={6} color={m != null && m >= 0.8 ? '#ffc800' : s.color}>
-                  <span class="node-face">{n ? (m != null && m >= 0.8 ? '👑' : '★') : '🔒'}</span>
+                  <span class="node-face">{n ? (m != null && m >= 0.8 ? '👑' : u.code) : '🔒'}</span>
                 </Ring>
               </button>
               <div class="node-label">
-                <b>{u.code}. {u.title}</b>
-                <small class="muted">{n ? `${n} questions${m != null ? ` · ${Math.round(m * 100)}% mastered` : ''}` : 'Coming soon'} · {u.level}</small>
+                <b>{u.title}</b>
+                <small class="muted">{n ? `${n} questions${m != null ? ` · ${Math.round(m * 100)}%` : ''}` : 'Coming soon'} · {u.level}</small>
               </div>
             </div>
           );
         })}
       </div>
 
-      <UnitSheet unit={open} subject={subject} ready={ready} stats={stats} onClose={() => setOpen(null)} onStart={(cfg) => { setOpen(null); onStart(cfg); }} />
+      <QuizSheet open={!!open} unit={open} subject={subject} ready={ready} topics={topics} onClose={() => setOpen(null)} onStart={(c) => { setOpen(null); onStart(c); }} />
+      <QuizSheet open={quiz} subject={subject} ready={ready} topics={topics} onClose={() => setQuiz(false)} onStart={(c) => { setQuiz(false); onStart(c); }} />
     </div>
-  );
-}
-
-function UnitSheet({ unit, subject, ready, stats, onClose, onStart }) {
-  const [topicId, setTopicId] = useState(null);
-  const [diff, setDiff] = useState('mixed');
-  if (!unit) return null;
-  const d = DIFFICULTY.find((x) => x.id === diff);
-  const avail = countReady(ready, { subject, unitId: unit.id, topicId, dmin: d.min, dmax: d.max });
-  const topicStats = new Map((stats?.by_topic || []).map((t) => [t.topic_id, t]));
-  const close = () => { setTopicId(null); setDiff('mixed'); onClose(); };
-  return (
-    <Sheet open={!!unit} onClose={close} title={`${unit.code}. ${unit.title}`}>
-      {unit.description && <p class="muted small">{unit.description}</p>}
-      <h3 class="label">Topic</h3>
-      <div class="chips">
-        <button class={`chip ${topicId == null ? 'on' : ''}`} onClick={() => setTopicId(null)}>All ({countReady(ready, { subject, unitId: unit.id })})</button>
-        {unit.children.map((t) => {
-          const n = countReady(ready, { subject, topicId: t.id });
-          const ts = topicStats.get(t.id);
-          return (
-            <button class={`chip ${topicId === t.id ? 'on' : ''}`} disabled={!n} onClick={() => setTopicId(t.id)}>
-              {t.code} {t.title} {n ? `(${n})` : ''}{ts ? ` · ${ts.accuracy ?? 0}%` : ''}
-            </button>
-          );
-        })}
-      </div>
-      <h3 class="label">Difficulty</h3>
-      <div class="seg">
-        {DIFFICULTY.map((x) => {
-          const n = countReady(ready, { subject, unitId: unit.id, topicId, dmin: x.min, dmax: x.max });
-          return <button class={`seg-btn ${diff === x.id ? 'on' : ''}`} onClick={() => setDiff(x.id)}>{x.label}<small>{n}</small></button>;
-        })}
-      </div>
-      <Btn class="block" disabled={!avail} onClick={() => onStart({
-        mode: 'lesson', subject, unitId: unit.id, topicId, dmin: d.min, dmax: d.max, limit: 6,
-        title: topicId ? unit.children.find((t) => t.id === topicId)?.title : unit.title,
-      })}>
-        {avail ? `Start lesson · ${Math.min(6, avail)} questions` : 'No questions here yet'}
-      </Btn>
-    </Sheet>
   );
 }

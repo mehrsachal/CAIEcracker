@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'preact/hooks';
+import { createPortal } from 'preact/compat';
 import { blocksHtml, md } from './render.js';
 import { loadAsset } from './api.js';
 
@@ -8,22 +9,25 @@ export function Blocks({ blocks, class: cls = '' }) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    el.querySelectorAll('figure[data-asset]').forEach(async (fig) => {
-      const path = fig.getAttribute('data-asset');
-      if (!path || fig.dataset.loaded) return;
+    el.querySelectorAll('figure[data-img]').forEach(async (fig) => {
+      if (fig.dataset.loaded) return;
       fig.dataset.loaded = '1';
-      const src = await loadAsset(path);
+      let spec = {};
+      try { spec = JSON.parse(fig.getAttribute('data-img') || '{}'); } catch (_) { /* ignore */ }
+      const src = await loadAsset(spec);
       const ph = fig.querySelector('.img-ph');
+      const alt = fig.querySelector('.img-alt');
       if (src && ph) {
         const img = document.createElement('img');
-        img.src = src;
-        img.alt = ph.textContent || 'Figure';
-        img.loading = 'lazy';
+        img.alt = alt ? alt.textContent : 'Figure';
+        img.decoding = 'async';
+        img.addEventListener('load', () => ph.replaceWith(img));
+        img.addEventListener('error', () => { ph.remove(); if (alt) alt.hidden = false; });
         img.addEventListener('click', () => img.classList.toggle('zoom'));
-        ph.replaceWith(img);
-      } else if (ph) {
-        ph.classList.add('missing');
-        ph.setAttribute('title', 'Figure not uploaded yet');
+        img.src = src;
+      } else {
+        if (ph) ph.remove();
+        if (alt) alt.hidden = false;
       }
     });
   }, [html]);
@@ -65,15 +69,22 @@ export function Ring({ value, size = 56, stroke = 6, color = '#58cc02', children
 }
 
 export function Sheet({ open, onClose, children, title }) {
+  useEffect(() => {
+    if (!open) return undefined;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, [open]);
   if (!open) return null;
-  return (
+  return createPortal(
     <div class="sheet-backdrop" onClick={onClose}>
       <div class="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={title}>
         <div class="sheet-handle" />
         {title && <h2 class="sheet-title">{title}</h2>}
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

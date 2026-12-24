@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { SUBJECTS, loadPapers } from '../api.js';
+import { PAPERS, SUBJECTS, loadPapers } from '../api.js';
 import { Bar, Btn, ErrorBox, Spinner } from '../ui.jsx';
 
 export function Papers({ subject, stats, onStartPaper }) {
@@ -7,10 +7,12 @@ export function Papers({ subject, stats, onStartPaper }) {
   const [error, setError] = useState(null);
   const [showAll, setShowAll] = useState(false);
   const [yearFilter, setYearFilter] = useState('all');
+  const [comp, setComp] = useState(null);
+  const [sess, setSess] = useState('all');
   const s = SUBJECTS.find((x) => x.code === subject);
 
   const load = () => { setPapers(null); setError(null); loadPapers(subject).then(setPapers).catch(setError); };
-  useEffect(load, [subject]);
+  useEffect(() => { setComp(null); load(); }, [subject]);
 
   if (error) return <div class="screen"><ErrorBox error={error} onRetry={load} /></div>;
   if (!papers) return <div class="screen"><Spinner label="Loading papers…" /></div>;
@@ -20,18 +22,32 @@ export function Papers({ subject, stats, onStartPaper }) {
     if (!done.has(r.paper_code)) done.set(r.paper_code, r);
   });
   const years = [...new Set(papers.map((p) => p.year))].sort((a, b) => b - a);
-  const list = papers.filter((p) => (showAll || p.ready_parts > 0) && (yearFilter === 'all' || p.year === Number(yearFilter)));
+  const list = papers.filter((p) => (showAll || p.ready_parts > 0) && (yearFilter === 'all' || p.year === Number(yearFilter)) && (comp == null || p.component === comp) && (sess === 'all' || p.session === sess));
   const readyCount = papers.filter((p) => p.ready_parts > 0).length;
 
   return (
     <div class="screen papers">
       <h2>{s.name} full papers</h2>
-      <p class="muted small">{readyCount} of {papers.length} papers ready to sit (2026 back to 2018). Timed at 1.25 minutes per mark.</p>
-      <div class="filters">
+      <p class="muted small">{readyCount} papers ready to sit, newest first. Timed at 1.25 minutes per mark.</p>
+      <div class="chips">
+        <button class={`chip ${comp == null ? 'on' : ''}`} onClick={() => setComp(null)}>All papers</button>
+        {Object.entries(PAPERS[subject] || {}).map(([c, label]) => (
+          <button class={`chip ${comp === Number(c) ? 'on' : ''}`} onClick={() => setComp(Number(c))}>{label}</button>
+        ))}
+      </div>
+      <div class="filters two">
         <select value={yearFilter} onChange={(e) => setYearFilter(e.target.value)} aria-label="Year">
           <option value="all">All years</option>
           {years.map((y) => <option value={y}>{y}</option>)}
         </select>
+        <select value={sess} onChange={(e) => setSess(e.target.value)} aria-label="Exam session">
+          <option value="all">All sessions</option>
+          <option value="m">Feb/March</option>
+          <option value="s">May/June</option>
+          <option value="w">Oct/Nov</option>
+        </select>
+      </div>
+      <div class="filters">
         <label class="toggle"><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Show papers still being added</label>
       </div>
       {list.length === 0 && <div class="card notice">No ready papers match. Tick “Show papers still being added” to see the full list.</div>}
@@ -45,7 +61,7 @@ export function Papers({ subject, stats, onStartPaper }) {
               <div class="paper-head">
                 <div>
                   <b>{p.cie_code}</b>
-                  <small class="muted">Paper {p.component} · {p.session_label} {p.year} · {p.total_marks || '?'} marks</small>
+                  <small class="muted">{(PAPERS[subject]?.[p.component] || `Paper ${p.component}`)} · {p.session_label} {p.year} · {p.total_marks || '?'} marks</small>
                 </div>
                 {last && <span class="chip small ok">{Math.round((Number(last.marks_awarded) / Number(last.marks_max || 1)) * 100)}%</span>}
               </div>
