@@ -91,7 +91,9 @@ function Home({ user }) {
         dmin: cfg.dmin ?? 1, dmax: cfg.dmax ?? 5, limit: cfg.limit ?? 6, mode: cfg.qmode || 'new',
         components: cfg.components || null, kind: cfg.kind || null,
       });
-      if (!qs.length) throw new Error('No questions are ready for that choice yet.');
+      const ok = (qs || []).filter((q) => q && Array.isArray(q.stem_blocks) && q.stem_blocks.length);
+      if (!ok.length) throw new Error('No questions are ready for that choice yet.');
+      qs.splice(0, qs.length, ...ok);
       setPlay({ cfg, questions: qs });
     } catch (e) { setError(e); } finally { setLoadingPlay(false); }
   }
@@ -100,7 +102,9 @@ function Home({ user }) {
     setLoadingPlay(true); setError(null);
     try {
       const qs = await loadPaper(p.paper_code);
-      if (!qs.length) throw new Error('This paper has no questions ready yet.');
+      const okp = (qs || []).filter((q) => q && Array.isArray(q.stem_blocks) && q.stem_blocks.length);
+      if (!okp.length) throw new Error('This paper has no questions ready yet.');
+      qs.splice(0, qs.length, ...okp);
       setPlay({ cfg: { mode: 'paper', subject, paperCode: p.paper_code, title: p.cie_code }, questions: qs });
     } catch (e) { setError(e); } finally { setLoadingPlay(false); }
   }

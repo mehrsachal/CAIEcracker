@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { completeSession, paperShort } from '../api.js';
+import { completeSession, loadAsset, paperShort } from '../api.js';
 import { answerText, autoMark, isAuto, msPoints } from '../marking.js';
 import { Blocks, Btn, Md, diffLabel } from '../ui.jsx';
 
@@ -111,7 +111,7 @@ function Stepper({ q, ticks, setTicks }) {
   );
 }
 
-export function SelfMark({ q, ticks, setTicks, autoMarks }) {
+export function SelfMark({ q, ticks, setTicks, autoMarks, readOnly = false }) {
   const imgs = msImages(q);
   const pts = msPoints(q).filter((b) => b.type !== 'text' || !imgs.length);
   const tickable = imgs.length ? [] : pts.filter((b) => b.type === 'ms_point');
@@ -128,7 +128,7 @@ export function SelfMark({ q, ticks, setTicks, autoMarks }) {
           <div class="paper-sheet ms-sheet"><Blocks blocks={imgs} /></div>
         </>
       )}
-      {tickable.length > 0 ? (
+      {tickable.length > 0 && !readOnly ? (
         <>
           <p class="small muted">{autoMarks != null ? 'Earned some method marks? Tick the points you got.' : 'Tick each mark-scheme point your answer has.'}</p>
           <ul class="ms">
@@ -147,7 +147,7 @@ export function SelfMark({ q, ticks, setTicks, autoMarks }) {
           </ul>
           <p class="selfmark-total"><b>{marks}</b> / {max} marks</p>
         </>
-      ) : (
+      ) : readOnly ? null : (
         <Stepper q={q} ticks={ticks} setTicks={setTicks} />
       )}
     </div>
@@ -195,7 +195,16 @@ export function Player({ cfg, questions, onExit, onFinished }) {
     return () => clearInterval(t);
   }, [paper, phase]);
 
-  useEffect(() => { qStart.current = Date.now(); }, [i]);
+  useEffect(() => {
+    qStart.current = Date.now();
+    window.scrollTo(0, 0);
+    // Warm up the next question's figures and this question's mark scheme.
+    const warm = (blocks) => (blocks || []).forEach((b) => { if (b && b.type === 'image') loadAsset({ bucket: b.bucket, path: b.path, asset: b.asset }); });
+    const nq = questions[i + 1];
+    if (nq) { warm(nq.context_blocks); warm(nq.stem_blocks); warm(nq.ref_blocks); }
+    const cq = questions[i];
+    if (cq) warm(cq.mark_scheme_blocks);
+  }, [i]);
 
   const q = questions[i];
   const pid = q?.past_question_id;
@@ -309,13 +318,13 @@ export function Player({ cfg, questions, onExit, onFinished }) {
           {verdict === 'good' && <h3>✅ Correct! +{result.marks} mark{result.marks === 1 ? '' : 's'}</h3>}
           {verdict === 'bad' && <h3>{result.skipped ? '⏭ Skipped' : '❌ Not quite'}</h3>}
           {verdict === 'self' && <h3>{result.skipped ? '⏭ Skipped' : '🧐 Compare with the mark scheme'}</h3>}
-          {verdict === 'bad' && (q.marks || 1) > 1 && !result.skipped ? (
+          {verdict === 'bad' && result.skipped ? null : verdict === 'bad' && (q.marks || 1) > 1 ? (
             <SelfMark q={q} ticks={tk} setTicks={setTk} autoMarks={0} />
           ) : verdict === 'bad' ? (
             <div class="model"><b>Correct answer:</b> <Md text={answerText(q).replace(/^Option /, '')} inline /></div>
           ) : null}
           {verdict === 'self' && !result.skipped && <SelfMark q={q} ticks={tk} setTicks={setTk} />}
-          {verdict === 'self' && result.skipped && <SelfMark q={q} ticks={new Set()} setTicks={() => {}} />}
+          {(verdict === 'self' || verdict === 'bad') && result.skipped && <SelfMark q={q} ticks={new Set()} setTicks={() => {}} readOnly />}
           <Explain q={q} />
           <Btn class="block" kind={verdict === 'good' ? 'primary' : verdict === 'bad' ? 'danger' : 'primary'} onClick={next} disabled={phase === 'saving'}>
             {phase === 'saving' ? 'Saving…' : i + 1 < total ? 'Continue' : 'Finish'}
