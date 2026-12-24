@@ -5,7 +5,7 @@ export const SUPABASE_URL = 'https://huhzbqlixhhvonslybpn.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_MwwwWHmemGJl9wjeD80RKw_JiFRRert';
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' },
 });
 
 export const SUBJECTS = [
