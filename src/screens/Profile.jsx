@@ -1,0 +1,39 @@
+import { useState } from 'preact/hooks';
+import { saveProfile, sb } from '../api.js';
+import { Btn } from '../ui.jsx';
+
+export function Profile({ user, profile, setProfile }) {
+  const [name, setName] = useState(profile?.display_name || '');
+  const [goal, setGoal] = useState(profile?.daily_goal_xp || 30);
+  const [msg, setMsg] = useState(null);
+  async function save() {
+    try {
+      const p = await saveProfile(user, { display_name: name, daily_goal_xp: Number(goal) });
+      setProfile(p); setMsg('Saved');
+    } catch (e) { setMsg(e.message); }
+  }
+  return (
+    <div class="screen profile">
+      <div class="avatar">{(name || user.email || '?').slice(0, 1).toUpperCase()}</div>
+      <h2>{name || 'Learner'}</h2>
+      <p class="muted small">{user.email}</p>
+      <section class="card">
+        <label>Display name<input value={name} onInput={(e) => setName(e.target.value)} /></label>
+        <label>Daily goal
+          <select value={goal} onChange={(e) => setGoal(e.target.value)}>
+            <option value="10">Casual · 10 XP</option>
+            <option value="30">Regular · 30 XP</option>
+            <option value="50">Serious · 50 XP</option>
+            <option value="100">Intense · 100 XP</option>
+          </select>
+        </label>
+        <Btn class="block" onClick={save}>Save</Btn>
+        {msg && <p class="form-ok">{msg}</p>}
+      </section>
+      <section class="card small muted">
+        <p>XP: 2 per mark, plus 5 for each lesson (25 for a full paper) and 5 for a perfect score. Practise every day to keep your streak.</p>
+      </section>
+      <Btn kind="ghost" class="block" onClick={() => sb.auth.signOut()}>Sign out</Btn>
+    </div>
+  );
+}

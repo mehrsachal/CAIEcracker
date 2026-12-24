@@ -1,0 +1,381 @@
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { completeSession } from '../api.js';
+import { answerText, autoMark, isAuto, msPoints } from '../marking.js';
+import { Blocks, Btn, Md, diffLabel } from '../ui.jsx';
+
+const markWeight = (b) => {
+  const m = /([A-Z])(\d+)/.exec(b.mark || '');
+  return m ? Number(m[2]) : 1;
+};
+
+function partLabel(q) {
+  const m = /Q\S+$/.exec(q.code || '');
+  return m ? m[0] : `Q${q.question_no || ''}${q.part || ''}`;
+}
+
+export function hasAnswer(q, a) {
+  if (!a) return false;
+  if (q.answer_type === 'mcq') return !!a.option;
+  if (q.answer_type === 'numeric') return String(a.value || '').trim() !== '';
+  return String(a.text || '').trim() !== '';
+}
+
+function AnswerInput({ q, value, onChange, locked }) {
+  const t = q.answer_type;
+  if (t === 'mcq') {
+    const opts = Array.isArray(q.options) ? q.options : [];
+    return (
+      <div class={`options ${q.options_layout === 'grid' || q.options_layout === 'table' ? 'grid' : ''}`}>
+        {opts.map((o) => {
+          const picked = value?.option === o.id;
+          const right = locked && o.id === q.correct_answer?.option;
+          const wrong = locked && picked && !right;
+          return (
+            <button class={`option ${picked ? 'picked' : ''} ${right ? 'right' : ''} ${wrong ? 'wrong' : ''}`} disabled={locked}
+              onClick={() => onChange({ option: o.id })}>
+              <span class="opt-id">{o.id}</span>
+              <Blocks blocks={o.blocks} class="opt-body" />
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+  if (t === 'numeric') {
+    return (
+      <div class="numeric">
+        <input type="text" inputmode="decimal" placeholder="Your answer" value={value?.value || ''} disabled={locked}
+          onInput={(e) => onChange({ value: e.target.value })} aria-label="Numeric answer" />
+        {q.correct_answer?.unit && <span class="unit">{q.correct_answer.unit}</span>}
+      </div>
+    );
+  }
+  const sketch = ['graph', 'sketch', 'practical'].includes(t) || ['sketch', 'drawing'].includes(q.question_type);
+  return (
+    <div class="written">
+      {sketch && <p class="hint">✏️ Sketch or work this out on paper, then tap Check to mark it.</p>}
+      <textarea rows={sketch ? 2 : 4} placeholder={sketch ? 'Notes (optional)' : 'Write your answer, then mark it against the mark scheme'}
+        value={value?.text || ''} disabled={locked} onInput={(e) => onChange({ text: e.target.value })} />
+    </div>
+  );
+}
+
+function QuestionCard({ q, value, onChange, locked }) {
+  const hasCtx = Array.isArray(q.context_blocks) && q.context_blocks.length > 0;
+  return (
+    <div class="qcard">
+      <div class="qmeta">
+        <span class="chip small">{partLabel(q)}</span>
+        <span class="chip small">{q.marks} mark{q.marks === 1 ? '' : 's'}</span>
+        {q.difficulty && <span class={`chip small d${q.difficulty}`}>{diffLabel(q.difficulty)}</span>}
+        {q.topic_title && <span class="chip small ghost">{q.topic_title}</span>}
+      </div>
+      {hasCtx && <details class="ctx" open><summary>Information for this question</summary><Blocks blocks={q.context_blocks} /></details>}
+      <Blocks blocks={q.stem_blocks} class="stem" />
+      <AnswerInput q={q} value={value} onChange={onChange} locked={locked} />
+      <p class="source muted small">{q.paper_cie_code || q.code}</p>
+    </div>
+  );
+}
+
+// Mark scheme with tick boxes. Returns marks via onChange.
+export function SelfMark({ q, ticks, setTicks, autoMarks }) {
+  const pts = msPoints(q);
+  const tickable = pts.filter((b) => b.type === 'ms_point');
+  const max = q.marks || 1;
+  const marks = Math.min(max, tickable.reduce((a, b, i) => a + (ticks.has(i) ? markWeight(b) : 0), 0));
+  return (
+    <div class="selfmark">
+      <div class="model"><b>Answer:</b> <Md text={answerText(q)} inline /></div>
+      {tickable.length > 0 ? (
+        <>
+          <p class="small muted">{autoMarks != null ? 'Earned some method marks? Tick the points you got.' : 'Tick each mark-scheme point your answer has.'}</p>
+          <ul class="ms">
+            {pts.map((b) => {
+              if (b.type !== 'ms_point') return <li class="ms-alt"><Md text={b.md} /></li>;
+              const i = tickable.indexOf(b);
+              const on = ticks.has(i);
+              return (
+                <li class={`ms-pt ${on ? 'on' : ''}`} onClick={() => { const n = new Set(ticks); on ? n.delete(i) : n.add(i); setTicks(n); }}>
+                  <span class="box">{on ? '✓' : ''}</span>
+                  <span class="ms-md"><Md text={b.md} /></span>
+                  <span class="ms-code">{b.mark}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      ) : (
+        <div class="stepper">
+          <span>Marks you earned</span>
+          <button onClick={() => setTicks(new Set([...Array(Math.max(0, ticks.size - 1)).keys()]))}>−</button>
+          <b>{Math.min(ticks.size, max)}</b>
+          <button onClick={() => setTicks(new Set([...Array(Math.min(max, ticks.size + 1)).keys()]))}>+</button>
+        </div>
+      )}
+      <p class="selfmark-total"><b>{tickable.length ? marks : Math.min(ticks.size, max)}</b> / {max} marks</p>
+    </div>
+  );
+}
+
+export function selfMarks(q, ticks) {
+  const tickable = msPoints(q).filter((b) => b.type === 'ms_point');
+  const max = q.marks || 1;
+  if (!tickable.length) return Math.min(ticks.size, max);
+  return Math.min(max, tickable.reduce((a, b, i) => a + (ticks.has(i) ? markWeight(b) : 0), 0));
+}
+
+function Explain({ q }) {
+  const ai = q.ai_explanation_blocks;
+  const er = q.examiner_comment_blocks;
+  if (!(ai && ai.length) && !(er && er.length)) return null;
+  return (
+    <div class="explain">
+      {ai && ai.length > 0 && <details><summary>💡 Explanation</summary><Blocks blocks={ai} /></details>}
+      {er && er.length > 0 && <details><summary>📝 Examiner's comments</summary><Blocks blocks={er} /></details>}
+    </div>
+  );
+}
+
+export function Player({ cfg, questions, onExit, onFinished }) {
+  const paper = cfg.mode === 'paper';
+  const [i, setI] = useState(0);
+  const [answers, setAnswers] = useState({});
+  const [checked, setChecked] = useState({}); // pqid -> {auto, marks}
+  const [ticks, setTicks] = useState({}); // pqid -> Set
+  const [phase, setPhase] = useState('play'); // play | mark | saving
+  const [error, setError] = useState(null);
+  const started = useRef(new Date().toISOString());
+  const qStart = useRef(Date.now());
+  const times = useRef({});
+  const total = questions.length;
+  const totalMarks = useMemo(() => questions.reduce((a, q) => a + (q.marks || 1), 0), [questions]);
+  const [secs, setSecs] = useState(paper ? Math.round(totalMarks * 75) : 0); // 1.25 min per mark
+
+  useEffect(() => {
+    if (!paper || phase !== 'play') return undefined;
+    const t = setInterval(() => setSecs((s) => (s > 0 ? s - 1 : 0)), 1000);
+    return () => clearInterval(t);
+  }, [paper, phase]);
+
+  useEffect(() => { qStart.current = Date.now(); }, [i]);
+
+  const q = questions[i];
+  const pid = q?.past_question_id;
+  const answer = answers[pid];
+  const result = checked[pid];
+  const tk = ticks[pid] || new Set();
+
+  const setAnswer = (v) => setAnswers({ ...answers, [pid]: v });
+  const setTk = (s) => setTicks({ ...ticks, [pid]: s });
+  const recordTime = () => { times.current[pid] = (times.current[pid] || 0) + (Date.now() - qStart.current); };
+
+  function check() {
+    recordTime();
+    if (isAuto(q)) {
+      const r = autoMark(q, answer);
+      setChecked({ ...checked, [pid]: { auto: true, ...r } });
+    } else {
+      setChecked({ ...checked, [pid]: { auto: false } });
+    }
+  }
+
+  function marksFor(qq) {
+    const r = checked[qq.past_question_id];
+    const t = ticks[qq.past_question_id] || new Set();
+    if (isAuto(qq)) {
+      const a = r && r.auto ? r : autoMark(qq, answers[qq.past_question_id]);
+      if (a.correct) return a.marks;
+      return selfMarks(qq, t);
+    }
+    return selfMarks(qq, t);
+  }
+
+  async function finish() {
+    setPhase('saving');
+    setError(null);
+    const attempts = questions.map((qq) => ({
+      past_question_id: qq.past_question_id,
+      marks_awarded: marksFor(qq),
+      answer: answers[qq.past_question_id] || null,
+      time_ms: Math.round(times.current[qq.past_question_id] || 0),
+    }));
+    try {
+      const res = await completeSession({
+        mode: cfg.mode, subject: cfg.subject, attempts, unitId: cfg.unitId ?? null, topicId: cfg.topicId ?? null,
+        dmin: cfg.dmin ?? null, dmax: cfg.dmax ?? null, paperCode: cfg.paperCode ?? null, startedAt: started.current,
+      });
+      onFinished({ res, attempts, questions, cfg });
+    } catch (e) {
+      setError(e);
+      setPhase(paper ? 'mark' : 'play');
+    }
+  }
+
+  function next() {
+    if (i + 1 < total) setI(i + 1);
+    else finish();
+  }
+
+  function quit() {
+    const any = Object.keys(answers).length || Object.keys(checked).length;
+    if (!any || window.confirm('Leave now? Your progress in this session will not be saved.')) onExit();
+  }
+
+  if (phase === 'mark') {
+    return <MarkPhase questions={questions} answers={answers} ticks={ticks} setTicks={setTicks} marksFor={marksFor}
+      onSubmit={finish} onBack={() => setPhase('play')} error={error} />;
+  }
+
+  const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const pct = paper ? (Object.keys(answers).filter((k) => hasAnswer(questions.find((x) => String(x.past_question_id) === k) || {}, answers[k])).length / total) * 100
+    : ((i + (result ? 1 : 0)) / total) * 100;
+
+  let verdict = null;
+  if (!paper && result) {
+    if (result.auto && result.correct) verdict = 'good';
+    else if (result.auto) verdict = 'bad';
+    else verdict = 'self';
+  }
+
+  return (
+    <div class={`player ${verdict ? 'v-' + verdict : ''}`}>
+      <div class="player-top">
+        <button class="x" onClick={quit} aria-label="Quit">✕</button>
+        <div class="bar big"><div class="bar-fill" style={{ width: `${pct}%` }} /></div>
+        {paper ? <span class={`timer ${secs < 300 ? 'low' : ''}`}>⏱ {fmt(secs)}</span> : <span class="count">{i + 1}/{total}</span>}
+      </div>
+      {paper && (
+        <div class="qnav">
+          {questions.map((qq, k) => (
+            <button class={`dot ${k === i ? 'cur' : ''} ${hasAnswer(qq, answers[qq.past_question_id]) ? 'done' : ''}`} onClick={() => { recordTime(); setI(k); }}>
+              {partLabel(qq).replace(/^Q/, '')}
+            </button>
+          ))}
+        </div>
+      )}
+      <div class="player-body">
+        {cfg.title && i === 0 && !result && <p class="lesson-title">{cfg.title}</p>}
+        <QuestionCard q={q} value={answer} onChange={setAnswer} locked={!paper && !!result} />
+        {error && <p class="form-error">Couldn't save: {String(error.message || error)}</p>}
+      </div>
+
+      {!paper && !result && (
+        <div class="footer">
+          <Btn kind="ghost" onClick={() => { recordTime(); setChecked({ ...checked, [pid]: { auto: isAuto(q), marks: 0, correct: false, skipped: true } }); }}>Skip</Btn>
+          <Btn onClick={check} disabled={isAuto(q) && !hasAnswer(q, answer)}>Check</Btn>
+        </div>
+      )}
+
+      {!paper && result && (
+        <div class={`feedback f-${verdict}`}>
+          {verdict === 'good' && <h3>✅ Correct! +{result.marks} mark{result.marks === 1 ? '' : 's'}</h3>}
+          {verdict === 'bad' && <h3>{result.skipped ? '⏭ Skipped' : '❌ Not quite'}</h3>}
+          {verdict === 'self' && <h3>{result.skipped ? '⏭ Skipped' : '🧐 Mark your answer'}</h3>}
+          {verdict === 'bad' && (q.marks || 1) > 1 && !result.skipped ? (
+            <SelfMark q={q} ticks={tk} setTicks={setTk} autoMarks={0} />
+          ) : verdict === 'bad' ? (
+            <div class="model"><b>Answer:</b> <Md text={answerText(q)} inline /></div>
+          ) : null}
+          {verdict === 'self' && !result.skipped && <SelfMark q={q} ticks={tk} setTicks={setTk} />}
+          {verdict === 'self' && result.skipped && <div class="model"><b>Answer:</b> <Md text={answerText(q)} inline /></div>}
+          <Explain q={q} />
+          <Btn class="block" kind={verdict === 'good' ? 'primary' : verdict === 'bad' ? 'danger' : 'primary'} onClick={next} disabled={phase === 'saving'}>
+            {phase === 'saving' ? 'Saving…' : i + 1 < total ? 'Continue' : 'Finish'}
+          </Btn>
+        </div>
+      )}
+
+      {paper && (
+        <div class="footer">
+          <Btn kind="ghost" disabled={i === 0} onClick={() => { recordTime(); setI(i - 1); }}>← Back</Btn>
+          {i + 1 < total
+            ? <Btn kind="secondary" onClick={() => { recordTime(); setI(i + 1); }}>Next →</Btn>
+            : <Btn onClick={() => { recordTime(); setPhase('mark'); }}>Finish & mark</Btn>}
+        </div>
+      )}
+      {paper && secs === 0 && phase === 'play' && (
+        <div class="time-up"><p>⏰ Time's up. You can keep going or mark the paper now.</p><Btn onClick={() => setPhase('mark')}>Mark paper</Btn></div>
+      )}
+    </div>
+  );
+}
+
+function MarkPhase({ questions, answers, ticks, setTicks, marksFor, onSubmit, onBack, error }) {
+  const [open, setOpen] = useState(null);
+  const total = questions.reduce((a, q) => a + (q.marks || 1), 0);
+  const got = questions.reduce((a, q) => a + marksFor(q), 0);
+  return (
+    <div class="screen markphase">
+      <header class="mark-head">
+        <button class="x" onClick={onBack} aria-label="Back to paper">←</button>
+        <div><h2>Mark your paper</h2><p class="muted small">Multiple-choice and numeric answers are marked for you. Tick the mark-scheme points for the rest.</p></div>
+      </header>
+      <div class="score-pill">{got} / {total} marks</div>
+      <ul class="mark-list">
+        {questions.map((q) => {
+          const pid = q.past_question_id;
+          const a = answers[pid];
+          const auto = isAuto(q) ? autoMark(q, a) : null;
+          const m = marksFor(q);
+          const isOpen = open === pid;
+          return (
+            <li class={`mark-item ${auto?.correct ? 'ok' : ''}`}>
+              <button class="mark-row" onClick={() => setOpen(isOpen ? null : pid)}>
+                <span class="chip small">{partLabel(q)}</span>
+                <span class="mark-ans muted">{a ? (a.option || a.value || (a.text ? a.text.slice(0, 40) : '—')) : '—'}</span>
+                <b>{m}/{q.marks || 1}</b>
+                <span>{auto?.correct ? '✅' : isOpen ? '▴' : '▾'}</span>
+              </button>
+              {isOpen && (
+                <div class="mark-detail">
+                  <Blocks blocks={q.stem_blocks} class="stem small" />
+                  {a?.text && <p class="your"><b>Your answer:</b> {a.text}</p>}
+                  {auto?.correct
+                    ? <div class="model"><b>Answer:</b> <Md text={answerText(q)} inline /></div>
+                    : <SelfMark q={q} ticks={ticks[pid] || new Set()} setTicks={(s) => setTicks({ ...ticks, [pid]: s })} autoMarks={auto ? 0 : null} />}
+                  <Explain q={q} />
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {error && <p class="form-error">Couldn't save: {String(error.message || error)}</p>}
+      <div class="footer"><Btn class="block" onClick={onSubmit}>Submit paper</Btn></div>
+    </div>
+  );
+}
+
+export function Results({ data, onDone, onRetry }) {
+  const { res, attempts, questions, cfg } = data;
+  const pct = res.marks_max ? Math.round((Number(res.marks_awarded) / Number(res.marks_max)) * 100) : 0;
+  const byId = new Map(questions.map((q) => [q.past_question_id, q]));
+  const msg = pct >= 90 ? 'Outstanding!' : pct >= 70 ? 'Great work!' : pct >= 50 ? 'Good effort!' : 'Keep practising!';
+  return (
+    <div class="screen results">
+      <div class="confetti" aria-hidden="true">{pct >= 70 ? '🎉' : '💪'}</div>
+      <h1>{msg}</h1>
+      <p class="muted">{cfg.title || (cfg.mode === 'paper' ? cfg.paperCode : 'Lesson')} complete</p>
+      <div class="result-tiles">
+        <div class="tile xp"><small>XP</small><b>+{res.xp_earned}</b></div>
+        <div class="tile acc"><small>Score</small><b>{pct}%</b></div>
+        <div class="tile streak"><small>Streak</small><b>🔥 {res.profile?.streak || 1}</b></div>
+      </div>
+      <p class="marks-line">{Number(res.marks_awarded)} / {Number(res.marks_max)} marks</p>
+      <ul class="result-list">
+        {attempts.map((a) => {
+          const q = byId.get(a.past_question_id);
+          const full = a.marks_awarded >= (q.marks || 1);
+          return (
+            <li><span>{full ? '✅' : a.marks_awarded > 0 ? '🟡' : '❌'}</span><span class="small">{partLabel(q)} · {q.topic_title}</span><b>{a.marks_awarded}/{q.marks || 1}</b></li>
+          );
+        })}
+      </ul>
+      <div class="footer col">
+        <Btn class="block" onClick={onDone}>Continue</Btn>
+        {cfg.mode !== 'paper' && <Btn kind="ghost" class="block" onClick={onRetry}>Practise again</Btn>}
+      </div>
+    </div>
+  );
+}
