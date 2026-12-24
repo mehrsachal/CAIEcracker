@@ -99,21 +99,22 @@ export function Progress({ subject, stats, topics, ready, profile, onStart }) {
         </section>
       )}
 
-      {(stats.by_difficulty || []).filter((d) => !d.subject_code || d.subject_code === subject).length > 0 && (
+      {(stats.by_difficulty || []).filter((d) => d.difficulty != null && (!d.subject_code || d.subject_code === subject)).length > 0 && (
         <section class="card">
           <h3>By difficulty</h3>
-          {(stats.by_difficulty || []).filter((d) => !d.subject_code || d.subject_code === subject).map((d) => (
-            <div class="row-bar"><span>Level {d.difficulty ?? '?'}</span><Bar value={d.accuracy} color={tone(Number(d.accuracy))} /><b>{d.accuracy}%</b></div>
+          {(stats.by_difficulty || []).filter((d) => d.difficulty != null && (!d.subject_code || d.subject_code === subject)).map((d) => (
+            <div class="row-bar"><span>{d.difficulty <= 2 ? 'Easy' : d.difficulty === 3 ? 'Medium' : 'Hard'} (level {d.difficulty})</span><Bar value={d.accuracy} color={tone(Number(d.accuracy))} /><b>{d.accuracy}%</b></div>
           ))}
         </section>
       )}
 
       <section class="card">
         <h3>Units</h3>
-        {byUnit.filter((r) => r.ready > 0 || r.tries > 0).map((r) => (
+        {byUnit.filter((r) => r.tries > 0).length === 0 && <p class="muted small">Your units appear here once you've answered a few questions.</p>}
+        {byUnit.filter((r) => r.tries > 0).map((r) => (
           <div class="row-bar"><span>{r.u.code}. {r.u.title}</span><Bar value={r.acc ?? 0} color={tone(r.acc)} /><b>{r.acc == null ? '–' : `${r.acc}%`}</b></div>
         ))}
-        {untried.length > 0 && <p class="small muted">Not tried yet: {untried.map((r) => r.u.title).join(', ')}.</p>}
+        {untried.length > 0 && <p class="small muted">{untried.length} unit{untried.length === 1 ? '' : 's'} not tried yet. Open Learn to start one.</p>}
       </section>
 
       {(stats.recent || []).length > 0 && (

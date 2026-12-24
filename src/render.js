@@ -49,7 +49,7 @@ export function blockHtml(b) {
       const scan = b.role === 'scan' || b.role === 'ms_scan';
       const ratio = b.w && b.h ? ` style="aspect-ratio:${b.w}/${b.h}"` : '';
       // Scale scans by their width on the printed page so short lines aren't blown up.
-      const page = b.role === 'ms_scan' ? 880 : 680;
+      const page = b.role === 'ms_scan' ? 880 : 600;
       const width = scan && b.w ? ` style="--fw:${Math.min(100, Math.round((b.w / page) * 100))}%"` : '';
       return `<figure${width} class="b-img ${scan ? 'scan' : ''} ${b.role === 'ms_scan' ? 'ms-scan' : ''}" data-img="${escapeHtml(JSON.stringify({ bucket: b.bucket || null, path: b.path || null, asset: b.asset || null }))}"><div class="img-ph"${ratio}><span class="img-loading"></span></div><div class="img-alt" hidden>${escapeHtml(b.alt || 'Figure')}</div>${b.caption ? `<figcaption>${md(b.caption, true)}</figcaption>` : ''}</figure>`;
     }

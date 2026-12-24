@@ -23,7 +23,7 @@ export function hasAnswer(q, a) {
   return String(a.text || '').trim() !== '';
 }
 
-function AnswerInput({ q, value, onChange, locked }) {
+function AnswerInput({ q, value, onChange, locked, paper }) {
   const t = q.answer_type;
   if (t === 'mcq') {
     let opts = Array.isArray(q.options) && q.options.length ? q.options : ['A', 'B', 'C', 'D'].map((id) => ({ id, blocks: [] }));
@@ -60,14 +60,14 @@ function AnswerInput({ q, value, onChange, locked }) {
   const sketch = ['graph', 'sketch', 'practical'].includes(t) || ['sketch', 'drawing'].includes(q.question_type);
   return (
     <div class="written">
-      <p class="hint">{sketch ? '✏️ Draw this on paper, then tap Check to see the mark scheme.' : '✏️ Work it out on paper or type it here, then tap Check to see the mark scheme.'}</p>
+      <p class="hint">{paper ? '✏️ Answer on paper or type it here. You mark it against the mark scheme at the end.' : sketch ? '✏️ Draw this on paper, then tap Check to see the mark scheme.' : '✏️ Work it out on paper or type it here, then tap Check to see the mark scheme.'}</p>
       <textarea rows={3} placeholder="Your answer (optional)"
         value={value?.text || ''} disabled={locked} onInput={(e) => onChange({ text: e.target.value })} />
     </div>
   );
 }
 
-function QuestionCard({ q, value, onChange, locked }) {
+function QuestionCard({ q, value, onChange, locked, paper }) {
   const hasCtx = Array.isArray(q.context_blocks) && q.context_blocks.length > 0;
   const refs = Array.isArray(q.ref_blocks) ? q.ref_blocks : [];
   return (
@@ -79,7 +79,7 @@ function QuestionCard({ q, value, onChange, locked }) {
         {q.component && <span class="chip small ghost">{paperShort(q.subject_code, q.component)}</span>}
       </div>
       {q.topic_title && <p class="topic-line">{q.topic_title}</p>}
-      <div class="paper-sheet">
+      <div class="paper-sheet" title="Tap a picture to zoom">
         {hasCtx && <Blocks blocks={q.context_blocks} class="ctx" />}
         {refs.length > 0 && (
           <div class="refs">
@@ -88,7 +88,7 @@ function QuestionCard({ q, value, onChange, locked }) {
         )}
         <Blocks blocks={q.stem_blocks} class="stem" />
       </div>
-      <AnswerInput q={q} value={value} onChange={onChange} locked={locked} />
+      <AnswerInput q={q} value={value} onChange={onChange} locked={locked} paper={paper} />
       <p class="source muted small">{q.paper_cie_code || ''} · {partLabel(q)}</p>
     </div>
   );
@@ -302,7 +302,7 @@ export function Player({ cfg, questions, onExit, onFinished }) {
       )}
       <div class="player-body">
         {cfg.title && i === 0 && !result && <p class="lesson-title">{cfg.title}</p>}
-        <QuestionCard q={q} value={answer} onChange={setAnswer} locked={!paper && !!result} />
+        <QuestionCard q={q} value={answer} onChange={setAnswer} locked={!paper && !!result} paper={paper} />
         {error && <p class="form-error">Couldn't save: {String(error.message || error)}</p>}
       </div>
 

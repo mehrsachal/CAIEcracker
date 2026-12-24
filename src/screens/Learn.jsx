@@ -31,6 +31,10 @@ export function unitMastery(stats, unitId) {
   return max ? marks / max : null;
 }
 
+export function unitMaxMarks(stats, unitId) {
+  return (stats?.by_topic || []).filter((t) => t.unit_id === unitId).reduce((a, r) => a + Number(r.max || 0), 0);
+}
+
 export function TopBar({ subject, setSubject, profile, stats }) {
   const [pick, setPick] = useState(false);
   const s = SUBJECTS.find((x) => x.code === subject) || SUBJECTS[0];
@@ -203,13 +207,14 @@ export function Learn({ subject, topics, ready, stats, onStart, go }) {
         {units.map((u, i) => {
           const n = countReady(ready, { subject, unitId: u.id });
           const m = unitMastery(stats, u.id);
+          const crown = m != null && m >= 0.8 && unitMaxMarks(stats, u.id) >= 8;
           const offset = [0, 1, 2, 1, 0, -1, -2, -1][i % 8];
           return (
             <div class="path-row" style={{ '--off': offset }}>
-              <button class={`node ${n ? '' : 'locked'} ${m != null && m >= 0.8 ? 'gold' : ''}`} style={{ '--accent': s.color }}
+              <button class={`node ${n ? '' : 'locked'} ${crown ? 'gold' : ''}`} style={{ '--accent': s.color }}
                 onClick={() => n && setOpen(u)} aria-label={u.title}>
-                <Ring value={m ?? 0} size={78} stroke={6} color={m != null && m >= 0.8 ? '#ffc800' : s.color}>
-                  <span class="node-face">{n ? (m != null && m >= 0.8 ? '👑' : u.code) : '🔒'}</span>
+                <Ring value={m ?? 0} size={78} stroke={6} color={crown ? '#ffc800' : s.color}>
+                  <span class="node-face">{n ? (crown ? '👑' : u.code) : '🔒'}</span>
                 </Ring>
               </button>
               <div class="node-label">

@@ -277,7 +277,7 @@ body { font-size: 17px; }
 .sheet select { margin-top: 4px; }
 
 /* question paper look: scans sit on white paper in any theme */
-.paper-sheet { background: #fff; color: #111; border-radius: 14px; padding: 12px; border: 1px solid var(--line); box-shadow: var(--shadow); }
+.paper-sheet { background: #fff; color: #111; border-radius: 14px; padding: 8px; border: 1px solid var(--line); box-shadow: var(--shadow); }
 .paper-sheet .blocks { color: #111; }
 .paper-sheet .b-img { margin: 6px 0; }
 .paper-sheet .b-img img { border-radius: 0; background: #fff; width: 100%; height: auto; }

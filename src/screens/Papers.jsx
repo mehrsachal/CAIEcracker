@@ -9,6 +9,7 @@ export function Papers({ subject, stats, onStartPaper }) {
   const [yearFilter, setYearFilter] = useState('all');
   const [comp, setComp] = useState(null);
   const [sess, setSess] = useState('all');
+  const [shown, setShown] = useState(25);
   const s = SUBJECTS.find((x) => x.code === subject);
 
   const load = () => { setPapers(null); setError(null); loadPapers(subject).then(setPapers).catch(setError); };
@@ -52,7 +53,7 @@ export function Papers({ subject, stats, onStartPaper }) {
       </div>
       {list.length === 0 && <div class="card notice">No ready papers match. Tick “Show papers still being added” to see the full list.</div>}
       <ul class="paper-list">
-        {list.map((p) => {
+        {list.slice(0, shown).map((p) => {
           const ready = p.ready_parts === p.parts && p.parts > 0;
           const partial = p.ready_parts > 0 && !ready;
           const last = done.get(p.paper_code) || done.get(p.cie_code);
@@ -76,6 +77,7 @@ export function Papers({ subject, stats, onStartPaper }) {
           );
         })}
       </ul>
+      {list.length > shown && <Btn kind="secondary" class="block" onClick={() => setShown(shown + 25)}>Show more papers ({list.length - shown} left)</Btn>}
     </div>
   );
 }
