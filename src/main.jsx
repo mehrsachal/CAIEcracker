@@ -39,6 +39,13 @@ function lazyScreen(loader, name) {
 }
 const Admin = lazyScreen(() => import('./screens/Admin.jsx'), 'Admin');
 const Store = lazyScreen(() => import('./screens/Store.jsx'), 'Store');
+const Compete = lazyScreen(() => import('./screens/Compete.jsx'), 'Compete');
+const Arena = lazyScreen(() => import('./screens/Arena.jsx'), 'Arena');
+const DuelLinkPage = lazyScreen(() => import('./screens/Duel.jsx'), 'DuelLinkPage');
+const DuelPlay = lazyScreen(() => import('./screens/Duel.jsx'), 'DuelPlay');
+// Routes with a parameter after a slash (#/duel/CODE, #/duelplay/ID) and the arena's subject (#/arena?s=9702).
+const PARAM_ROUTES = ['duel', 'duelplay'];
+const hashParam = (k) => new URLSearchParams((location.hash.split('?')[1] || '')).get(k);
 
 document.documentElement.dataset.theme = localStorage.getItem('cc.theme') || 'light';
 
@@ -59,7 +66,8 @@ function useHashRoute() {
     return () => window.removeEventListener('hashchange', f);
   }, []);
   const go = useCallback((r) => { window.location.hash = `/${r}`; }, []);
-  const known = TABS.some((t) => t.id === route) || ['store', 'admin', 'terms', 'privacy', 'refunds', 'contact'].includes(route);
+  const known = TABS.some((t) => t.id === route) || ['store', 'admin', 'terms', 'privacy', 'refunds', 'contact', 'compete', 'arena'].includes(route)
+    || (PARAM_ROUTES.includes(route.split('/')[0]) && /^[A-Za-z0-9-]{4,40}$/.test(route.split('/')[1] || ''));
   return [known ? route : 'home', go];
 }
 
@@ -233,12 +241,16 @@ function Home({ user }) {
   }
   if (!topics) return error ? <Stuck error={error} onRetry={boot} /> : <Spinner label="Loading your course…" />;
   if (profile && !profile.onboarded_at) return <Onboarding profile={profile} saving={savingOnb} onDone={finishOnboarding} />;
+  // Full-screen competition screens (the arena is the only screen with a live connection).
+  if (route === 'arena') return <Arena subject={hashParam('s') || subject} uid={uid} onExit={() => go('compete')} />;
+  if (route.startsWith('duel/')) return <DuelLinkPage code={route.slice(5)} onExit={() => go('compete')} />;
+  if (route.startsWith('duelplay/')) return <DuelPlay duelId={route.slice(9)} onExit={() => go('compete')} />;
 
   const locked = subjects.length === 0;
   const practice = ['home', 'learn', 'papers', 'progress'].includes(route);
   return (
     <div class="app">
-      {!locked && !['home', 'profile', 'store', 'admin'].includes(route)
+      {!locked && !['home', 'profile', 'store', 'admin', 'compete'].includes(route)
         ? <TopBar subject={subject} setSubject={setSubject} profile={profile} stats={stats} onAddSubject={addSubject} credits={me?.credits ?? 0} />
         : <Ribbon profile={profile} credits={me?.credits ?? 0} />}
       <main>
@@ -264,6 +276,7 @@ function Home({ user }) {
         {!locked && route === 'progress' && <Progress subject={subject} stats={stats} topics={topics} ready={ready} profile={profile} onStart={start} />}
         {route === 'profile' && <Profile user={user} profile={profile} setProfile={setProfile} me={me} go={go} />}
         {route === 'store' && <Store me={me} refreshMe={refreshMe} />}
+        {route === 'compete' && <Compete subject={subject} go={go} />}
         {route === 'admin' && <Admin me={me} />}
         {LEGAL_PAGES.some((p) => p.id === route) && <Legal page={route} onBack={() => go('profile')} />}
       </main>

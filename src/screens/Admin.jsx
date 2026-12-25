@@ -3,6 +3,7 @@ import { WEBHOOK_URL, admin, adminUserAction, money } from '../api.js';
 import { aiCheck as aiCheckFn, loadQuestions as loadQuestionsFn } from '../api.js';
 import { Btn, ErrorBox, Sheet, Spinner } from '../ui.jsx';
 import { Analytics } from './Analytics.jsx';
+import { AdminArena } from './AdminArena.jsx';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -11,6 +12,7 @@ const TABS = [
   { id: 'credits', label: 'Credits' }, { id: 'payments', label: 'Payments' },
   { id: 'ai', label: 'AI marking' },
   { id: 'settings', label: 'Settings' },
+  { id: 'arena', label: 'Arena and bots' },
 ];
 
 const when = (t) => (t ? new Date(t).toLocaleString() : '—');
@@ -40,6 +42,7 @@ export function Admin({ me }) {
       {tab === 'payments' && <Payments />}
       {tab === 'ai' && <AiSettings />}
       {tab === 'settings' && <AppSettings />}
+      {tab === 'arena' && <AdminArena />}
     </div>
   );
 }

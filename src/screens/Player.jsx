@@ -690,6 +690,13 @@ function MarkPhase({ questions, answers, ticks, setTicks, marksFor, onSubmit, on
   );
 }
 
+// Ghost compare (friends' earlier runs of the same paper) loads in its own chunk after the result shows.
+function GhostSlot({ paperCode }) {
+  const [C, setC] = useState(null);
+  useEffect(() => { let on = true; import('./Ghost.jsx').then((m) => { if (on) setC(() => m.GhostCompare); }).catch(() => {}); return () => { on = false; }; }, []);
+  return C ? <C paperCode={paperCode} /> : null;
+}
+
 export function Results({ data, onDone, onRetry }) {
   const { res, attempts, questions, cfg } = data;
   const [open, setOpen] = useState(null);
@@ -711,6 +718,7 @@ export function Results({ data, onDone, onRetry }) {
       {res.saved != null && res.sent != null && res.saved < res.sent && (
         <p class="muted small center">{res.sent - res.saved} question{res.sent - res.saved === 1 ? '' : 's'} had expired and were not counted.</p>
       )}
+      {cfg.mode === 'paper' && cfg.paperCode && <GhostSlot paperCode={cfg.paperCode} />}
       <h3 class="section-title">Review your answers</h3>
       <ul class="result-list">
         {attempts.map((a) => {

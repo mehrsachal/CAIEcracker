@@ -598,6 +598,18 @@ begin
                  and pl.left_at is null order by pl.joined_at desc limit 1));
 end $$;
 
+-- Waiting counts for the Compete card (cached; does not open Realtime or mark the student as in the arena).
+create or replace function public.app_arena_counts() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); v jsonb := '{}'::jsonb; k text; o text[];
+begin
+  if uid is null then raise exception 'Sign in first' using errcode = '42501'; end if;
+  if not pp__arena_on('enabled', true) then return jsonb_build_object('enabled', false, 'counts', '{}'::jsonb); end if;
+  o := pp__open_subjects(uid);
+  select coalesce(jsonb_object_agg(key, value), '{}'::jsonb) into v from jsonb_each(pp__arena_counts()) where key = any(o);
+  return jsonb_build_object('enabled', true, 'counts', v);
+end $$;
+
 -- Heartbeat while the arena screen is open (every 25 s), so the Realtime count stays right.
 -- Without Realtime the lobby calls this every 5 seconds for the cached counts.
 create or replace function public.app_arena_ping(p_realtime boolean default true) returns jsonb
@@ -977,11 +989,11 @@ revoke all on function public.pp__duel_reaction_codes(), public.pp__arena_name(u
   public.pp__duel_settle(uuid, boolean), public.pp__duel_advance(uuid), public.pp__duel_sweep(), public.pp__duel_view(uuid, uuid, bigint),
   public.pp__arena_seen(uuid, boolean), public.pp__arena_counts(), public.pp__arena_announce(text), public.pp__arena_match(uuid)
   from public, anon, authenticated;
-revoke all on function public.app_arena_enter(boolean), public.app_arena_ping(boolean), public.app_arena_find(text, int),
+revoke all on function public.app_arena_counts(), public.app_arena_enter(boolean), public.app_arena_ping(boolean), public.app_arena_find(text, int),
   public.app_arena_poll(), public.app_arena_bot(), public.app_arena_leave(), public.app_duel_link_create(text, int), public.app_duel_link_info(text),
   public.app_duel_link_join(text), public.app_duel_next(uuid), public.app_duel_answer(uuid, int, text), public.app_duel_state(uuid, bigint),
   public.app_duel_leave(uuid), public.app_duel_react(uuid, text), public.app_my_duels(int), public.admin_arena_live() from public, anon;
-grant execute on function public.app_arena_enter(boolean), public.app_arena_ping(boolean), public.app_arena_find(text, int),
+grant execute on function public.app_arena_counts(), public.app_arena_enter(boolean), public.app_arena_ping(boolean), public.app_arena_find(text, int),
   public.app_arena_poll(), public.app_arena_bot(), public.app_arena_leave(), public.app_duel_link_create(text, int), public.app_duel_link_info(text),
   public.app_duel_link_join(text), public.app_duel_next(uuid), public.app_duel_answer(uuid, int, text), public.app_duel_state(uuid, bigint),
   public.app_duel_leave(uuid), public.app_duel_react(uuid, text), public.app_my_duels(int), public.admin_arena_live() to authenticated;

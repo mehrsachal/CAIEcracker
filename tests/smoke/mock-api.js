@@ -15,7 +15,21 @@ export function localDate(d = new Date()) { const z = new Date(d.getTime() - d.g
 export const calls = [];
 export async function completeSession(args) { calls.push(args); const tot = args.attempts.reduce((a, x) => a + x.marks_awarded, 0); return { session_id: 'x', marks_awarded: tot, marks_max: 9, xp_earned: tot * 2 + 5, profile: { streak: 3, xp: 50 } }; }
 export async function loadAsset() { return null; }
-export const sb = { auth: { signOut() {} } };
+// RPC calls go to handlers that a test registers (rpcMocks[name] = (args) => data); unknown names fail.
+export const rpcMocks = {};
+export const rpcCalls = [];
+export const sb = {
+  auth: { signOut() {} },
+  async rpc(name, args) {
+    rpcCalls.push([name, args]);
+    const f = rpcMocks[name];
+    if (!f) return { data: null, error: { message: `no mock for ${name}` } };
+    try { return { data: await f(args || {}), error: null }; } catch (e) { return { data: null, error: { message: e.message, hint: e.hint } }; }
+  },
+  channels: [],
+  channel(topic) { const ch = { topic, handlers: [], on(t, f, cb) { this.handlers.push(cb); return this; }, subscribe(cb) { cb && cb('SUBSCRIBED'); return this; } }; sb.channels.push(ch); return ch; },
+  removeChannel(ch) { sb.channels = sb.channels.filter((c) => c !== ch); },
+};
 export async function loadPapers() { return [{ paper_code: '9702_s23_qp_22', cie_code: '9702/22/M/J/23', year: 2023, session_label: 'M/J', component: 2, parts: 37, ready_parts: 37, total_marks: 60 }, { paper_code: 'x', cie_code: '9702/21/M/J/23', year: 2023, session_label: 'M/J', component: 2, parts: 30, ready_parts: 0, total_marks: 60 }]; }
 export async function saveProfile(u, p) { return p; }
 
