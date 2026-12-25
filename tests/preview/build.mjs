@@ -9,7 +9,7 @@ const out = process.argv[2] || path.resolve(here, '../../dist/ui-preview');
 fs.mkdirSync(out, { recursive: true });
 await esbuild.build({
   entryPoints: [path.join(here, 'entry.jsx')], bundle: true, format: 'esm', outdir: out, minify: true,
-  jsx: 'automatic', jsxImportSource: 'preact', loader: { '.woff': 'empty', '.woff2': 'empty', '.ttf': 'empty', '.json': 'json' }, logLevel: 'warning',
+  jsx: 'automatic', jsxImportSource: 'preact', loader: { '.png': 'dataurl', '.woff': 'empty', '.woff2': 'empty', '.ttf': 'empty', '.json': 'json' }, logLevel: 'warning',
   external: ['*.svg'],
   plugins: [{ name: 'mock', setup(b) {
     b.onResolve({ filter: /api\.js$/ }, (a) => a.importer.startsWith(src) ? { path: mock } : undefined);
