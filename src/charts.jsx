@@ -45,7 +45,7 @@ export function LineChart({ labels, series, h = 200, unit = '', title }) {
       <div class="viz-wrap" onMouseLeave={() => setTip(null)}>
         <svg viewBox={`0 0 ${W} ${h}`} role="img" aria-label={title}>
           <Axis max={max} h={h} unit={unit} />
-          {labels.map((l, i) => (i % step === 0 ? <text x={x(i)} y={h - 6} text-anchor="middle" class="viz-tick">{l}</text> : null))}
+          {labels.map((l, i) => (i % step === 0 ? <text x={x(i)} y={h - 6} text-anchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'} class="viz-tick">{l}</text> : null))}
           {series.map((s) => (
             <polyline points={s.values.map((v, i) => `${x(i)},${y(v)}`).join(' ')} fill="none" stroke={s.color} stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
           ))}

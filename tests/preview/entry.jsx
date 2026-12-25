@@ -1,6 +1,6 @@
 // Layout preview with made-up data (no Supabase), used to check phone, tablet and desktop layouts.
 import { render } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import '../../src/styles.css';
 import { Dashboard } from '../../src/screens/Dashboard.jsx';
 import { Admin } from '../../src/screens/Admin.jsx';
@@ -16,7 +16,9 @@ const profile = { display_name: 'Sachal', streak: 2, xp: 40, daily_goal_xp: 30, 
 const TABS = [{ id: 'home', icon: '🏠', label: 'Home' }, { id: 'learn', icon: '📚', label: 'Learn' }, { id: 'papers', icon: '📄', label: 'Papers' }, { id: 'progress', icon: '📊', label: 'Progress' }, { id: 'profile', icon: '👤', label: 'Profile' }];
 
 function App() {
-  const [route, setRoute] = useState((location.hash || '#home').slice(1));
+  const first = new URLSearchParams(location.search).get('s') || (location.hash || '#home').slice(1);
+  const [route, setRoute] = useState(first);
+  useEffect(() => { const f = () => setRoute((location.hash || '#home').slice(1)); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
   const go = (r) => { location.hash = r; setRoute(r); };
   if (route === 'player') return <Player cfg={{ mode: 'lesson', subject: '9702', title: 'SI units' }} questions={Q} me={me} onExit={() => go('home')} onFinished={() => go('home')} onCredits={() => {}} />;
   return (
