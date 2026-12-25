@@ -27,8 +27,8 @@ export function md(text, inline = false) {
   s = s.replace(/\\ce\{((?:[^{}]|\{[^{}]*\})*)\}/g, (m, t) => { store.push([`\\ce{${t}}`, false]); return `KTXPH${store.length - 1}X`; });
   s = s.replace(/\\\$/g, '$');
   let html = inline ? marked.parseInline(s) : marked.parse(s);
-  html = DOMPurify.sanitize(html);
-  return html.replace(/KTXPH(\d+)X/g, (_, i) => tex(store[+i][0], store[+i][1]));
+  html = html.replace(/KTXPH(\d+)X/g, (_, i) => tex(store[+i][0], store[+i][1]));
+  return DOMPurify.sanitize(html);
 }
 
 // One content block -> HTML. Image blocks become placeholders that <Blocks> fills in.
@@ -81,9 +81,14 @@ export function blocksHtml(blocks) {
   return blocks.map(blockHtml).join('');
 }
 
-// Converted parts carry src:"extracted"; their original page scans stay as fallback:true blocks.
+// Converted parts carry src:"extracted" text and keep their original page scans as fallback:true blocks.
+// The original page is the main view (it always has every option, figure and table exactly as printed);
+// the converted text sits behind a toggle.
 export function splitBlocks(blocks) {
   const list = Array.isArray(blocks) ? blocks.filter(Boolean) : [];
-  if (!list.some((b) => b.src === 'extracted')) return { shown: list, original: [] };
-  return { shown: list.filter((b) => !b.fallback), original: list.filter((b) => b.fallback) };
+  const hasText = list.some((b) => b.src === 'extracted' && !b.fallback);
+  const scans = list.filter((b) => b.fallback);
+  if (!hasText) return { shown: list, alt: [] };
+  if (!scans.length) return { shown: list.filter((b) => !b.fallback), alt: [] };
+  return { shown: scans, alt: list.filter((b) => !b.fallback && b.type !== 'image') };
 }

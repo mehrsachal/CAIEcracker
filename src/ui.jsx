@@ -34,16 +34,16 @@ function BlocksHtml({ blocks, cls }) {
   return <div ref={ref} class={`blocks ${cls}`} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
-// Shows extracted text where a part has been converted, with the original page behind a toggle.
+// Shows the original page where there is one, with converted text behind a toggle.
 export function Blocks({ blocks, class: cls = '' }) {
-  const { shown, original } = splitBlocks(blocks);
+  const { shown, alt } = splitBlocks(blocks);
   return (
     <>
       <BlocksHtml blocks={shown} cls={cls} />
-      {original.length > 0 && (
+      {alt.length > 0 && (
         <details class="original">
-          <summary>View the original page</summary>
-          <BlocksHtml blocks={original} cls={cls} />
+          <summary>Show as text</summary>
+          <BlocksHtml blocks={alt} cls={cls} />
         </details>
       )}
     </>

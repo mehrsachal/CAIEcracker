@@ -139,7 +139,7 @@ Deno.serve(async (req) => {
   try { body = await readJson(req, 7_500_000); } catch { return fail(req, 413, 'too_large', 'That photo is too large. Try a smaller one.'); }
 
   const pq = Number(body.past_question_id);
-  const answer = typeof body.answer_text === 'string' ? body.answer_text.slice(0, 6000).trim() : '';
+  const answer = typeof body.answer_text === 'string' ? body.answer_text.slice(0, 6000).replace(/<\/?\s*candidate_answer\s*>/gi, '').trim() : '';
   const photo = typeof body.photo === 'string' ? body.photo : '';
   const photoType = ['image/jpeg', 'image/png', 'image/webp'].includes(body.photo_type) ? body.photo_type : 'image/jpeg';
   if (!Number.isInteger(pq) || pq <= 0) return fail(req, 400, 'bad_request', 'Missing question.');
@@ -185,7 +185,7 @@ Deno.serve(async (req) => {
     }
     content.push({ type: 'text', text: `Mark it now. marks_awarded must be between 0 and ${marks_max}.` });
 
-    const client = new Anthropic({ apiKey, maxRetries: 1, timeout: 110_000 });
+    const client = new Anthropic({ apiKey, maxRetries: 0, timeout: 120_000 });
     const params: any = {
       model: model || 'claude-opus-5-6',
       max_tokens: 16000,

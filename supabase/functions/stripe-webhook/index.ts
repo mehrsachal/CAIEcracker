@@ -73,6 +73,7 @@ Deno.serve(async (req) => {
           const { error } = await db.rpc('srv_record_payment', {
             p_user: user, p_ref: s.id, p_kind: 'pack', p_plan: s.metadata?.plan_id || null, p_credits: credits,
             p_amount: s.amount_total ?? null, p_currency: s.currency ?? null, p_subscription: null,
+            p_payment_intent: typeof s.payment_intent === 'string' ? s.payment_intent : s.payment_intent?.id ?? null,
           });
           if (error) throw new Error('payment record failed: ' + error.message);
         } else if (s.mode === 'subscription' && s.subscription) {
@@ -84,7 +85,8 @@ Deno.serve(async (req) => {
       case 'invoice.paid': {
         const inv = event.data.object as any;
         const subId = subIdOf(inv);
-        if (!subId || !(inv.amount_paid > 0 || inv.billing_reason === 'subscription_create')) break;
+        // no credits for invoices that charged nothing (for example a 100%-off promotion code)
+        if (!subId || !(inv.amount_paid > 0)) break;
         const sub = await stripe.subscriptions.retrieve(subId);
         const customer = typeof sub.customer === 'string' ? sub.customer : (sub.customer as any)?.id;
         const user = await userFor(sub.metadata, customer);
@@ -95,9 +97,37 @@ Deno.serve(async (req) => {
           const { error } = await db.rpc('srv_record_payment', {
             p_user: user, p_ref: inv.id, p_kind: 'subscription', p_plan: (sub.metadata as any)?.plan_id || null,
             p_credits: credits, p_amount: inv.amount_paid ?? null, p_currency: inv.currency ?? null, p_subscription: sub.id,
+            p_payment_intent: typeof inv.payment_intent === 'string' ? inv.payment_intent : inv.payment_intent?.id ?? null,
           });
           if (error) throw new Error('invoice record failed: ' + error.message);
         }
+        break;
+      }
+      case 'charge.refunded': {
+        const ch = event.data.object as any;
+        const pi = typeof ch.payment_intent === 'string' ? ch.payment_intent : ch.payment_intent?.id ?? null;
+        const invoice = typeof ch.invoice === 'string' ? ch.invoice : ch.invoice?.id ?? null;
+        const share = ch.amount > 0 ? Math.min(1, (ch.amount_refunded || 0) / ch.amount) : 1;
+        const { error } = await db.rpc('srv_reverse_payment', {
+          p_payment_intent: pi, p_invoice: invoice, p_share: share,
+          p_ref: `refund:${ch.id}:${ch.amount_refunded || 0}`, p_reason: share >= 1 ? 'refunded' : 'part_refunded',
+        });
+        if (error) throw new Error('refund reversal failed: ' + error.message);
+        break;
+      }
+      case 'charge.dispute.created': {
+        const d = event.data.object as any;
+        let pi = typeof d.payment_intent === 'string' ? d.payment_intent : d.payment_intent?.id ?? null;
+        let invoice: string | null = null;
+        if (d.charge) {
+          const ch: any = await stripe.charges.retrieve(typeof d.charge === 'string' ? d.charge : d.charge.id);
+          pi = pi || (typeof ch.payment_intent === 'string' ? ch.payment_intent : ch.payment_intent?.id ?? null);
+          invoice = typeof ch.invoice === 'string' ? ch.invoice : ch.invoice?.id ?? null;
+        }
+        const { error } = await db.rpc('srv_reverse_payment', {
+          p_payment_intent: pi, p_invoice: invoice, p_share: 1, p_ref: `dispute:${d.id}`, p_reason: 'disputed',
+        });
+        if (error) throw new Error('dispute reversal failed: ' + error.message);
         break;
       }
       case 'customer.subscription.created':
