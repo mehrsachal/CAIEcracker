@@ -125,10 +125,10 @@ end $$;
 
 -- Bots: the arena helper owns them (admin_save_bot, and is_bot cannot change once set). Not touched here.
 
--- Nightly clean-up: feed older than 90 days, weekly rows older than 26 weeks, handled reports older than 180 days, stale rate rows.
+-- Nightly clean-up (rule 8: raw rows kept 30 days): feed older than 30 days, weekly rows older than 26 weeks, handled reports older than 180 days, stale rate rows.
 create or replace function public.pp__social_cleanup() returns void
 language sql security definer set search_path = public as $$
-  delete from pp_feed where created_at < now() - interval '90 days';
+  delete from pp_feed where created_at < now() - interval '30 days';
   delete from pp_social_weekly where week_start < (now() - interval '26 weeks')::date;
   delete from pp_reports where status <> 'open' and handled_at < now() - interval '180 days';
   delete from pp_rate where window_start < now() - interval '31 days';

@@ -625,7 +625,7 @@ begin
              'mine', (select k.reaction from pp_kudos k where k.feed_id = x.id and k.user_id = uid)) order by x.id desc)
     from (
       select f.* from pp_feed f
-      where f.user_id = any(ids) and (p_before is null or f.id < p_before) and f.created_at > now() - interval '90 days'
+      where f.user_id = any(ids) and (p_before is null or f.id < p_before) and f.created_at > now() - interval '30 days'
         and app__feed_visible(uid, f.user_id, f.subject_code)
       order by f.id desc limit 20) x), '[]'::jsonb);
 end $$;
