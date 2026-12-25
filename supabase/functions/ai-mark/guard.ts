@@ -3,7 +3,8 @@
 // appear in the student's answer (typed, or read from their photo), the total is rebuilt from
 // those points and capped, and anything that looks like an attempt to steer the marker is logged.
 
-export type Point = { mark: string; point: string; awarded: boolean; evidence: string; comment: string };
+// vague/near (B4): a point the answer tried but too vaguely, with the student's own words that came close.
+export type Point = { mark: string; point: string; awarded: boolean; evidence: string; comment: string; vague: boolean; near: string };
 export type Status = 'answer' | 'blank' | 'off_topic' | 'unreadable' | 'not_an_answer';
 export const STATUSES: Status[] = ['answer', 'blank', 'off_topic', 'unreadable', 'not_an_answer'];
 
@@ -108,12 +109,17 @@ export function checkResult(parsed: any, opts: { typed: string; maxMarks: number
     const evidence = String(p?.evidence || '').slice(0, 400);
     let awarded = !!p?.awarded;
     if (awarded && !evidenceFound(evidence, sources)) { awarded = false; removed++; }
+    // "Too vague" needs the student's own close words, checked like evidence; otherwise the point is simply missing.
+    const near = String(p?.near || '').slice(0, 200);
+    const vague = !awarded && p?.vague === true && evidenceFound(near, sources);
     return {
       mark: String(p?.mark || '').slice(0, 12),
       point: clean(p?.point, 300),
       awarded,
       evidence: awarded ? evidence : '',
       comment: clean(p?.comment, 400),
+      vague,
+      near: vague ? near : '',
     };
   });
 
