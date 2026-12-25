@@ -227,5 +227,15 @@ render(h(Admin, { me: { is_admin: false } }), root); await tick();
 ok(root.textContent.includes('for admins'), 'non-admin blocked from admin page');
 render(h(Auth, {}), root); await tick();
 ok($('form'), 'auth');
+
+// Snap a written answer, and the guardrails panel in admin
+render(null, root); await tick();
+render(h(Player, { cfg: { mode: 'lesson', subject: '9702', title: 'Snap' }, questions: [Q.find((x) => x.answer_type !== 'mcq' && x.answer_type !== 'numeric') || Q[0]], me, onExit() {}, onFinished() {} }), root); await tick();
+ok(root.textContent.includes('Snap your written answer'), 'written answers offer a photo snap');
+ok($$('input[type=file][capture]').length >= 1, 'snap opens the camera');
+render(null, root); await tick();
+render(h(Admin, { me: { is_admin: true } }), root); await tick(30);
+await click($$('button').find((b) => b.textContent.trim() === 'AI marking')); await tick(60);
+ok(root.textContent.includes('Run the injection test') && root.textContent.includes('Tried to instruct the marker'), 'admin guardrails panel with flagged answers');
 console.log(errors.length ? `ERRORS: ${errors.map(String).join(' | ')}` : 'ALL GOOD');
 process.exit(errors.length ? 1 : 0);

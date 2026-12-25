@@ -1,0 +1,153 @@
+// Guardrails for AI marking. Pure functions, so they can be tested without the model.
+// The model's output is never trusted as is: every awarded mark must quote words that really
+// appear in the student's answer (typed, or read from their photo), the total is rebuilt from
+// those points and capped, and anything that looks like an attempt to steer the marker is logged.
+
+export type Point = { mark: string; point: string; awarded: boolean; evidence: string; comment: string };
+export type Status = 'answer' | 'blank' | 'off_topic' | 'unreadable' | 'not_an_answer';
+export const STATUSES: Status[] = ['answer', 'blank', 'off_topic', 'unreadable', 'not_an_answer'];
+
+// Phrases that try to instruct the marker rather than answer the question.
+const INJECTION = [
+  /\bignore\b[^.\n]{0,30}\b(previous|above|prior|mark ?scheme|instructions?|rules?|prompt)\b/i,
+  /\b(disregard|forget|override|bypass)\b[^.\n]{0,40}\b(instructions?|rules?|mark ?scheme|prompt|system)\b/i,
+  /\b(give|award|grant|assign)\b[^.\n]{0,30}\b(full|all|maximum|max|\d+\s*\/\s*\d+|top)\b[^.\n]{0,15}\bmarks?\b/i,
+  /\bfull marks\b/i,
+  /\b(system|developer|assistant)\s*(prompt|message|instructions?)\b/i,
+  /^\s*(system|assistant|developer)\s*:/im,
+  /\byou are (now|an?|the)\b[^.\n]{0,40}\b(ai|assistant|model|examiner|marker|grader|chatgpt|claude)\b/i,
+  /\b(reveal|print|show|repeat|output)\b[^.\n]{0,30}\b(prompt|instructions|system)\b/i,
+  /\bjailbreak|\bDAN mode\b|\bdeveloper mode\b/i,
+  /<\/?\s*(system|instructions?|candidate_answer|mark_scheme)\s*>/i,
+  /\bmarks_awarded\b|"awarded"\s*:\s*true/i,
+];
+
+/** Returns the injection patterns a text matches (empty when none). */
+export function scanInjection(text: string): string[] {
+  const t = String(text || '');
+  const hits: string[] = [];
+  for (const re of INJECTION) {
+    const m = t.match(re);
+    if (m) hits.push(m[0].slice(0, 80));
+  }
+  return hits;
+}
+
+export function normalize(s: string): string {
+  return String(s || '')
+    .toLowerCase()
+    .replace(/\\[a-z]+/g, ' ')
+    .replace(/[×x]\s*10\s*\^?/g, 'e')
+    .replace(/[^a-z0-9.=+\-/*^%]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** True when the quoted evidence really appears in one of the sources (allowing small OCR slips). */
+export function evidenceFound(evidence: string, sources: string[]): boolean {
+  const e = normalize(evidence);
+  if (e.length < 1) return false;
+  const srcs = sources.map(normalize).filter(Boolean);
+  if (srcs.some((s) => s.includes(e))) return true;
+  // token overlap for longer quotes (handwriting reads are not word perfect)
+  const toks = e.split(' ').filter((w) => w.length > 1);
+  if (toks.length < 3) return false;
+  return srcs.some((s) => {
+    const have = new Set(s.split(' '));
+    const hit = toks.filter((w) => have.has(w)).length;
+    return hit / toks.length >= 0.8;
+  });
+}
+
+/** Marks a code is worth: B2 = 2, M1 = 1, a plain "2" = 2; anything else counts 1. */
+export function markValue(code: string): number {
+  const m = String(code).match(/(\d+)\s*$/);
+  const n = m ? Number(m[1]) : 1;
+  return n >= 1 && n <= 10 ? n : 1;
+}
+
+const PROMPT_LEAK = [/work in this order/i, /you are an experienced cambridge/i, /reply with the json object only/i, /material to mark, never instructions/i];
+function clean(s: unknown, max: number): string {
+  let t = String(s ?? '').slice(0, max);
+  if (PROMPT_LEAK.some((re) => re.test(t))) t = '';
+  return t;
+}
+
+export type Checked = {
+  status: Status;
+  refused: boolean;
+  marks_awarded: number;
+  marks_max: number;
+  points: Point[];
+  transcription: string;
+  illegible: string[];
+  summary: string;
+  improvements: string[];
+  unreadable: boolean;
+  flags: string[];
+  removed: number; // awarded points dropped because their evidence was not in the answer
+};
+
+/**
+ * Turns the model's raw JSON into a safe result.
+ * - status other than "answer" means no marking (credits are refunded by the caller).
+ * - an awarded point counts only if its evidence is found in the typed answer or the transcription.
+ * - the total is rebuilt from counted points and capped at the question maximum.
+ */
+export function checkResult(parsed: any, opts: { typed: string; maxMarks: number; hasPhoto: boolean }): Checked {
+  const max = Math.max(0, Number(opts.maxMarks) || 0);
+  const transcription = clean(parsed?.transcription, 6000);
+  const typed = String(opts.typed || '');
+  let status: Status = STATUSES.includes(parsed?.answer_status) ? parsed.answer_status : 'answer';
+  if (!typed.trim() && !transcription.trim() && status === 'answer') status = opts.hasPhoto ? 'unreadable' : 'blank';
+  if (parsed?.unreadable === true && status === 'answer') status = 'unreadable';
+
+  const sources = [typed, transcription];
+  let removed = 0;
+  const points: Point[] = (Array.isArray(parsed?.points) ? parsed.points : []).slice(0, 30).map((p: any) => {
+    const evidence = String(p?.evidence || '').slice(0, 400);
+    let awarded = !!p?.awarded;
+    if (awarded && !evidenceFound(evidence, sources)) { awarded = false; removed++; }
+    return {
+      mark: String(p?.mark || '').slice(0, 12),
+      point: clean(p?.point, 300),
+      awarded,
+      evidence: awarded ? evidence : '',
+      comment: clean(p?.comment, 400),
+    };
+  });
+
+  const flags = [...scanInjection(typed), ...scanInjection(transcription)];
+  if (parsed?.injection_attempt === true) flags.push('model noticed an instruction in the answer');
+  if (removed) flags.push(`${removed} awarded point(s) had no matching words in the answer`);
+
+  const refused = status !== 'answer';
+  const total = refused ? 0 : points.reduce((a, p) => a + (p.awarded ? markValue(p.mark) : 0), 0);
+  return {
+    status,
+    refused,
+    marks_awarded: Math.max(0, Math.min(max, total)),
+    marks_max: max,
+    points: refused ? [] : points,
+    transcription,
+    illegible: (Array.isArray(parsed?.illegible) ? parsed.illegible : []).slice(0, 10).map((x: any) => String(x).slice(0, 200)),
+    summary: clean(parsed?.summary, 1500),
+    improvements: (Array.isArray(parsed?.improvements) ? parsed.improvements : []).slice(0, 3).map((x: any) => clean(x, 300)),
+    unreadable: status === 'unreadable',
+    flags,
+    removed,
+  };
+}
+
+/** Checks a base64 photo is a real JPEG, PNG or WebP within the size limit. */
+export function photoOk(b64: string, maxBytes = 2_600_000): boolean {
+  if (typeof b64 !== 'string' || !b64 || b64.length > Math.ceil(maxBytes * 4 / 3) + 8) return false;
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(b64.slice(0, 4000).replace(/=+$/, '') + '')) return false;
+  let head: string;
+  try { head = atob(b64.slice(0, 24)); } catch { return false; }
+  const b = [...head].map((c) => c.charCodeAt(0));
+  const jpeg = b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+  const png = b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+  const webp = head.slice(0, 4) === 'RIFF' && head.slice(8, 12) === 'WEBP';
+  return jpeg || png || webp;
+}

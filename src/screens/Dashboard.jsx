@@ -94,16 +94,28 @@ export function Dashboard({ me, profile, stats, ready, topics, onStart, openSubj
 
       <h3 class="section-title">Focus next</h3>
       {weak.length ? (
-        <ul class="weak-list card">
-          {weak.map((t) => (
-            <li>
-              <div class="weak-info">
-                <b>{t.topic_title}</b>
-                <small class="muted">{subjectMeta(t.subject_code).short} · {t.marks}/{t.max} marks</small>
-              </div>
-              <Btn kind="soft" onClick={() => onStart({ mode: 'weak', subject: t.subject_code, topicId: t.topic_id, unitId: t.unit_id, dmin: 1, dmax: 5, limit: 6, title: t.topic_title, qmode: Number(t.open_mistakes) ? 'mistakes' : 'new' })}>Practise</Btn>
-            </li>
-          ))}
+        <ul class="focus-grid">
+          {weak.map((t) => {
+            const meta = subjectMeta(t.subject_code);
+            const pct = t.max ? Math.round((Number(t.marks) / Number(t.max)) * 100) : 0;
+            const tone = pct >= 70 ? 'good' : pct >= 40 ? 'mid' : 'low';
+            return (
+              <li class="focus-card">
+                <div class="focus-top">
+                  <span class="subject-icon" style={{ '--c': meta.color }}>{meta.emoji}</span>
+                  <div class="focus-info">
+                    <b>{t.topic_title}</b>
+                    <small class="muted">{meta.short}{Number(t.open_mistakes) ? ` · ${t.open_mistakes} to fix` : ''}</small>
+                  </div>
+                  <span class={`focus-score ${tone}`}>{t.marks}/{t.max}</span>
+                </div>
+                <div class={`focus-bar ${tone}`} role="img" aria-label={`${pct}% of marks`}><i style={{ width: `${Math.max(4, pct)}%` }} /></div>
+                <Btn kind="soft" class="block" onClick={() => onStart({ mode: 'weak', subject: t.subject_code, topicId: t.topic_id, unitId: t.unit_id, dmin: 1, dmax: 5, limit: 6, title: t.topic_title, qmode: Number(t.open_mistakes) ? 'mistakes' : 'new' })}>
+                  {Number(t.open_mistakes) ? 'Fix mistakes' : 'Practise'}
+                </Btn>
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <div class="card empty">

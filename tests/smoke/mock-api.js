@@ -57,3 +57,5 @@ export const admin = {
   setSetting: async () => ({ settings: {}, secrets: {} }), setSecret: async () => ({ settings: {}, secrets: {} }), savePlan: async () => ({}), deletePlan: async () => ({}),
 };
 export function prefetchImages() {}
+export async function loadQuestions() { return []; }
+admin.aiFlags = async () => [{ id: 1, kind: 'injection', code: '9702/22 Q1', who: 'a@b.c', created_at: new Date().toISOString(), detail: { flags: ['full marks'] } }];

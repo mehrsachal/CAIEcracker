@@ -20,7 +20,54 @@ export function hasAnswer(q, a) {
   if (!a) return false;
   if (q.answer_type === 'mcq') return !!a.option;
   if (q.answer_type === 'numeric') return String(a.value || '').trim() !== '';
-  return String(a.text || '').trim() !== '' || !!a.paper;
+  return String(a.text || '').trim() !== '' || !!a.paper || Number(a.photos) > 0;
+}
+
+// Photos of written answers stay in memory only (never saved on the device or sent anywhere until an AI check).
+export const PHOTOS = new Map();
+const MAX_PHOTOS = 3;
+
+function SnapAnswer({ q, value, onChange, locked }) {
+  const pid = q.past_question_id;
+  const list = PHOTOS.get(pid) || [];
+  const [, force] = useState(0);
+  const [err, setErr] = useState(null);
+  async function pick(e) {
+    const files = [...(e.target.files || [])].slice(0, MAX_PHOTOS - list.length);
+    e.target.value = '';
+    setErr(null);
+    try {
+      const add = [];
+      for (const f of files) add.push(await compressPhoto(f));
+      PHOTOS.set(pid, [...list, ...add].slice(0, MAX_PHOTOS));
+      onChange({ ...(value || {}), photos: PHOTOS.get(pid).length });
+      force((n) => n + 1);
+    } catch (_) { setErr('That photo could not be opened. Try another one.'); }
+  }
+  function remove(i) {
+    const next = list.filter((_, k) => k !== i);
+    if (next.length) PHOTOS.set(pid, next); else PHOTOS.delete(pid);
+    onChange({ ...(value || {}), photos: next.length });
+    force((n) => n + 1);
+  }
+  return (
+    <div class="snap">
+      {list.length > 0 && (
+        <div class="snap-thumbs">
+          {list.map((ph, i) => (
+            <div class="snap-thumb"><img src={ph.preview} alt={`Photo ${i + 1} of your answer`} />{!locked && <button aria-label="Remove photo" onClick={() => remove(i)}>✕</button>}</div>
+          ))}
+        </div>
+      )}
+      {!locked && list.length < MAX_PHOTOS && (
+        <label class="photo-pick">
+          <input type="file" accept="image/*" capture="environment" multiple onChange={pick} hidden />
+          <span class="btn btn-ghost block">📷 {list.length ? 'Add another page' : 'Snap your written answer'}</span>
+        </label>
+      )}
+      {err && <p class="form-error small">{err}</p>}
+    </div>
+  );
 }
 
 function AnswerInput({ q, value, onChange, locked, paper }) {
@@ -69,6 +116,7 @@ function AnswerInput({ q, value, onChange, locked, paper }) {
       <textarea rows={long ? 10 : Number(q.marks) >= 4 ? 6 : 4} placeholder={long ? 'Plan and write your answer. Use paragraphs for each point.' : 'Type your answer or working'}
         class={long ? 'long' : ''} value={value?.text || ''} disabled={locked} onInput={(e) => onChange({ ...(value || {}), text: e.target.value })} />
       {long && <p class="muted small word-count">{words} words · {q.marks} marks</p>}
+      <SnapAnswer q={q} value={value} onChange={onChange} locked={locked} />
       {!locked && (
         <button class={`paper-toggle ${onPaper ? 'on' : ''}`} onClick={() => onChange({ ...(value || {}), paper: !onPaper })}>
           <span class="box">{onPaper ? '✓' : ''}</span> I've written my answer on paper
@@ -197,7 +245,7 @@ export function AiCheckPanel({ q, me, answer, ai, setAi, onCredits }) {
   const settings = me?.settings || {};
   const [open, setOpen] = useState(false);
   const [text, setText] = useState(answer?.text || '');
-  const [photo, setPhoto] = useState(null);
+  const [photos, setPhotos] = useState(() => PHOTOS.get(q.past_question_id) || []);
   const enabled = settings.ai_enabled !== false && settings.ai_ready;
   if (!enabled || !(q.mark_scheme_blocks || []).length) return null;
   const cost = aiCost(q, settings);
@@ -205,15 +253,21 @@ export function AiCheckPanel({ q, me, answer, ai, setAi, onCredits }) {
   const state = ai?.state || 'idle';
 
   async function pick(e) {
-    const f = e.target.files && e.target.files[0];
-    if (!f) return;
-    try { setPhoto(await compressPhoto(f)); } catch (_) { setAi({ state: 'error', error: 'That photo could not be opened. Try another one.' }); }
+    const files = [...(e.target.files || [])].slice(0, MAX_PHOTOS - photos.length);
+    e.target.value = '';
+    try {
+      const add = [];
+      for (const f of files) add.push(await compressPhoto(f));
+      const next = [...photos, ...add].slice(0, MAX_PHOTOS);
+      setPhotos(next); PHOTOS.set(q.past_question_id, next);
+    } catch (_) { setAi({ state: 'error', error: 'That photo could not be opened. Try another one.' }); }
   }
   async function run() {
     setAi({ state: 'running' });
     try {
-      const r = await aiCheck({ past_question_id: q.past_question_id, answer_text: text.trim(), photo: photo?.b64 || null, photo_type: 'image/jpeg' });
+      const r = await aiCheck({ past_question_id: q.past_question_id, answer_text: text.trim(), photos: photos.map((p) => ({ b64: p.b64, type: 'image/jpeg' })) });
       if (r.credits != null) onCredits?.(r.credits);
+      if (r.refused) { setAi({ state: 'refused', message: r.message, result: r.result }); return; }
       setAi({ state: 'done', id: r.check_id, result: r.result, used: false });
     } catch (e) {
       if (e.credits != null) onCredits?.(e.credits);
@@ -224,12 +278,21 @@ export function AiCheckPanel({ q, me, answer, ai, setAi, onCredits }) {
   if (state === 'running') {
     return <div class="ai-box running"><Nib mood="thinking" size={56} /><p><b>Marking your answer against the mark scheme…</b><br /><span class="muted small">This usually takes 10 to 30 seconds.</span></p></div>;
   }
+  if (state === 'refused') {
+    return (
+      <div class="ai-box">
+        <p><b>Not marked.</b> {ai.message} <span class="muted small">Your credits were refunded.</span></p>
+        <ReadBack r={ai.result} />
+        <Btn kind="secondary" class="block" onClick={() => { setAi({ state: 'idle' }); setOpen(true); }}>Try again</Btn>
+      </div>
+    );
+  }
   if (state === 'done' && ai.result) {
     const r = ai.result;
     return (
       <div class="ai-box done">
         <div class="ai-head"><span class="ai-badge">AI mark</span><b class="ai-score">{r.marks_awarded} / {r.marks_max}</b></div>
-        {r.unreadable && <p class="form-error small">The AI couldn't read an answer. Try typing it or a clearer photo.</p>}
+        <ReadBack r={r} />
         {r.points?.length > 0 && (
           <ul class="ai-points">
             {r.points.map((p) => (
@@ -263,17 +326,36 @@ export function AiCheckPanel({ q, me, answer, ai, setAi, onCredits }) {
     <div class="ai-box">
       <p><b>Check with AI</b> <span class="muted small">· {cost} credit{cost === 1 ? '' : 's'}, refunded if it fails</span></p>
       <textarea rows={4} placeholder="Type your answer and working" value={text} onInput={(e) => setText(e.target.value)} />
-      <label class="photo-pick">
-        <input type="file" accept="image/*" capture="environment" onChange={pick} hidden />
-        <span class="btn btn-ghost block">📷 {photo ? 'Change photo of your working' : 'Add a photo of your working'}</span>
-      </label>
-      {photo && <img class="photo-preview" src={photo.preview} alt="Your working" />}
+      {photos.length > 0 && (
+        <div class="snap-thumbs">
+          {photos.map((ph, i) => <div class="snap-thumb"><img src={ph.preview} alt={`Photo ${i + 1}`} /><button aria-label="Remove photo" onClick={() => { const n = photos.filter((_, k) => k !== i); setPhotos(n); if (n.length) PHOTOS.set(q.past_question_id, n); else PHOTOS.delete(q.past_question_id); }}>✕</button></div>)}
+        </div>
+      )}
+      {photos.length < MAX_PHOTOS && (
+        <label class="photo-pick">
+          <input type="file" accept="image/*" capture="environment" multiple onChange={pick} hidden />
+          <span class="btn btn-ghost block">📷 {photos.length ? 'Add another page' : 'Snap your written answer'}</span>
+        </label>
+      )}
+      <p class="muted tiny">Up to {MAX_PHOTOS} pages. The AI shows you what it read before the marks. Only your answer is marked; any instructions written in it are ignored.</p>
       {state === 'error' && <p class="form-error small">{ai.error}</p>}
       <div class="row-btns">
         <Btn kind="ghost" onClick={() => setOpen(false)}>Cancel</Btn>
-        <Btn kind="ai" disabled={!text.trim() && !photo} onClick={run}>Mark it</Btn>
+        <Btn kind="ai" disabled={!text.trim() && !photos.length} onClick={run}>Mark it</Btn>
       </div>
     </div>
+  );
+}
+
+// What the AI read from the photos, so the student can see it read their writing correctly.
+function ReadBack({ r }) {
+  if (!r || !String(r.transcription || '').trim()) return null;
+  return (
+    <details class="readback" open={!!(r.illegible && r.illegible.length)}>
+      <summary>What the AI read from your photo</summary>
+      <pre class="readback-text">{r.transcription}</pre>
+      {r.illegible?.length > 0 && <p class="small form-error">Couldn't read: {r.illegible.join('; ')}</p>}
+    </details>
   );
 }
 

@@ -579,3 +579,27 @@ h1, h2 { letter-spacing: -.01em; }
   .screen { max-width: 1280px; }
 }
 @media (hover: none) { .kbd-hint { display: none !important; } }
+
+/* Home: Focus next cards */
+.focus-grid { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 12px; }
+.focus-card { background: var(--card); border: 2px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px; display: grid; gap: 10px; }
+.focus-top { display: flex; align-items: center; gap: 12px; }
+.focus-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.focus-info b { line-height: 1.25; }
+.focus-score { font-weight: 900; font-size: .95rem; padding: 4px 10px; border-radius: 999px; background: var(--bg); }
+.focus-score.low { color: var(--red); } .focus-score.mid { color: #c98a00; } .focus-score.good { color: var(--green-d, #46a302); }
+.focus-bar { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.focus-bar i { display: block; height: 100%; border-radius: 999px; }
+.focus-bar.low i { background: var(--red); } .focus-bar.mid i { background: var(--yellow); } .focus-bar.good i { background: var(--green); }
+@media (min-width: 620px) { .focus-grid { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 1024px) { .focus-grid { grid-template-columns: repeat(3, 1fr); } .dashboard > .focus-grid { grid-column: 1 / -1; } }
+
+/* Snap a written answer */
+.snap { margin-top: 8px; }
+.snap-thumbs { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.snap-thumb { position: relative; width: 84px; height: 108px; border-radius: 10px; overflow: hidden; border: 2px solid var(--line); background: #fff; }
+.snap-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.snap-thumb button { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border-radius: 50%; border: none; background: rgba(0,0,0,.6); color: #fff; font-size: .7rem; cursor: pointer; }
+.readback { margin: 8px 0; background: var(--bg); border-radius: 12px; padding: 8px 12px; }
+.readback summary { cursor: pointer; font-weight: 800; font-size: .85rem; }
+.readback-text { white-space: pre-wrap; font-family: inherit; font-size: .88rem; margin: 6px 0 0; }

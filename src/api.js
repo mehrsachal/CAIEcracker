@@ -170,6 +170,7 @@ export const admin = {
   setSecret: async (name, value) => check(await sb.rpc('admin_set_secret', { p_name: name, p_value: value })),
   payments: async () => check(await sb.rpc('admin_payments', { p_limit: 50 })) || [],
   aiChecks: async () => check(await sb.rpc('admin_ai_checks', { p_limit: 50 })) || [],
+  aiFlags: async () => check(await sb.rpc('admin_ai_flags', { p_limit: 50 })) || [],
   subjects: async () => check(await sb.rpc('admin_subjects')),
   analytics: async (days) => check(await sb.rpc('admin_analytics', { p_days: days })),
   setCostSetting: async (key, value) => check(await sb.rpc('admin_set_cost_setting', { p_key: key, p_value: value })),
