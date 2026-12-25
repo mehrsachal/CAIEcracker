@@ -46,6 +46,7 @@ export function Profile({ user, profile, setProfile, me, go }) {
       <section class="card small muted">
         <p>XP: 2 per mark, plus 5 for each lesson (25 for a full paper) and 5 for a perfect score. Practise every day to keep your streak.</p>
       </section>
+      <p class="legal-links tiny center"><a href="#/terms">Terms</a> · <a href="#/privacy">Privacy</a> · <a href="#/refunds">Refunds</a> · <a href="#/contact">Contact</a></p>
       <Btn kind="ghost" class="block" onClick={() => { Object.keys(localStorage).filter((k) => k.startsWith('cc.boot.')).forEach((k) => localStorage.removeItem(k)); sb.auth.signOut(); }}>Sign out</Btn>
     </div>
   );

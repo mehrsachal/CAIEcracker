@@ -157,6 +157,7 @@ export const adminUserAction = (body) => callFn('admin-users', body);
 export async function loadPlans() {
   return check(await sb.from('pp_plans').select('*').order('sort').order('price_cents')) || [];
 }
+export async function loadBusinessInfo() { return check(await sb.rpc('app_business_info')) || {}; }
 export async function loadEarnRules() { return check(await sb.rpc('app_earn_rules')); }
 export async function loadMyInvite() { return check(await sb.rpc('app_my_invite')); }
 export async function claimInvite(code) { return check(await sb.rpc('app_claim_invite', { p_code: code })); }
@@ -181,6 +182,7 @@ export const admin = {
   setEarnRules: async (v) => check(await sb.rpc('admin_set_earn_rules', { p_rules: v.rules, p_monthly: v.monthly_cap, p_lifetime: v.lifetime_cap, p_signup: v.signup, p_streak: v.streak })),
   ledger: async (days = 30) => check(await sb.rpc('admin_credit_ledger', { p_days: days, p_limit: 100 })),
   setSafepayEnv: async (e) => check(await sb.rpc('admin_set_safepay_env', { p_env: e })),
+  setBusinessInfo: async (n, e, a) => check(await sb.rpc('admin_set_business_info', { p_name: n, p_email: e, p_address: a })),
   aiFlags: async () => check(await sb.rpc('admin_ai_flags', { p_limit: 50 })) || [],
   subjects: async () => check(await sb.rpc('admin_subjects')),
   analytics: async (days) => check(await sb.rpc('admin_analytics', { p_days: days })),

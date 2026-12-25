@@ -1,0 +1,2 @@
+-- Applied as pp_public_business_info: business_name, contact_email, business_address, legal_updated (public settings),
+-- admin_set_business_info(name, email, address) for admins, app_business_info() readable before sign-in.

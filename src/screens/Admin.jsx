@@ -561,17 +561,43 @@ function PlanSheet({ plan, onClose, onSaved }) {
   );
 }
 
+function BusinessInfo({ s, setS }) {
+  const st = s.settings || {};
+  const [v, setV] = useState({ name: st.business_name || 'CAIE Cracker', email: st.contact_email || '', address: st.business_address || '' });
+  const [msg, setMsg] = useState(null);
+  async function save() {
+    setMsg(null);
+    try { setS(await admin.setBusinessInfo(v.name, v.email, v.address)); setMsg({ ok: 'Saved. The terms, privacy, refunds and contact pages now show these details.' }); }
+    catch (e) { setMsg({ err: e.message || String(e) }); }
+  }
+  return (
+    <section class="card">
+      <h3>Business details for the legal pages</h3>
+      <p class="small">Shown on the <a href="#/terms">terms</a>, <a href="#/privacy">privacy</a>, <a href="#/refunds">refunds</a> and <a href="#/contact">contact</a> pages. Stripe and Safepay both ask for these pages and a contact email before approving live payments.</p>
+      <div class="rule-grid">
+        <label>Business or company name<input value={v.name} onInput={(e) => setV({ ...v, name: e.target.value })} /></label>
+        <label>Contact email<input type="email" value={v.email} onInput={(e) => setV({ ...v, email: e.target.value })} /></label>
+      </div>
+      <label class="rule-row">Address (optional)<input value={v.address} onInput={(e) => setV({ ...v, address: e.target.value })} /></label>
+      <Btn onClick={save}>Save details</Btn>
+      {msg?.ok && <p class="form-ok small">{msg.ok}</p>}
+      {msg?.err && <p class="form-error small">{msg.err}</p>}
+    </section>
+  );
+}
+
 function AppSettings() {
   const [s, error, reload, setS] = useSettings();
   if (error) return <ErrorBox error={error} onRetry={reload} />;
   if (!s) return <Spinner />;
   return (
-    <section class="card">
-      <SettingRow k="signup_credits" label="Free credits for new students" settings={s.settings} onSaved={setS} />
-      <SettingRow k="streak_rewards" label="Streak rewards (days: credits)" type="json" settings={s.settings} onSaved={setS} hint='For example {"7": 2, "30": 5, "100": 10}' />
-      <SettingRow k="reward_monthly_cap" label="Most free credits one student can earn a month" settings={s.settings} onSaved={setS} />
-      <SettingRow k="app_url" label="App address (used after checkout)" type="text" settings={s.settings} onSaved={setS} />
-    </section>
+    <>
+      <BusinessInfo s={s} setS={setS} />
+      <section class="card">
+        <SettingRow k="app_url" label="App address (used after checkout)" type="text" settings={s.settings} onSaved={setS} />
+        <p class="muted tiny">Free credits, streak rewards and limits are under Admin > Credits.</p>
+      </section>
+    </>
   );
 }
 

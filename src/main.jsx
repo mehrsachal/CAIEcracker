@@ -12,6 +12,7 @@ import { Onboarding } from './screens/Onboarding.jsx';
 import { Profile } from './screens/Profile.jsx';
 import { Progress } from './screens/Progress.jsx';
 import { ComingSoon } from './screens/ComingSoon.jsx';
+import { LEGAL_PAGES, Legal } from './screens/Legal.jsx';
 
 // Screens most students rarely open load on first visit, so the first page arrives sooner.
 function lazyScreen(loader, name) {
@@ -47,7 +48,7 @@ function useHashRoute() {
     return () => window.removeEventListener('hashchange', f);
   }, []);
   const go = useCallback((r) => { window.location.hash = `/${r}`; }, []);
-  const known = TABS.some((t) => t.id === route) || route === 'store' || route === 'admin';
+  const known = TABS.some((t) => t.id === route) || ['store', 'admin', 'terms', 'privacy', 'refunds', 'contact'].includes(route);
   return [known ? route : 'home', go];
 }
 
@@ -56,6 +57,11 @@ function useHashRoute() {
   const m = (location.hash || '').match(/^#\/join\/([A-Za-z0-9]{4,12})/);
   if (m) { try { localStorage.setItem('cc.invite', m[1].toUpperCase()); } catch (_) { /* private mode */ } location.hash = '#/home'; }
 })();
+
+function legalPage() {
+  const m = (location.hash || '').match(/^#\/(terms|privacy|refunds|contact)\b/);
+  return m ? m[1] : null;
+}
 
 function App() {
   const [session, setSession] = useState(undefined);
@@ -68,6 +74,9 @@ function App() {
     });
     return () => data.subscription.unsubscribe();
   }, []);
+  const [legal, setLegal] = useState(legalPage());
+  useEffect(() => { const f = () => setLegal(legalPage()); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
+  if (legal && !session) return <Legal page={legal} onBack={() => { location.hash = '#/home'; }} />;
   if (session === undefined) return <Spinner label="Loading…" />;
   if (recovery && session) return <NewPassword onDone={() => setRecovery(false)} />;
   if (!session) return <Auth />;
@@ -231,6 +240,7 @@ function Home({ user }) {
         {route === 'profile' && <Profile user={user} profile={profile} setProfile={setProfile} me={me} go={go} />}
         {route === 'store' && <Store me={me} refreshMe={refreshMe} />}
         {route === 'admin' && <Admin me={me} />}
+        {LEGAL_PAGES.some((p) => p.id === route) && <Legal page={route} onBack={() => go('profile')} />}
       </main>
       <nav class="tabs" aria-label="Main">
         <div class="side-brand"><img src="./icon.svg" alt="" width="34" height="34" /><b>CAIE Cracker</b></div>

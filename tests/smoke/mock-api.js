@@ -69,3 +69,5 @@ admin.ledger = async () => ({ totals: { earned: 4, spent: -2, granted: 10 }, by_
 export async function safepayCheckout() { return { url: 'https://sandbox.api.getsafepay.com/components?beacon=track_x' }; }
 export const inPakistan = (p) => (p?.timezone) === 'Asia/Karachi';
 admin.setSafepayEnv = async () => ({ settings: {}, secrets: {} });
+export async function loadBusinessInfo() { return { business_name: 'Test Co', contact_email: 'help@example.com', legal_updated: '2026-12-25' }; }
+admin.setBusinessInfo = async () => ({ settings: {}, secrets: {} });

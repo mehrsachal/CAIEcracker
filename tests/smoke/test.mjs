@@ -6,7 +6,7 @@ globalThis.window.scrollTo = () => {};
 const errors = [];
 process.on('unhandledRejection', (e) => errors.push(e));
 const m = await import(new URL('./out.mjs', import.meta.url));
-const { render, h, Player, Results, Learn, Progress, Papers, Profile, Auth, Dashboard, Store, Admin, Q, calls, aiCalls, ComingSoon, SubjectSheet, Blocks, setSubjects, SUBJECT_META, accessCalls, Onboarding, loadResume, clearResume, applyMySubjects } = m;
+const { Legal, render, h, Player, Results, Learn, Progress, Papers, Profile, Auth, Dashboard, Store, Admin, Q, calls, aiCalls, ComingSoon, SubjectSheet, Blocks, setSubjects, SUBJECT_META, accessCalls, Onboarding, loadResume, clearResume, applyMySubjects } = m;
 const root = document.getElementById('root');
 const tick = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 const $ = (s) => root.querySelector(s);
@@ -249,6 +249,14 @@ ok(root.textContent.includes('Rs 1,500') && root.textContent.includes('Not in Pa
 await click($$('button').find((b) => b.textContent.includes('Not in Pakistan?'))); await tick(30);
 ok(!root.textContent.includes('Rs 1,500') && root.textContent.includes('In Pakistan? Pay in rupees'), 'store switches to dollar plans');
 ok(root.textContent.includes('Invite a friend') && root.textContent.includes('Share my invite link'), 'store earn section and invite link');
+
+// Legal pages
+for (const pg of ['terms', 'privacy', 'refunds', 'contact']) {
+  render(null, root); await tick();
+  render(h(Legal, { page: pg }), root); await tick(30);
+  ok(root.textContent.includes('Test Co') || root.textContent.includes('help@example.com'), `legal page ${pg} shows business details`);
+}
+ok(root.textContent.includes('help@example.com'), 'contact page shows the email');
 
 // Admin credits tab
 render(null, root); await tick();

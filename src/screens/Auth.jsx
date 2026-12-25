@@ -75,6 +75,8 @@ export function Auth() {
           {mode !== 'magic' && <a onClick={() => setMode('magic')}>Sign in with an email link</a>}
           {mode === 'signin' && <a onClick={() => setMode('reset')}>Forgot password?</a>}
         </div>
+        {mode === 'signup' && <p class="muted tiny center">By creating an account you agree to the <a href="#/terms">terms</a> and <a href="#/privacy">privacy policy</a>.</p>}
+        <p class="legal-links tiny center"><a href="#/terms">Terms</a> · <a href="#/privacy">Privacy</a> · <a href="#/refunds">Refunds</a> · <a href="#/contact">Contact</a></p>
       </form>
     </div>
   );

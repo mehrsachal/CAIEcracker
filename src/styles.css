@@ -635,3 +635,10 @@ h1, h2 { letter-spacing: -.01em; }
 .map-fit { font: inherit; font-weight: 800; font-size: .8rem; background: #fff; color: #222; border: 2px solid rgba(0,0,0,.2); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
 .country-list .link-btn { padding: 0; font-weight: 800; }
 .leaflet-marker-icon.map-bubble { display: flex !important; align-items: center; justify-content: center; text-align: center; }
+/* Legal pages */
+.legal-nav { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.legal-nav a.chip { text-decoration: none; }
+.legal-body h2 { margin-top: 0; }
+.legal-body h3 { margin: 18px 0 6px; font-size: 1rem; }
+.legal-body p, .legal-body li { line-height: 1.55; }
+.legal-links a { color: var(--muted); }
