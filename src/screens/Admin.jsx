@@ -3,6 +3,7 @@ import { WEBHOOK_URL, admin, adminUserAction, money } from '../api.js';
 import { aiCheck as aiCheckFn, loadQuestions as loadQuestionsFn } from '../api.js';
 import { Btn, ErrorBox, Sheet, Spinner } from '../ui.jsx';
 import { Analytics } from './Analytics.jsx';
+import { AdminEngine } from '../engine/lazy.jsx';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -10,6 +11,7 @@ const TABS = [
   { id: 'users', label: 'Users' },
   { id: 'credits', label: 'Credits' }, { id: 'payments', label: 'Payments' },
   { id: 'ai', label: 'AI marking' },
+  { id: 'engine', label: 'Engine' },
   { id: 'settings', label: 'Settings' },
 ];
 
@@ -39,6 +41,7 @@ export function Admin({ me }) {
       {tab === 'credits' && <Credits />}
       {tab === 'payments' && <Payments />}
       {tab === 'ai' && <AiSettings />}
+      {tab === 'engine' && <AdminEngine />}
       {tab === 'settings' && <AppSettings />}
     </div>
   );

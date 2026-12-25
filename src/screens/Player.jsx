@@ -3,6 +3,8 @@ import { aiCheck, completeSession, loadAsset, paperShort, prefetchImages } from 
 import { answerText, autoMark, isAuto, msPoints } from '../marking.js';
 import { Blocks, Btn, Md, Nib, Sheet, diffLabel } from '../ui.jsx';
 import { RESUME_KEY, clearResume, loadResume } from '../resume.js';
+import { nextActionCfg } from '../engine/home.jsx';
+import { ResultLines } from '../engine/lazy.jsx';
 
 const markWeight = (b) => {
   const m = /([A-Z])(\d+)/.exec(b.mark || '');
@@ -683,7 +685,7 @@ function MarkPhase({ questions, answers, ticks, setTicks, marksFor, onSubmit, on
   );
 }
 
-export function Results({ data, onDone, onRetry }) {
+export function Results({ data, onDone, onRetry, onStart = null }) {
   const { res, attempts, questions, cfg } = data;
   const [open, setOpen] = useState(null);
   const pct = res.marks_max ? Math.round((Number(res.marks_awarded) / Number(res.marks_max)) * 100) : 0;
@@ -695,11 +697,12 @@ export function Results({ data, onDone, onRetry }) {
       <h1>{msg}</h1>
       <p class="muted">{cfg.title || (cfg.mode === 'paper' ? cfg.paperCode : 'Lesson')} complete</p>
       <div class="result-tiles">
-        <div class="tile xp"><small>XP</small><b>+{res.xp_earned}</b></div>
+        <div class="tile xp"><small>Today</small><b>{res.engine?.today_minutes ?? 0} min</b></div>
         <div class="tile acc"><small>Score</small><b>{pct}%</b></div>
         <div class="tile streak"><small>Streak</small><b>🔥 {res.profile?.streak || 1}</b></div>
       </div>
       <p class="marks-line">{Number(res.marks_awarded)} / {Number(res.marks_max)} marks</p>
+      {res.engine && <ResultLines engine={res.engine} onPractise={onStart ? (a) => onStart({ mode: 'weak', subject: a.subject_code, topicId: a.topic_id ?? null, components: a.component != null ? [a.component] : null, dmin: 1, dmax: 5, limit: 5, title: a.label }) : null} />}
       {(res.rewards || []).map((r) => <div class="card reward">🎁 {r.streak}-day streak! You earned {r.credits} free credit{r.credits === 1 ? '' : 's'}.</div>)}
       {res.saved != null && res.sent != null && res.saved < res.sent && (
         <p class="muted small center">{res.sent - res.saved} question{res.sent - res.saved === 1 ? '' : 's'} had expired and were not counted.</p>
@@ -718,7 +721,8 @@ export function Results({ data, onDone, onRetry }) {
       </ul>
       <ReviewSheet item={open} onClose={() => setOpen(null)} />
       <div class="footer col">
-        <Btn class="block" onClick={onDone}>Continue</Btn>
+        {onStart && res.engine?.next_action ? <Btn class="block" onClick={() => onStart(nextActionCfg(res.engine, cfg.subject).cfg)}>{nextActionCfg(res.engine, cfg.subject).label}</Btn> : <Btn class="block" onClick={onDone}>Continue</Btn>}
+        {onStart && res.engine?.next_action && <Btn kind="ghost" class="block" onClick={onDone}>Go to Home</Btn>}
         {cfg.mode !== 'paper' && <Btn kind="ghost" class="block" onClick={onRetry}>Practise again</Btn>}
       </div>
     </div>

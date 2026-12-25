@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { SUBJECTS, loadMySessions, loadReview, localDate, subjectMeta } from '../api.js';
+import { SUBJECTS, loadMySessions, loadReview, subjectMeta } from '../api.js';
+import { readCache } from '../api/engine.js';
+import { ProgressGridCard } from '../engine/lazy.jsx';
 import { Bar, Btn, ErrorBox, Sheet, Spinner } from '../ui.jsx';
 import { ReviewItem } from './Player.jsx';
 import { countReady, subjectUnits } from './Learn.jsx';
@@ -44,31 +46,18 @@ export function Progress({ subject, stats, topics, ready, profile, onStart }) {
   const untried = byUnit.filter((r) => r.ready > 0 && r.tries === 0);
   const types = (stats.by_type || []).filter((t) => t.attempts > 0 && (!t.subject_code || t.subject_code === subject)).sort((a, b) => a.accuracy - b.accuracy);
 
-  // last 35 days activity grid
-  const daily = new Map((stats.daily || []).map((d) => [d.day, Number(d.xp)]));
-  const days = [];
-  for (let k = 34; k >= 0; k--) {
-    const d = new Date(); d.setDate(d.getDate() - k);
-    const key = localDate(d);
-    days.push({ key, xp: daily.get(key) || 0 });
-  }
-  const goal = profile?.daily_goal_xp || 30;
+  const home = readCache('home_v1', profile?.user_id);
 
   return (
     <div class="screen progress">
       <h2>Your progress · {s.short}</h2>
       <div class="result-tiles">
         <div class="tile acc"><small>Accuracy</small><b>{acc == null ? '–' : `${acc}%`}</b></div>
-        <div class="tile xp"><small>Total XP</small><b>{profile?.xp || 0}</b></div>
+        <div class="tile xp"><small>Today</small><b>{home?.today_minutes || 0} min</b></div>
         <div class="tile streak"><small>Best streak</small><b>🔥 {profile?.best_streak || 0}</b></div>
       </div>
 
-      <section class="card">
-        <h3>Last 5 weeks</h3>
-        <div class="heat">
-          {days.map((d) => <span class="heat-cell" title={`${d.key}: ${d.xp} XP`} style={{ opacity: d.xp ? 0.35 + Math.min(1, d.xp / goal) * 0.65 : 1, background: d.xp ? 'var(--green)' : 'var(--line)' }} />)}
-        </div>
-      </section>
+      <ProgressGridCard />
 
       <section class="card weak">
         <h3>🎯 Weak spots</h3>
