@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { DIFFICULTY, LEVEL_NAME, SUBJECTS, localDate, papersFor, subjectMeta } from '../api.js';
-import { Btn, Ring, Sheet } from '../ui.jsx';
+import { AVAILABLE, DIFFICULTY, LEVEL_NAME, SUBJECTS, localDate, papersFor, subjectMeta } from '../api.js';
+import { Btn, Ring, Sheet, Toggle, getPrefs, setPrefs } from '../ui.jsx';
 
 export function subjectUnits(topics, subject) {
   const units = topics.filter((t) => t.subject_code === subject && !t.parent_id);
@@ -35,7 +35,7 @@ export function unitMaxMarks(stats, unitId) {
   return (stats?.by_topic || []).filter((t) => t.unit_id === unitId).reduce((a, r) => a + Number(r.max || 0), 0);
 }
 
-export function TopBar({ subject, setSubject, profile, stats }) {
+export function TopBar({ subject, setSubject, profile, stats, onAddSubject }) {
   const [pick, setPick] = useState(false);
   const s = SUBJECTS.find((x) => x.code === subject) || SUBJECTS[0];
   const today = (stats?.daily || []).find((d) => d.day === localDate());
@@ -51,7 +51,8 @@ export function TopBar({ subject, setSubject, profile, stats }) {
         <span class="stat xp" title="Total XP">⚡ {profile?.xp || 0}</span>
         <Ring value={todayXp / goal} size={34} stroke={4} color="#ff9600"><span class="ring-txt">🎯</span></Ring>
       </div>
-      <SubjectSheet open={pick} subject={subject} onPick={(c) => { setSubject(c); setPick(false); }} onClose={() => setPick(false)} />
+      <SubjectSheet open={pick} subject={subject} onPick={(c) => { setSubject(c); setPick(false); }} onClose={() => setPick(false)}
+        onAdd={onAddSubject ? (c) => { onAddSubject(c); setPick(false); } : null} />
     </header>
   );
 }
@@ -59,8 +60,34 @@ export function TopBar({ subject, setSubject, profile, stats }) {
 const hasBothLevels = () => new Set(SUBJECTS.map((x) => x.level)).size > 1;
 export const subjectGroups = () => ['O', 'A'].map((l) => ({ level: l, list: SUBJECTS.filter((x) => (x.level || 'A') === l) })).filter((g) => g.list.length);
 
-export function SubjectSheet({ open, subject, onPick, onClose }) {
+export function SubjectSheet({ open, subject, onPick, onClose, onAdd = null }) {
+  const [adding, setAdding] = useState(false);
+  useEffect(() => { if (!open) setAdding(false); }, [open]);
   const groups = subjectGroups();
+  const mine = new Set(SUBJECTS.map((x) => x.code));
+  const more = ['O', 'A'].map((l) => ({ level: l, list: AVAILABLE.filter((x) => (x.level || 'A') === l && !mine.has(x.code)) })).filter((g) => g.list.length);
+  if (adding) {
+    return (
+      <Sheet open={open} onClose={onClose} title="Add a subject">
+        {more.length === 0 && <p class="muted">You already have every subject that's available.</p>}
+        {more.map((g) => (
+          <div class="subject-group">
+            <h3 class="label">{LEVEL_NAME[g.level]}</h3>
+            <div class="subject-list">
+              {g.list.map((x) => (
+                <button class="subject-row" onClick={() => onAdd(x.code)} style={{ '--accent': x.color }}>
+                  <span class="subject-icon">{x.emoji}</span>
+                  <span class="grow"><b>{x.name}</b><br /><small class="muted">{x.code}</small></span>
+                  <span class="chip small">Add</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+        <Btn kind="ghost" class="block" onClick={() => setAdding(false)}>Back</Btn>
+      </Sheet>
+    );
+  }
   return (
     <Sheet open={open} onClose={onClose} title="Choose a subject">
       {groups.map((g) => (
@@ -76,6 +103,7 @@ export function SubjectSheet({ open, subject, onPick, onClose }) {
           </div>
         </div>
       ))}
+      {onAdd && more.length > 0 && <Btn kind="secondary" class="add-subject" onClick={() => setAdding(true)}>＋ Add a subject</Btn>}
     </Sheet>
   );
 }
@@ -118,6 +146,8 @@ export function QuizSheet({ open, onClose, onStart, ready, topics, subject: subj
   const [kind, setKind] = useState(null);
   const [diff, setDiff] = useState('mixed');
   const [len, setLen] = useState(10);
+  const [prefs, setP] = useState(getPrefs());
+  const pref = (patch) => setP(setPrefs(patch));
   useEffect(() => {
     if (open) { setSubj(subj0); setUnitId(unit0?.id ?? null); setTopicId(null); setComponents([]); setKind(null); setDiff('mixed'); }
   }, [open, subj0, unit0?.id]);
@@ -192,8 +222,16 @@ export function QuizSheet({ open, onClose, onStart, ready, topics, subject: subj
         {LENGTHS.map((l) => <button class={`seg-btn ${len === l ? 'on' : ''}`} onClick={() => setLen(l)}>{l} questions</button>)}
       </div>
 
+      <h3 class="label">Marking</h3>
+      <div class="toggles">
+        <Toggle on={prefs.instantQuiz} onChange={(v) => pref({ instantQuiz: v })} label="Instant marking"
+          hint={prefs.instantQuiz ? 'See the answer after each question' : 'Answer everything first, then mark at the end'} />
+        <Toggle on={prefs.ai} onChange={(v) => pref({ ai: v })} label="AI check" hint="Offer an AI check of written answers (uses credits)" />
+      </div>
+
       <Btn class="block" disabled={!avail} onClick={() => onStart({
         mode: 'lesson', subject, unitId, topicId, dmin: d.min, dmax: d.max, limit: len, components, kind,
+        instant: prefs.instantQuiz, ai: prefs.ai,
         title: topicId ? unit?.children.find((t) => t.id === topicId)?.title : unit ? unit.title : `${subjectMeta(subject).short} quiz`,
       })}>
         {avail ? `Start · ${Math.min(len, avail)} questions` : 'No questions match these choices'}

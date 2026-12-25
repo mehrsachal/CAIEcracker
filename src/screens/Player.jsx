@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { aiCheck, completeSession, loadAsset, paperShort } from '../api.js';
 import { answerText, autoMark, isAuto, msPoints } from '../marking.js';
-import { Blocks, Btn, Md, Nib, diffLabel } from '../ui.jsx';
+import { Blocks, Btn, Md, Nib, Sheet, diffLabel } from '../ui.jsx';
 
 const markWeight = (b) => {
   const m = /([A-Z])(\d+)/.exec(b.mark || '');
@@ -289,22 +289,47 @@ function Explain({ q }) {
   );
 }
 
-export function Player({ cfg, questions, onExit, onFinished, me, onCredits }) {
+// In-progress sessions are kept on the device so a student can resume within 12 hours.
+const RESUME_KEY = 'cc.inprogress';
+export function loadResume() {
+  try {
+    const r = JSON.parse(localStorage.getItem(RESUME_KEY) || 'null');
+    if (!r || !r.cfg || !Array.isArray(r.questions) || Date.now() - (r.savedAt || 0) > 11.5 * 3600e3) return null;
+    return r;
+  } catch (_) { return null; }
+}
+export const clearResume = () => { try { localStorage.removeItem(RESUME_KEY); } catch (_) { /* ignore */ } };
+
+export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resume = null }) {
   const paper = cfg.mode === 'paper';
-  const [i, setI] = useState(0);
-  const [answers, setAnswers] = useState({});
-  const [checked, setChecked] = useState({}); // pqid -> {auto, marks}
-  const [ticks, setTicks] = useState({}); // pqid -> Set
+  // exam style: answer everything first, mark at the end (papers by default, or when instant marking is off)
+  const deferred = cfg.instant === false || (cfg.instant == null && paper);
+  const aiOn = cfg.ai !== false;
+  const [i, setI] = useState(resume?.i || 0);
+  const [answers, setAnswers] = useState(resume?.answers || {});
+  const [checked, setChecked] = useState(resume?.checked || {}); // pqid -> {auto, marks}
+  const [ticks, setTicks] = useState(() => Object.fromEntries(Object.entries(resume?.ticks || {}).map(([k, v]) => [k, new Set(v)]))); // pqid -> Set
   const [ai, setAiAll] = useState({}); // pqid -> AI check state
   const [phase, setPhase] = useState('play'); // play | mark | saving
   const [error, setError] = useState(null);
-  const started = useRef(new Date().toISOString());
+  const started = useRef(resume?.started || new Date().toISOString());
   const qStart = useRef(Date.now());
   const times = useRef({});
   const fbRef = useRef(null);
   const total = questions.length;
   const totalMarks = useMemo(() => questions.reduce((a, q) => a + (q.marks || 1), 0), [questions]);
-  const [secs, setSecs] = useState(paper ? (cfg.durationMin ? cfg.durationMin * 60 : Math.round(totalMarks * 75)) : 0);
+  const [secs, setSecs] = useState(resume?.secs ?? (paper ? (cfg.durationMin ? cfg.durationMin * 60 : Math.round(totalMarks * 75)) : 0));
+
+  // keep the session on the device so it can be resumed
+  useEffect(() => {
+    if (phase === 'saving') return;
+    try {
+      localStorage.setItem(RESUME_KEY, JSON.stringify({
+        cfg, questions, i, answers, checked, secs, started: started.current, savedAt: Date.now(),
+        ticks: Object.fromEntries(Object.entries(ticks).map(([k, v]) => [k, [...v]])),
+      }));
+    } catch (_) { /* storage full: resume just won't be offered */ }
+  }, [i, answers, checked, ticks, Math.floor(secs / 15)]);
 
   useEffect(() => {
     if (!paper || phase !== 'play') return undefined;
@@ -374,10 +399,11 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits }) {
         mode: cfg.mode, subject: cfg.subject, attempts, unitId: cfg.unitId ?? null, topicId: cfg.topicId ?? null,
         dmin: cfg.dmin ?? null, dmax: cfg.dmax ?? null, paperCode: cfg.paperCode ?? null, startedAt: started.current,
       });
-      onFinished({ res, attempts, questions, cfg });
+      clearResume();
+      onFinished({ res, attempts, questions, cfg, answers });
     } catch (e) {
       setError(e);
-      setPhase(paper ? 'mark' : 'play');
+      setPhase(deferred ? 'mark' : 'play');
     }
   }
 
@@ -389,21 +415,22 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits }) {
   function quit() {
     const any = Object.keys(answers).length || Object.keys(checked).length;
     const usedAi = Object.values(ai).some((x) => x && x.state === 'done');
-    if (!any || window.confirm(usedAi ? 'Leave now? Your progress in this session will not be saved. AI checks you used are already paid for.' : 'Leave now? Your progress in this session will not be saved.')) onExit();
+    if (!any) { clearResume(); onExit(); return; }
+    if (window.confirm(usedAi ? 'Leave now? You can resume this from Home for the next few hours. AI checks you used are already paid for.' : 'Leave now? You can resume this from Home for the next few hours.')) onExit();
   }
 
   if (phase === 'mark') {
     return <MarkPhase questions={questions} answers={answers} ticks={ticks} setTicks={setTicks} marksFor={marksFor}
-      ai={ai} setAiFor={setAiFor} me={me} onCredits={onCredits}
+      ai={ai} setAiFor={setAiFor} me={me} onCredits={onCredits} aiOn={aiOn}
       onSubmit={finish} onBack={() => setPhase('play')} error={error} />;
   }
 
   const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-  const pct = paper ? (Object.keys(answers).filter((k) => hasAnswer(questions.find((x) => String(x.past_question_id) === k) || {}, answers[k])).length / total) * 100
+  const pct = deferred ? (Object.keys(answers).filter((k) => hasAnswer(questions.find((x) => String(x.past_question_id) === k) || {}, answers[k])).length / total) * 100
     : ((i + (result ? 1 : 0)) / total) * 100;
 
   let verdict = null;
-  if (!paper && result) {
+  if (!deferred && result) {
     if (result.auto && result.correct) verdict = 'good';
     else if (result.auto) verdict = 'bad';
     else verdict = 'self';
@@ -416,7 +443,7 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits }) {
         <div class="bar big"><div class="bar-fill" style={{ width: `${pct}%` }} /></div>
         {paper ? <span class={`timer ${secs < 300 ? 'low' : ''}`}>⏱ {fmt(secs)}</span> : <span class="count">{i + 1}/{total}</span>}
       </div>
-      {paper && (
+      {deferred && (
         <div class="qnav">
           {questions.map((qq, k) => (
             <button class={`dot ${k === i ? 'cur' : ''} ${hasAnswer(qq, answers[qq.past_question_id]) ? 'done' : ''}`} onClick={() => { recordTime(); setI(k); }}>
@@ -427,8 +454,8 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits }) {
       )}
       <div class="player-body">
         {cfg.title && i === 0 && !result && <p class="lesson-title">{cfg.title}</p>}
-        <QuestionCard q={q} value={answer} onChange={setAnswer} locked={!paper && !!result} paper={paper} />
-        {!paper && result && (
+        <QuestionCard q={q} value={answer} onChange={setAnswer} locked={!deferred && !!result} paper={deferred} />
+        {!deferred && result && (
           <div class={`feedback f-${verdict}`} ref={fbRef}>
             <div class="fb-head">
               <Nib size={54} mood={verdict === 'good' ? 'celebrate' : result.skipped ? 'happy' : verdict === 'bad' ? 'keepgoing' : 'thinking'} />
@@ -446,21 +473,21 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits }) {
             ) : null}
             {verdict === 'self' && !result.skipped && <SelfMark q={q} ticks={tk} setTicks={setTk} />}
             {(verdict === 'self' || verdict === 'bad') && result.skipped && <SelfMark q={q} ticks={new Set()} setTicks={() => {}} readOnly />}
-            {verdict === 'self' && !result.skipped && <AiCheckPanel q={q} me={me} answer={answer} ai={ai[pid]} setAi={setAiFor(pid)} onCredits={onCredits} />}
+            {verdict === 'self' && !result.skipped && aiOn && <AiCheckPanel q={q} me={me} answer={answer} ai={ai[pid]} setAi={setAiFor(pid)} onCredits={onCredits} />}
             <Explain q={q} />
           </div>
         )}
         {error && <p class="form-error">Couldn't save: {String(error.message || error)}</p>}
       </div>
 
-      {!paper && !result && (
+      {!deferred && !result && (
         <div class="footer">
           <Btn kind="ghost" onClick={() => { recordTime(); setChecked({ ...checked, [pid]: { auto: isAuto(q), marks: 0, correct: false, skipped: true } }); }}>Skip</Btn>
           <Btn onClick={check} disabled={!hasAnswer(q, answer)}>Check</Btn>
         </div>
       )}
 
-      {!paper && result && (
+      {!deferred && result && (
         <div class="footer">
           <Btn class="block" kind={verdict === 'bad' && !result.skipped ? 'danger' : 'primary'} onClick={next} disabled={phase === 'saving'}>
             {phase === 'saving' ? 'Saving…' : i + 1 < total ? 'Continue' : 'Finish'}
@@ -468,12 +495,12 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits }) {
         </div>
       )}
 
-      {paper && (
+      {deferred && (
         <div class="footer">
           <Btn kind="ghost" disabled={i === 0} onClick={() => { recordTime(); setI(i - 1); }}>← Back</Btn>
           {i + 1 < total
             ? <Btn kind="secondary" onClick={() => { recordTime(); setI(i + 1); }}>Next →</Btn>
-            : <Btn onClick={() => { recordTime(); setPhase('mark'); }}>Finish & mark</Btn>}
+            : <Btn onClick={() => { recordTime(); setPhase('mark'); }}>{paper ? 'Finish & mark' : 'Finish & see marks'}</Btn>}
         </div>
       )}
       {paper && secs === 0 && phase === 'play' && (
@@ -483,7 +510,7 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits }) {
   );
 }
 
-function MarkPhase({ questions, answers, ticks, setTicks, marksFor, onSubmit, onBack, error, ai, setAiFor, me, onCredits }) {
+function MarkPhase({ questions, answers, ticks, setTicks, marksFor, onSubmit, onBack, error, ai, setAiFor, me, onCredits, aiOn = true }) {
   const [open, setOpen] = useState(null);
   const total = questions.reduce((a, q) => a + (q.marks || 1), 0);
   const got = questions.reduce((a, q) => a + marksFor(q), 0);
@@ -491,7 +518,7 @@ function MarkPhase({ questions, answers, ticks, setTicks, marksFor, onSubmit, on
     <div class="screen markphase">
       <header class="mark-head">
         <button class="x" onClick={onBack} aria-label="Back to paper">←</button>
-        <div><h2>Mark your paper</h2><p class="muted small">Multiple-choice answers are marked for you. For the rest, count your marks against the mark scheme, or check with AI.</p></div>
+        <div><h2>Mark your answers</h2><p class="muted small">Multiple-choice answers are marked for you. For the rest, count your marks against the mark scheme{aiOn ? ', or check with AI' : ''}.</p></div>
       </header>
       <div class="score-pill">{got} / {total} marks</div>
       <ul class="mark-list">
@@ -516,7 +543,7 @@ function MarkPhase({ questions, answers, ticks, setTicks, marksFor, onSubmit, on
                   {auto?.correct
                     ? <div class="model"><b>Answer:</b> <Md text={answerText(q)} inline /></div>
                     : <SelfMark q={q} ticks={ticks[pid] || new Set()} setTicks={(s) => setTicks({ ...ticks, [pid]: s })} autoMarks={auto ? 0 : null} />}
-                  {!auto && <AiCheckPanel q={q} me={me} answer={a} ai={ai[pid]} setAi={setAiFor(pid)} onCredits={onCredits} />}
+                  {!auto && aiOn && <AiCheckPanel q={q} me={me} answer={a} ai={ai[pid]} setAi={setAiFor(pid)} onCredits={onCredits} />}
                   <Explain q={q} />
                 </div>
               )}
@@ -525,13 +552,14 @@ function MarkPhase({ questions, answers, ticks, setTicks, marksFor, onSubmit, on
         })}
       </ul>
       {error && <p class="form-error">Couldn't save: {String(error.message || error)}</p>}
-      <div class="footer"><Btn class="block" onClick={onSubmit}>Submit paper</Btn></div>
+      <div class="footer"><Btn class="block" onClick={onSubmit}>Submit</Btn></div>
     </div>
   );
 }
 
 export function Results({ data, onDone, onRetry }) {
   const { res, attempts, questions, cfg } = data;
+  const [open, setOpen] = useState(null);
   const pct = res.marks_max ? Math.round((Number(res.marks_awarded) / Number(res.marks_max)) * 100) : 0;
   const byId = new Map(questions.map((q) => [q.past_question_id, q]));
   const msg = pct >= 90 ? 'Outstanding!' : pct >= 70 ? 'Great work!' : pct >= 50 ? 'Good effort!' : 'Keep practising!';
@@ -550,19 +578,51 @@ export function Results({ data, onDone, onRetry }) {
       {res.saved != null && res.sent != null && res.saved < res.sent && (
         <p class="muted small center">{res.sent - res.saved} question{res.sent - res.saved === 1 ? '' : 's'} had expired and were not counted.</p>
       )}
+      <h3 class="section-title">Review your answers</h3>
       <ul class="result-list">
         {attempts.map((a) => {
           const q = byId.get(a.past_question_id);
           const full = a.marks_awarded >= (q.marks || 1);
           return (
-            <li><span>{full ? '✅' : a.marks_awarded > 0 ? '🟡' : '❌'}</span><span class="small">{partLabel(q)} · {q.topic_title}</span><b>{a.marks_awarded}/{q.marks || 1}</b></li>
+            <li class="tap" onClick={() => setOpen({ q, answer: a.answer, marks_awarded: a.marks_awarded, marks_max: q.marks || 1 })}>
+              <span>{full ? '✅' : a.marks_awarded > 0 ? '🟡' : '❌'}</span><span class="small">{partLabel(q)} · {q.topic_title || 'Question'}</span><b>{a.marks_awarded}/{q.marks || 1}</b><span class="go">›</span>
+            </li>
           );
         })}
       </ul>
+      <ReviewSheet item={open} onClose={() => setOpen(null)} />
       <div class="footer col">
         <Btn class="block" onClick={onDone}>Continue</Btn>
         {cfg.mode !== 'paper' && <Btn kind="ghost" class="block" onClick={onRetry}>Practise again</Btn>}
       </div>
     </div>
+  );
+}
+
+// One answered question: the question, what you answered, your marks and the mark scheme.
+export function ReviewItem({ item }) {
+  const { q, answer, marks_awarded: got, marks_max: max } = item;
+  if (!q) return <p class="muted">This question isn't available to view right now.</p>;
+  const auto = isAuto(q) ? autoMark(q, answer) : null;
+  const yours = answer ? (answer.option ? `Option ${answer.option}` : answer.value != null && answer.value !== '' ? String(answer.value) : answer.text || (answer.paper ? 'Written on paper' : '')) : '';
+  return (
+    <div class="review-item">
+      <p class="muted small">{q.code} · {got}/{max} mark{max === 1 ? '' : 's'}</p>
+      <QuestionCard q={q} value={answer} onChange={() => {}} locked paper={false} />
+      <div class={`your-answer ${auto ? (auto.correct ? 'ok' : 'bad') : ''}`}><b>Your answer:</b> {yours || <span class="muted">No answer</span>}</div>
+      {auto && !auto.correct && <div class="model"><b>Correct answer:</b> <Md text={answerText(q).replace(/^Option /, '')} inline /></div>}
+      {!auto && <SelfMark q={q} ticks={new Set()} setTicks={() => {}} readOnly />}
+      <Explain q={q} />
+    </div>
+  );
+}
+
+export function ReviewSheet({ item, onClose }) {
+  if (!item) return null;
+  return (
+    <Sheet open={!!item} onClose={onClose} title="Review">
+      <ReviewItem item={item} />
+      <Btn class="block" kind="secondary" onClick={onClose}>Close</Btn>
+    </Sheet>
   );
 }

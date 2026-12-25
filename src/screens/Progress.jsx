@@ -1,6 +1,7 @@
-import { useMemo } from 'preact/hooks';
-import { SUBJECTS, localDate, subjectMeta } from '../api.js';
-import { Bar, Btn, Spinner } from '../ui.jsx';
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { SUBJECTS, loadMySessions, loadReview, localDate, subjectMeta } from '../api.js';
+import { Bar, Btn, ErrorBox, Sheet, Spinner } from '../ui.jsx';
+import { ReviewItem } from './Player.jsx';
 import { countReady, subjectUnits } from './Learn.jsx';
 
 const TYPE_NAMES = {
@@ -117,19 +118,74 @@ export function Progress({ subject, stats, topics, ready, profile, onStart }) {
         {untried.length > 0 && <p class="small muted">{untried.length} unit{untried.length === 1 ? '' : 's'} not tried yet. Open Learn to start one.</p>}
       </section>
 
-      {(stats.recent || []).length > 0 && (
-        <section class="card">
-          <h3>Recent sessions</h3>
-          <ul class="recent">
-            {stats.recent.filter((r) => r.subject_code === subject).map((r) => (
-              <li><span>{r.mode === 'paper' ? '📄' : r.mode === 'review' ? '🔁' : r.mode === 'weak' ? '🎯' : '⭐'}</span>
-                <span class="small">{r.mode === 'paper' ? r.paper_code : r.mode}</span>
-                <span class="small muted">{new Date(r.finished_at).toLocaleDateString()}</span>
-                <b>{Number(r.marks_awarded)}/{Number(r.marks_max)}</b></li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <History subject={subject} />
     </div>
+  );
+}
+
+const MODE_ICON = { paper: '📄', review: '🔁', weak: '🎯' };
+const MODE_NAME = { lesson: 'Quiz', review: 'Mistakes review', weak: 'Weak spots', paper: 'Paper' };
+
+// Every finished quiz and paper for this subject; tap one to see your answers and the mark scheme.
+export function History({ subject }) {
+  const [list, setList] = useState(null);
+  const [error, setError] = useState(null);
+  const [open, setOpen] = useState(null);
+  const load = () => { setError(null); loadMySessions().then(setList).catch(setError); };
+  useEffect(load, []);
+  const mine = (list || []).filter((r) => r.subject_code === subject);
+  return (
+    <section class="card">
+      <h3>Your quizzes and papers</h3>
+      {error && <ErrorBox error={error} onRetry={load} />}
+      {!list && !error && <Spinner />}
+      {list && mine.length === 0 && <p class="muted small">Finished quizzes and papers show here, so you can check your answers again.</p>}
+      <ul class="history-list">
+        {mine.map((r) => (
+          <li onClick={() => setOpen(r)}>
+            <span>{MODE_ICON[r.mode] || '⭐'}</span>
+            <span class="grow"><b class="small">{r.mode === 'paper' ? r.paper_code : MODE_NAME[r.mode] || 'Quiz'}</b><br />
+              <small class="muted">{new Date(r.finished_at).toLocaleString()} · {r.questions} question{r.questions === 1 ? '' : 's'}</small></span>
+            <b>{Number(r.marks_awarded)}/{Number(r.marks_max)}</b><span class="muted">›</span>
+          </li>
+        ))}
+      </ul>
+      <ReviewSession session={open} onClose={() => setOpen(null)} />
+    </section>
+  );
+}
+
+function ReviewSession({ session, onClose }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  const [k, setK] = useState(0);
+  useEffect(() => {
+    setData(null); setError(null); setK(0);
+    if (session) loadReview(session.id).then(setData).catch(setError);
+  }, [session?.id]);
+  if (!session) return null;
+  const items = data?.items || [];
+  const it = items[k];
+  return (
+    <Sheet open={!!session} onClose={onClose} title={session.mode === 'paper' ? session.paper_code : MODE_NAME[session.mode] || 'Review'}>
+      {error && <ErrorBox error={error} />}
+      {!data && !error && <Spinner />}
+      {items.length > 0 && (
+        <>
+          <div class="chips">
+            {items.map((x, n) => (
+              <button class={`chip small ${n === k ? 'on' : ''}`} onClick={() => setK(n)}>
+                {(x.code || '').split(' ').pop()} {Number(x.marks_awarded) >= Number(x.marks_max) ? '✅' : Number(x.marks_awarded) > 0 ? '🟡' : '❌'}
+              </button>
+            ))}
+          </div>
+          <ReviewItem item={{ q: it.q, answer: it.answer, marks_awarded: Number(it.marks_awarded), marks_max: Number(it.marks_max) }} />
+          <div class="row-btns">
+            <Btn kind="ghost" disabled={k === 0} onClick={() => setK(k - 1)}>← Previous</Btn>
+            <Btn kind="secondary" disabled={k + 1 >= items.length} onClick={() => setK(k + 1)}>Next →</Btn>
+          </div>
+        </>
+      )}
+    </Sheet>
   );
 }

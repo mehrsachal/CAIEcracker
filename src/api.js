@@ -27,10 +27,16 @@ export const SUBJECT_META = [
 ];
 export const LEVEL_NAME = { A: 'AS & A Level', O: 'O Level' };
 
-// Subjects this user can practise (live binding: screens read the current list).
+// AVAILABLE: subjects this user can practise. SUBJECTS: the ones they chose (live bindings: screens read the current lists).
+export let AVAILABLE = [];
 export let SUBJECTS = [];
-export function setSubjects(list) {
-  SUBJECTS = (list || []).map((s) => ({ ...(SUBJECT_META.find((m) => m.code === s.code) || {}), ...s }));
+export function setSubjects(list, mine = null) {
+  AVAILABLE = (list || []).map((s) => ({ ...(SUBJECT_META.find((m) => m.code === s.code) || {}), ...s }));
+  return applyMySubjects(mine);
+}
+export function applyMySubjects(mine) {
+  const chosen = Array.isArray(mine) && mine.length ? AVAILABLE.filter((s) => mine.includes(s.code)) : [];
+  SUBJECTS = chosen.length ? chosen : AVAILABLE;
   return SUBJECTS;
 }
 export const subjectMeta = (code) => SUBJECTS.find((s) => s.code === code) || SUBJECT_META.find((s) => s.code === code) || { code, name: code, short: code, emoji: '📘', color: '#1cb0f6', level: 'A' };
@@ -234,4 +240,11 @@ export function loadAsset({ bucket, path, asset }) {
     })());
   }
   return assetCache.get(key);
+}
+
+export async function loadMySessions(offset = 0) {
+  return check(await sb.rpc('app_my_sessions', { p_limit: 30, p_offset: offset })) || [];
+}
+export async function loadReview(sessionId) {
+  return check(await sb.rpc('app_review', { p_session: sessionId }));
 }

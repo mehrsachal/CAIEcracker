@@ -2,13 +2,14 @@ import { render } from 'preact';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import 'katex/dist/katex.min.css';
 import './styles.css';
-import { deviceTimeZone, loadSubjects, setSubjects, loadMe, loadPaper, loadQuestions, loadReadyCounts, loadStats, loadTopics, saveProfile, sb } from './api.js';
+import { applyMySubjects, deviceTimeZone, loadSubjects, setSubjects, loadMe, loadPaper, loadQuestions, loadReadyCounts, loadStats, loadTopics, saveProfile, sb } from './api.js';
 import { ErrorBox, Spinner } from './ui.jsx';
 import { Auth, NewPassword } from './screens/Auth.jsx';
 import { Learn, TopBar } from './screens/Learn.jsx';
 import { Dashboard } from './screens/Dashboard.jsx';
 import { Papers } from './screens/Papers.jsx';
-import { Player, Results } from './screens/Player.jsx';
+import { Player, Results, clearResume, loadResume } from './screens/Player.jsx';
+import { Onboarding } from './screens/Onboarding.jsx';
 import { Profile } from './screens/Profile.jsx';
 import { Progress } from './screens/Progress.jsx';
 import { Store } from './screens/Store.jsx';
@@ -60,6 +61,9 @@ function Home({ user }) {
   const [subject, setSubjectState] = useState(localStorage.getItem('cc.subject') || '9702');
   const [topics, setTopics] = useState(null);
   const [subjects, setSubjectList] = useState([]);
+  const [available, setAvailable] = useState([]);
+  const [resumable, setResumable] = useState(loadResume());
+  const [savingOnb, setSavingOnb] = useState(false);
   const [ready, setReady] = useState([]);
   const [profile, setProfile] = useState(null);
   const [me, setMe] = useState(null);
@@ -88,9 +92,10 @@ function Home({ user }) {
   const boot = useCallback(async () => {
     setError(null);
     try {
-      const [t, r, subs] = await Promise.all([loadTopics(), loadReadyCounts(), loadSubjects()]);
-      const list = setSubjects(subs);
-      setSubjectList(list);
+      const [t, r, subs, m] = await Promise.all([loadTopics(), loadReadyCounts(), loadSubjects(), loadMe()]);
+      const list = setSubjects(subs, m?.profile?.subjects);
+      setAvailable(subs || []);
+      setSubjectList([...list]);
       if (list.length && !list.some((x) => x.code === subject)) setSubject(list[0].code);
       setTopics(t); setReady(r || []);
       await refresh();
@@ -110,39 +115,75 @@ function Home({ user }) {
       const ok = (qs || []).filter((q) => q && Array.isArray(q.stem_blocks) && q.stem_blocks.length);
       if (!ok.length) throw new Error('No questions are ready for that choice yet.');
       qs.splice(0, qs.length, ...ok);
+      clearResume();
       setPlay({ cfg, questions: qs });
     } catch (e) { setError(e); } finally { setLoadingPlay(false); }
   }
 
-  async function startPaper(p) {
+  async function finishOnboarding(patch) {
+    setSavingOnb(true); setError(null);
+    try {
+      const pr = await saveProfile(user, patch);
+      setProfile(pr); setMe((m0) => (m0 ? { ...m0, profile: pr } : m0));
+      const list = applyMySubjects(pr.subjects);
+      setSubjectList([...list]);
+      if (list.length) setSubject(list[0].code);
+    } catch (e) { setError(e); } finally { setSavingOnb(false); }
+  }
+
+  async function addSubject(code) {
+    const mine = [...new Set([...(profile?.subjects?.length ? profile.subjects : subjects.map((x) => x.code)), code])];
+    try {
+      const pr = await saveProfile(user, { subjects: mine });
+      setProfile(pr);
+      setSubjectList([...applyMySubjects(pr.subjects)]);
+      setSubject(code);
+    } catch (e) { setError(e); }
+  }
+
+  async function startPaper(p, opts = {}) {
     setLoadingPlay(true); setError(null);
     try {
       const qs = await loadPaper(p.paper_code);
       const okp = (qs || []).filter((q) => q && Array.isArray(q.stem_blocks) && q.stem_blocks.length);
       if (!okp.length) throw new Error('This paper has no questions ready yet.');
       qs.splice(0, qs.length, ...okp);
-      setPlay({ cfg: { mode: 'paper', subject, paperCode: p.paper_code, title: p.cie_code, durationMin: p.duration_min || null }, questions: qs });
+      clearResume();
+      setPlay({ cfg: { mode: 'paper', subject, paperCode: p.paper_code, title: p.cie_code, durationMin: p.duration_min || null, ...opts }, questions: qs });
     } catch (e) { setError(e); } finally { setLoadingPlay(false); }
   }
 
   if (play) {
-    return <Player cfg={play.cfg} questions={play.questions} me={me} onCredits={setCredits} onExit={() => { setPlay(null); refreshMe(); }}
+    return <Player cfg={play.cfg} questions={play.questions} resume={play.resume || null} me={me} onCredits={setCredits} onExit={() => { setPlay(null); setResumable(loadResume()); refreshMe(); }}
       onFinished={(d) => { setPlay(null); setResult(d); setProfile(d.res.profile); if (d.res.credits != null) setCredits(d.res.credits); refresh(); }} />;
   }
   if (result) {
     return <Results data={result} onDone={() => { setResult(null); window.scrollTo(0, 0); }} onRetry={() => { const c = result.cfg; setResult(null); start(c); }} />;
   }
   if (!topics) return error ? <div class="screen"><ErrorBox error={error} onRetry={boot} /></div> : <Spinner label="Loading your course…" />;
+  if (profile && !profile.onboarded_at) return <Onboarding profile={profile} saving={savingOnb} onDone={finishOnboarding} />;
 
   const locked = subjects.length === 0;
   const practice = ['home', 'learn', 'papers', 'progress'].includes(route);
   return (
     <div class="app">
-      {!locked && !['home', 'profile', 'store', 'admin'].includes(route) && <TopBar subject={subject} setSubject={setSubject} profile={profile} stats={stats} />}
+      {!locked && !['home', 'profile', 'store', 'admin'].includes(route) && <TopBar subject={subject} setSubject={setSubject} profile={profile} stats={stats} onAddSubject={addSubject} />}
       <main>
         {error && <ErrorBox error={error} />}
         {loadingPlay && <div class="overlay"><Spinner label="Getting your questions…" /></div>}
         {locked && practice && <ComingSoon me={me} profile={profile} go={go} />}
+        {!locked && route === 'home' && resumable && (
+          <div class="screen" style={{ paddingBottom: 0 }}>
+            <section class="card resume-card">
+              <div><b>Resume {resumable.cfg.title || (resumable.cfg.mode === 'paper' ? resumable.cfg.paperCode : 'your quiz')}</b>
+                <p class="muted small">{Object.keys(resumable.answers || {}).length} of {resumable.questions.length} answered</p></div>
+              <div class="row-btns">
+                <button class="link-btn" onClick={() => { clearResume(); setResumable(null); }}>Discard</button>
+                <Btn onClick={() => { const r = resumable; setResumable(null); setPlay({ cfg: r.cfg, questions: r.questions, resume: r }); }}>Resume</Btn>
+              </div>
+            </section>
+          </div>
+        )}
         {!locked && route === 'home' && <Dashboard me={me} profile={profile} stats={stats} ready={ready} topics={topics} onStart={start} setSubject={setSubject}
           openSubject={(c) => { setSubject(c); go('learn'); }} />}
         {!locked && route === 'learn' && <Learn subject={subject} topics={topics} ready={ready} stats={stats} profile={profile} onStart={start} go={go} />}

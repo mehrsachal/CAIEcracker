@@ -170,3 +170,23 @@ export function Nib({ mood = 'happy', size = 88, say, class: cls = '' }) {
     </div>
   );
 }
+
+// On/off switch row.
+export function Toggle({ on, onChange, label, hint }) {
+  return (
+    <button type="button" class={`toggle-row ${on ? 'on' : ''}`} role="switch" aria-checked={on ? 'true' : 'false'} onClick={() => onChange(!on)}>
+      <span class="toggle-text"><b>{label}</b>{hint && <small class="muted">{hint}</small>}</span>
+      <span class="switch"><span class="knob" /></span>
+    </button>
+  );
+}
+
+// Practice preferences remembered on this device.
+export function getPrefs() {
+  try { return { instantQuiz: true, instantPaper: false, ai: true, ...JSON.parse(localStorage.getItem('cc.prefs') || '{}') }; } catch (_) { return { instantQuiz: true, instantPaper: false, ai: true }; }
+}
+export function setPrefs(patch) {
+  const next = { ...getPrefs(), ...patch };
+  try { localStorage.setItem('cc.prefs', JSON.stringify(next)); } catch (_) { /* ignore */ }
+  return next;
+}

@@ -1,7 +1,13 @@
+import { Q as FQ } from './fixtures.js';
 export const SUBJECT_META = [{ code: '9702', level: 'A', name: 'Physics', short: 'Physics', emoji: 'P', color: '#1cb0f6' }, { code: '9701', level: 'A', name: 'Chemistry', short: 'Chemistry', emoji: 'C', color: '#ce82ff' }, { code: '9709', level: 'A', name: 'Mathematics', short: 'Maths', emoji: 'M', color: '#ff9600' }, { code: '9609', level: 'A', name: 'Business', short: 'Business', emoji: 'B', color: '#2b70c9' }, { code: '4024', level: 'O', name: 'Mathematics', short: 'Maths', emoji: 'M', color: '#ff9600' }, { code: '2059', level: 'O', name: 'Pakistan Studies', short: 'Pak Studies', emoji: 'S', color: '#14915f' }];
 export const LEVEL_NAME = { A: 'AS & A Level', O: 'O Level' };
 export let SUBJECTS = SUBJECT_META.slice(0, 3);
-export function setSubjects(list) { SUBJECTS = list.map((s) => ({ ...(SUBJECT_META.find((m) => m.code === s.code) || {}), ...s })); return SUBJECTS; }
+export let AVAILABLE = SUBJECT_META.slice(0, 3);
+export function setSubjects(list, mine = null) { AVAILABLE = list.map((s) => ({ ...(SUBJECT_META.find((m) => m.code === s.code) || {}), ...s })); return applyMySubjects(mine); }
+export function applyMySubjects(mine) { const c = Array.isArray(mine) && mine.length ? AVAILABLE.filter((s) => mine.includes(s.code)) : []; SUBJECTS = c.length ? c : AVAILABLE; return SUBJECTS; }
+export const mySessions = [{ id: 's1', mode: 'lesson', subject_code: '9702', finished_at: new Date().toISOString(), marks_awarded: 2, marks_max: 3, questions: 2, skipped: 0 }];
+export async function loadMySessions() { return mySessions; }
+export async function loadReview() { return { session: mySessions[0], items: [{ past_question_id: 1, code: FQ[0].code, answer: { text: 'force over area' }, marks_awarded: 1, marks_max: 1, q: FQ[0] }] }; }
 export const subjectMeta = (code) => SUBJECTS.find((s) => s.code === code) || SUBJECT_META.find((s) => s.code === code) || { code, name: code, short: code, emoji: '?', color: '#000', level: 'A' };
 export async function loadSubjects() { return SUBJECTS; }
 export const DIFFICULTY = [{ id: 'easy', label: 'Easy', min: 1, max: 2 }, { id: 'medium', label: 'Medium', min: 3, max: 3 }, { id: 'hard', label: 'Hard', min: 4, max: 5 }, { id: 'mixed', label: 'Mixed', min: 1, max: 5 }];

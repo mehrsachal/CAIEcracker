@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { loadPapers, papersFor, subjectMeta } from '../api.js';
-import { Bar, Btn, ErrorBox, Spinner } from '../ui.jsx';
+import { Bar, Btn, ErrorBox, Sheet, Spinner, Toggle, getPrefs, setPrefs } from '../ui.jsx';
 
 export function Papers({ subject, stats, onStartPaper }) {
   const [papers, setPapers] = useState(null);
@@ -10,6 +10,9 @@ export function Papers({ subject, stats, onStartPaper }) {
   const [comp, setComp] = useState(null);
   const [sess, setSess] = useState('all');
   const [shown, setShown] = useState(25);
+  const [starting, setStarting] = useState(null);
+  const [prefs, setP] = useState(getPrefs());
+  const pref = (patch) => setP(setPrefs(patch));
   const s = subjectMeta(subject);
 
   const load = () => { setPapers(null); setError(null); loadPapers(subject).then(setPapers).catch(setError); };
@@ -70,7 +73,7 @@ export function Papers({ subject, stats, onStartPaper }) {
               <Bar value={(p.ready_parts / Math.max(1, p.parts)) * 100} color={ready ? 'var(--green)' : 'var(--line-strong)'} />
               <div class="paper-foot">
                 <small class="muted">{ready ? 'All questions ready' : partial ? `${p.ready_parts}/${p.parts} parts ready` : 'Being added'}</small>
-                <Btn kind={ready ? 'primary' : 'secondary'} disabled={!p.ready_parts} onClick={() => onStartPaper(p)}>
+                <Btn kind={ready ? 'primary' : 'secondary'} disabled={!p.ready_parts} onClick={() => setStarting(p)}>
                   {ready ? 'Sit paper' : partial ? 'Try ready parts' : 'Soon'}
                 </Btn>
               </div>
@@ -79,6 +82,15 @@ export function Papers({ subject, stats, onStartPaper }) {
         })}
       </ul>
       {list.length > shown && <Btn kind="secondary" class="block" onClick={() => setShown(shown + 25)}>Show more papers ({list.length - shown} left)</Btn>}
+      <Sheet open={!!starting} onClose={() => setStarting(null)} title={starting ? `Sit ${starting.cie_code}` : ''}>
+        {starting && <p class="muted small">{starting.total_marks || '?'} marks{starting.duration_min ? ` · ${starting.duration_min} minutes, timed` : ''}. You can leave and resume from Home.</p>}
+        <div class="toggles">
+          <Toggle on={prefs.instantPaper} onChange={(v) => pref({ instantPaper: v })} label="Instant marking"
+            hint={prefs.instantPaper ? 'See the answer after each question' : 'Exam style: mark everything at the end'} />
+          <Toggle on={prefs.ai} onChange={(v) => pref({ ai: v })} label="AI check" hint="Offer an AI check of written answers (uses credits)" />
+        </div>
+        <Btn class="block" onClick={() => { const p = starting; setStarting(null); onStartPaper(p, { instant: prefs.instantPaper, ai: prefs.ai }); }}>Start paper</Btn>
+      </Sheet>
     </div>
   );
 }
