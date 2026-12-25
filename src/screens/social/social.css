@@ -1,0 +1,46 @@
+/* Social screens (Friends, Me, school page, share sheet). Tokens from the design system with fallbacks,
+   so these screens look right before and after the shell's restyle lands. */
+.soc { --s-brand: var(--brand, #D4213D); --s-ink: var(--ink, #1B2145); --s-pencil: var(--pencil, #FFC93C);
+  --s-surface: var(--surface, #fff); --s-surface-2: var(--surface-2, #EEF0F6); --s-line: var(--line, #E3E6EF);
+  --s-muted: var(--muted, #5D6483); --s-soft: var(--brand-soft, #FDECEF); --s-earned: var(--earned, #15803D); }
+.soc .seg { display: flex; gap: 4px; background: var(--s-surface-2); border-radius: 14px; padding: 4px; margin: 0 0 12px; }
+.soc .seg button { flex: 1; min-height: 40px; border: 0; border-radius: 10px; background: transparent; font: inherit; font-weight: 800; color: var(--s-muted); }
+.soc .seg button.on { background: var(--s-surface); color: var(--s-ink); }
+.soc .s-card { background: var(--s-surface); border: 1px solid var(--s-line); border-radius: 20px; padding: 16px; margin: 0 0 12px; }
+.soc .s-card h3 { margin: 0 0 8px; font-size: 19px; font-weight: 800; }
+.soc .row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 0; border-bottom: 1px solid var(--s-line); }
+.soc .row:last-child { border-bottom: 0; }
+.soc .row .grow { flex: 1; min-width: 0; }
+.soc .row .grow b, .soc .row .grow small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.soc .row button.rowlink { all: unset; cursor: pointer; flex: 1; min-width: 0; display: flex; gap: 12px; align-items: center; }
+.soc small, .soc .muted { color: var(--s-muted); }
+.soc .avatar-c { width: 40px; height: 40px; border-radius: 999px; display: grid; place-items: center; font-weight: 900; color: var(--s-ink); background: var(--s-soft); flex: none; }
+.soc .avatar-c.big { width: 72px; height: 72px; font-size: 30px; }
+.soc .avatar-c.bot { background: var(--s-pencil); }
+.soc .flag { display: inline-block; font-size: 11px; font-weight: 800; line-height: 14px; padding: 0 4px; border-radius: 3px; border: 1px solid var(--s-line); color: var(--s-ink); vertical-align: middle; margin-left: 4px; }
+.soc .tag { display: inline-block; font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--s-surface-2); margin: 0 4px 4px 0; }
+.soc .tag.bot { background: var(--s-pencil); color: var(--s-ink); }
+.soc .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.soc .stat b { display: block; font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.soc .stat small { font-size: 12px; font-weight: 800; }
+.soc .grid35 { display: grid; grid-template-rows: repeat(7, var(--cell, 14px)); grid-auto-flow: column; grid-auto-columns: var(--cell, 14px); gap: 3px; }
+.soc .grid35.mini { --cell: 6px; gap: 2px; }
+.soc .grid35 i { border-radius: 3px; background: var(--s-surface-2); }
+.soc .grid35 i.l1 { background: color-mix(in srgb, var(--s-brand) 18%, var(--s-surface-2)); }
+.soc .grid35 i.l2 { background: color-mix(in srgb, var(--s-brand) 38%, var(--s-surface-2)); }
+.soc .grid35 i.l3 { background: color-mix(in srgb, var(--s-brand) 62%, var(--s-surface-2)); }
+.soc .grid35 i.l4 { background: var(--s-brand); }
+.soc .reacts { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.soc .reacts button { min-height: 36px; min-width: 44px; border-radius: 999px; border: 1px solid var(--s-line); background: var(--s-surface); font: inherit; }
+.soc .reacts button.on { border-color: var(--s-ink); background: var(--s-surface-2); }
+.soc .board-row.me { background: var(--s-soft); border-radius: 14px; padding-left: 8px; }
+.soc .rank { width: 28px; text-align: center; font-weight: 900; font-variant-numeric: tabular-nums; }
+.soc .num { font-weight: 900; font-variant-numeric: tabular-nums; }
+.soc input.s-input, .soc select.s-input { width: 100%; min-height: 52px; border-radius: 14px; border: 1.5px solid var(--s-line); padding: 0 14px; font: inherit; background: var(--s-surface); color: inherit; box-sizing: border-box; }
+.soc .school-band { background: var(--s-soft); border-radius: 20px; padding: 20px 16px; margin-bottom: 12px; }
+.soc .crest { width: 56px; height: 56px; border-radius: 14px; background: var(--s-ink); color: #fff; display: grid; place-items: center; font-weight: 900; font-size: 22px; margin-bottom: 8px; }
+.soc .dots { display: flex; gap: 6px; } .soc .dots i { width: 12px; height: 12px; border-radius: 999px; background: var(--s-surface-2); } .soc .dots i.on { background: var(--s-brand); }
+.soc .end { text-align: center; padding: 16px; color: var(--s-muted); }
+.soc .skel { height: 56px; border-radius: 14px; background: var(--s-surface-2); margin-bottom: 8px; }
+.share-preview { width: 100%; max-height: 52vh; object-fit: contain; border-radius: 14px; background: #1B2145; display: block; }
+.share-sizes { display: flex; gap: 8px; justify-content: center; margin: 8px 0; }

@@ -15,7 +15,59 @@ export function localDate(d = new Date()) { const z = new Date(d.getTime() - d.g
 export const calls = [];
 export async function completeSession(args) { calls.push(args); const tot = args.attempts.reduce((a, x) => a + x.marks_awarded, 0); return { session_id: 'x', marks_awarded: tot, marks_max: 9, xp_earned: tot * 2 + 5, profile: { streak: 3, xp: 50 } }; }
 export async function loadAsset() { return null; }
-export const sb = { auth: { signOut() {} } };
+// Social RPCs (src/api/social.js calls sb.rpc). Fixtures follow the SQL functions' shapes.
+export const socialCalls = [];
+const P = (n, extra = {}) => ({ user_id: 'u-' + n, username: n, name: n[0].toUpperCase() + n.slice(1), flag: null, named: true, me: false, bot: false, ...extra });
+const days = Array.from({ length: 35 }, (_, i) => (i % 3 ? 0 : i));
+export const socialState = { me: { ready: true, username: 'sara_k', display_name: 'Sara', username_can_change: true, is_searchable: true, flag_country: 'PK', flag_hidden: false, flag_confirmed: true, flag_can_change: true,
+  school: { id: 7, name: 'Lahore Grammar School', city: 'Lahore', country: 'PK' }, school_can_change: true, city: 'Lahore', show_city: false, discord_username: null, show_discord: false, ask_discord: false,
+  profile_visibility: 'auto', effective_visibility: 'school', share_activity: true, show_grades: false, show_study_time: true, near_you: false, minor: true, requests_in: 1, has_practised: true } };
+const SOC = {
+  app_social_me: () => ({ ...socialState.me }),
+  app_social_save: ({ p_patch }) => { if (p_patch.profile_visibility === 'public' && socialState.me.minor) throw new Error('Students under 16 can show their profile to friends and their school only.'); Object.assign(socialState.me, p_patch); if ('discord_username' in p_patch) { socialState.me.ask_discord = !!p_patch.discord_username; socialState.me.show_discord = false; } if ('show_discord' in p_patch) socialState.me.ask_discord = false; return { ...socialState.me }; },
+  app_set_username: ({ p_username }) => ({ ...socialState.me, username: p_username }),
+  app_set_flag: ({ p_country, p_hidden }) => Object.assign(socialState.me, { flag_country: p_country, flag_hidden: p_hidden ?? socialState.me.flag_hidden }),
+  app_school_search: ({ p_query }) => (p_query.length < 2 ? [] : [{ id: 7, name: 'Lahore Grammar School', city: 'Lahore', country: 'PK', band: '20+' }]),
+  app_school_add: () => ({ id: 99, existing: false }),
+  app_set_school: ({ p_school }) => ({ ...socialState.me, school: { id: p_school, name: 'New School', city: 'Multan', country: 'PK' } }),
+  app_school_page: ({ p_school }) => (p_school === 404 ? { removed: true } : { id: p_school, name: 'Lahore Grammar School', city: 'Lahore', country: 'PK', member: p_school === 7, band: '20+', has_students: true,
+    active_this_week: 5, unlock_at: 5, unlocked: true, week: { papers: 12, questions: 340, study_minutes: 610 }, ranks: [{ subject: '9702', rank: 3, of: 41 }],
+    board: p_school === 7 ? { rows: [{ rank: 1, marks: 40, questions: 30, accuracy: 80, who: P('ali') }, { rank: 2, marks: 22, questions: 20, accuracy: 70, who: { named: false, name: 'A student', me: false } }], me: { rank: 5, marks: 9, who: P('sara_k', { me: true }) }, total: 6 } : null,
+    wins: p_school === 7 ? [{ id: 3, kind: 'streak', data: { days: 7 }, at: new Date().toISOString(), who: P('ali') }] : null }),
+  app_leaderboard: ({ p_scope }) => (p_scope === 'school' ? { scope: 'school', rows: [{ rank: 1, marks: 40, accuracy: 80, who: P('ali') }, { rank: 2, marks: 9, accuracy: 60, who: P('sara_k', { me: true }) }], me: { rank: 2, marks: 9 }, total: 2 }
+    : { scope: 'friends', rows: [{ rank: 1, marks: 12, accuracy: 75, who: P('zain', { flag: 'AE' }) }], me: { rank: 3, marks: 4, who: P('sara_k', { me: true }) }, total: 3 }),
+  app_user_search: ({ p_query }) => (p_query.startsWith('zz') ? [] : [{ ...P('hamza'), relation: 'none' }]),
+  app_friend_request: () => ({ relation: 'requested' }),
+  app_friend_respond: () => ({ relation: 'friend' }),
+  app_friend_remove: () => ({ relation: 'none' }),
+  app_block: ({ p_block }) => ({ blocked: p_block }),
+  app_blocked_list: () => [{ user_id: 'u-x', username: 'blocked_one' }],
+  app_report: () => ({ ok: true }),
+  app_friends: () => ({ friends: [{ ...P('ali'), streak: 4, study_minutes: 200, grid: days, marks: 40, school: 'Lahore Grammar School' }],
+    incoming: [P('noor')], outgoing: [], my_week: { study_minutes: 30, marks: 9 } }),
+  app_friend_suggestions: () => ({ rows: [{ ...P('bilal'), reason: 'school' }], after_first_quiz: false }),
+  app_profile_view: ({ p_username }) => (p_username === 'hidden_one' ? { visible: false, private: true, user_id: 'u-h', username: 'hidden_one', relation: 'none' }
+    : { visible: true, me: p_username === 'sara_k', user_id: 'u-' + p_username, username: p_username, name: p_username === 'sara_k' ? 'Sara' : 'Ali', flag: 'PK', level: 'A',
+      school: { id: 7, name: 'Lahore Grammar School', city: 'Lahore', country: 'PK' }, relation: p_username === 'sara_k' ? 'self' : 'friend', streak: 6, best_streak: 9,
+      week: { study_minutes: 200, marks: 212 }, grid: days, badges: [{ id: 'week_warrior', name: 'Week warrior', icon: '🏅', description: '7 days in a row' }], grades: null }),
+  app_public_profile: () => ({ visible: false }),
+  app_feed: ({ p_before }) => (p_before ? [] : [
+    { id: 10, kind: 'paper_done', subject: '9702', data: { paper: '9702_s24_qp_22', marks: 44, max: 60 }, at: new Date().toISOString(), who: P('ali', { flag: 'PK' }), kudos: 2, reactions: [1, 1, 0, 0, 0], mine: null },
+    { id: 9, kind: 'badge', subject: null, data: { badge: 'week_warrior' }, at: new Date().toISOString(), who: P('sara_k', { me: true }), kudos: 0, reactions: [0, 0, 0, 0, 0], mine: null }]),
+  app_kudos: ({ p_reaction }) => ({ mine: p_reaction, kudos: 3, reactions: [1, 1, p_reaction === 2 ? 1 : 0, 0, 0] }),
+  admin_social_queue: () => ({ schools: [{ id: 99, name: 'Roots Millenium', city: 'Lahore', country: 'PK', students: 1, added_by: 'sara_k', similar: [{ id: 5, name: 'Roots Millennium Schools', city: 'Lahore' }] }],
+    reports: [{ id: 1, reason: 'rude_name', context: 'search', reporter: 'ali', target_user: 'u-x', target: { username: 'badname' }, reports_on_target: 2, created_at: new Date().toISOString() }],
+    counts: { schools: 3, by_country: { PK: 2, AE: 1 }, student_added: 1, open_reports: 1 } }),
+  admin_school_action: () => SOC.admin_social_queue(), admin_report_action: () => SOC.admin_social_queue(),
+  admin_import_schools: ({ p_rows }) => ({ added: p_rows.length, updated: 0, skipped: 0 }),
+  app_my_invite: () => ({ code: 'ABC1234' }),
+};
+export const sb = { auth: { signOut() {} }, async rpc(name, args) {
+  socialCalls.push([name, args]);
+  const f = SOC[name];
+  if (!f) return { data: null, error: { message: 'no mock for ' + name } };
+  try { return { data: f(args || {}), error: null }; } catch (e) { return { data: null, error: { message: e.message } }; }
+} };
 export async function loadPapers() { return [{ paper_code: '9702_s23_qp_22', cie_code: '9702/22/M/J/23', year: 2023, session_label: 'M/J', component: 2, parts: 37, ready_parts: 37, total_marks: 60 }, { paper_code: 'x', cie_code: '9702/21/M/J/23', year: 2023, session_label: 'M/J', component: 2, parts: 30, ready_parts: 0, total_marks: 60 }]; }
 export async function saveProfile(u, p) { return p; }
 

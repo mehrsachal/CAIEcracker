@@ -4,6 +4,7 @@ import { aiCheck as aiCheckFn, loadQuestions as loadQuestionsFn } from '../api.j
 import { Btn, ErrorBox, Sheet, Spinner } from '../ui.jsx';
 import { Analytics } from './Analytics.jsx';
 import { AdminEngine } from '../engine/lazy.jsx';
+import { AdminSocial } from './AdminSocial.jsx';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -12,6 +13,7 @@ const TABS = [
   { id: 'credits', label: 'Credits' }, { id: 'payments', label: 'Payments' },
   { id: 'ai', label: 'AI marking' },
   { id: 'engine', label: 'Engine' },
+  { id: 'moderation', label: 'Moderation' },
   { id: 'settings', label: 'Settings' },
 ];
 
@@ -42,6 +44,7 @@ export function Admin({ me }) {
       {tab === 'payments' && <Payments />}
       {tab === 'ai' && <AiSettings />}
       {tab === 'engine' && <AdminEngine />}
+      {tab === 'moderation' && <AdminSocial />}
       {tab === 'settings' && <AppSettings />}
     </div>
   );
