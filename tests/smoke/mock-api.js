@@ -1,0 +1,45 @@
+export const SUBJECT_META = [{ code: '9702', level: 'A', name: 'Physics', short: 'Physics', emoji: 'P', color: '#1cb0f6' }, { code: '9701', level: 'A', name: 'Chemistry', short: 'Chemistry', emoji: 'C', color: '#ce82ff' }, { code: '9709', level: 'A', name: 'Mathematics', short: 'Maths', emoji: 'M', color: '#ff9600' }, { code: '9609', level: 'A', name: 'Business', short: 'Business', emoji: 'B', color: '#2b70c9' }, { code: '4024', level: 'O', name: 'Mathematics', short: 'Maths', emoji: 'M', color: '#ff9600' }, { code: '2059', level: 'O', name: 'Pakistan Studies', short: 'Pak Studies', emoji: 'S', color: '#14915f' }];
+export const LEVEL_NAME = { A: 'AS & A Level', O: 'O Level' };
+export let SUBJECTS = SUBJECT_META.slice(0, 3);
+export function setSubjects(list) { SUBJECTS = list.map((s) => ({ ...(SUBJECT_META.find((m) => m.code === s.code) || {}), ...s })); return SUBJECTS; }
+export const subjectMeta = (code) => SUBJECTS.find((s) => s.code === code) || SUBJECT_META.find((s) => s.code === code) || { code, name: code, short: code, emoji: '?', color: '#000', level: 'A' };
+export async function loadSubjects() { return SUBJECTS; }
+export const DIFFICULTY = [{ id: 'easy', label: 'Easy', min: 1, max: 2 }, { id: 'medium', label: 'Medium', min: 3, max: 3 }, { id: 'hard', label: 'Hard', min: 4, max: 5 }, { id: 'mixed', label: 'Mixed', min: 1, max: 5 }];
+export function localDate(d = new Date()) { const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 10); }
+export const calls = [];
+export async function completeSession(args) { calls.push(args); const tot = args.attempts.reduce((a, x) => a + x.marks_awarded, 0); return { session_id: 'x', marks_awarded: tot, marks_max: 9, xp_earned: tot * 2 + 5, profile: { streak: 3, xp: 50 } }; }
+export async function loadAsset() { return null; }
+export const sb = { auth: { signOut() {} } };
+export async function loadPapers() { return [{ paper_code: '9702_s23_qp_22', cie_code: '9702/22/M/J/23', year: 2023, session_label: 'M/J', component: 2, parts: 37, ready_parts: 37, total_marks: 60 }, { paper_code: 'x', cie_code: '9702/21/M/J/23', year: 2023, session_label: 'M/J', component: 2, parts: 30, ready_parts: 0, total_marks: 60 }]; }
+export async function saveProfile(u, p) { return p; }
+
+export const PAPERS = { '9702': { 1: 'Paper 1 · Multiple choice', 2: 'Paper 2 · AS structured', 4: 'Paper 4 · A Level structured' }, '9701': { 1: 'Paper 1 · Multiple choice' }, '9709': { 1: 'Paper 1 · Pure Maths 1' } };
+export function papersFor(subject, ready = [], papers = []) {
+  if (PAPERS[subject]) return PAPERS[subject];
+  const out = {};
+  papers.forEach((p) => { if (p.component != null) out[p.component] = `Paper ${p.component}${p.component_name ? ` · ${p.component_name}` : ''}`; });
+  ready.filter((r) => r.subject_code === subject).forEach((r) => { if (r.component != null && !out[r.component]) out[r.component] = `Paper ${r.component}`; });
+  return out;
+}
+export const accessCalls = [];
+export const paperShort = (s, c) => ((PAPERS[s] || {})[c] || 'Paper ' + c).split(' · ')[1];
+export const aiCalls = [];
+export async function aiCheck(body) { aiCalls.push(body); return { check_id: '11111111-1111-1111-1111-111111111111', credits: 4, result: { marks_awarded: 1, marks_max: 1, points: [{ mark: 'B1', point: 'force / area', awarded: true, comment: 'Correct definition.' }], summary: 'Good.', improvements: ['Say "per unit area".'], unreadable: false } }; }
+export async function loadPlans() { return [{ id: 'monthly', kind: 'subscription', name: 'Monthly plan', credits: 60, price_cents: 800, currency: 'usd', active: true }, { id: 'starter', kind: 'pack', name: 'Starter pack', credits: 10, price_cents: 300, currency: 'usd', active: true }]; }
+export async function loadCreditHistory() { return [{ id: 1, delta: 3, kind: 'signup', note: 'Welcome credits', created_at: new Date().toISOString() }]; }
+export function money(c, cur = 'usd') { return `$${(c / 100).toFixed(2)}`; }
+export async function startCheckout() { return { url: 'https://checkout.stripe.com/x' }; }
+export async function openPortal() { return { url: 'https://billing.stripe.com/x' }; }
+export async function adminUserAction() { return { ok: true }; }
+export const WEBHOOK_URL = 'https://example.supabase.co/functions/v1/stripe-webhook';
+export const admin = {
+  overview: async () => ({ users: 2, new_7d: 2, active_7d: 1, sessions_7d: 3, subscribers: 0, revenue_30d: {}, ai_checks_7d: 0, ai_failed_7d: 0, ai_tokens_7d: { input: 0, output: 0 }, credits_outstanding: 6 }),
+  users: async () => ({ total: 1, users: [{ id: 'u1', email: 'a@b.c', display_name: 'A', credits: 3, is_admin: true, created_at: new Date().toISOString(), sessions: 1, ai_checks: 0 }] }),
+  user: async () => ({ ledger: [], payments: [], ai_checks: [], sessions: [] }),
+  grant: async () => ({ credits: 13 }), setAdmin: async () => ({}), payments: async () => [], aiChecks: async () => [],
+  settings: async () => ({ settings: { ai_enabled: true, ai_model: 'claude-opus-5-6', ai_effort: 'medium', ai_cost_small: 1, ai_cost_large: 2, ai_large_marks: 5, ai_hourly_limit: 20, signup_credits: 3, reward_monthly_cap: 8, streak_rewards: { 7: 2 }, currency: 'usd', app_url: 'https://x/' }, secrets: {} }),
+  subjects: async () => ({ papers_open: false, subjects: SUBJECT_META.map((x) => ({ ...x, restricted: false, ready: 10 })) }),
+  setPapersOpen: async (o) => { accessCalls.push(['open', o]); },
+  setSubjectClosed: async (c, v) => { accessCalls.push(['closed', c, v]); },
+  setSetting: async () => ({ settings: {}, secrets: {} }), setSecret: async () => ({ settings: {}, secrets: {} }), savePlan: async () => ({}), deletePlan: async () => ({}),
+};

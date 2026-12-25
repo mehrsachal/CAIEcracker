@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node tests/smoke/build.mjs && node tests/smoke/test.mjs",
+    "check": "npm test && npm run build"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.4",
@@ -16,6 +18,8 @@
     "preact": "^10.24.3"
   },
   "devDependencies": {
+    "esbuild": "^0.21.5",
+    "jsdom": "^24.1.3",
     "vite": "^5.4.11"
   }
 }
