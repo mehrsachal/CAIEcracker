@@ -37,7 +37,7 @@ export const admin = {
   users: async () => ({ total: 1, users: [{ id: 'u1', email: 'a@b.c', display_name: 'A', credits: 3, is_admin: true, created_at: new Date().toISOString(), sessions: 1, ai_checks: 0 }] }),
   user: async () => ({ ledger: [], payments: [], ai_checks: [], sessions: [] }),
   grant: async () => ({ credits: 13 }), setAdmin: async () => ({}), payments: async () => [], aiChecks: async () => [],
-  settings: async () => ({ settings: { ai_enabled: true, ai_model: 'claude-opus-5-6', ai_effort: 'medium', ai_cost_small: 1, ai_cost_large: 2, ai_large_marks: 5, ai_hourly_limit: 20, signup_credits: 3, reward_monthly_cap: 8, streak_rewards: { 7: 2 }, currency: 'usd', app_url: 'https://x/' }, secrets: {} }),
+  settings: async () => ({ settings: { ai_enabled: true, ai_model: 'anthropic/claude-haiku-5.5', ai_fallback_model: '', ai_effort: 'medium', ai_cost_small: 1, ai_cost_large: 2, ai_large_marks: 5, ai_hourly_limit: 20, signup_credits: 3, reward_monthly_cap: 8, streak_rewards: { 7: 2 }, currency: 'usd', app_url: 'https://x/' }, secrets: {} }),
   subjects: async () => ({ papers_open: false, subjects: SUBJECT_META.map((x) => ({ ...x, restricted: false, ready: 10 })) }),
   setPapersOpen: async (o) => { accessCalls.push(['open', o]); },
   setSubjectClosed: async (c, v) => { accessCalls.push(['closed', c, v]); },

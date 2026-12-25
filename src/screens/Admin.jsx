@@ -258,17 +258,16 @@ function AiSettings() {
   return (
     <>
       <section class="card">
-        <SecretField name="anthropic_api_key" label="Anthropic API key" meta={s.secrets} onSaved={setS}
-          hint="Create a key in the Claude Console under API keys, then paste it here. It's stored encrypted and never shown again; only the last 4 characters are kept for reference." />
+        <SecretField name="openrouter_api_key" label="OpenRouter API key" meta={s.secrets} onSaved={setS}
+          hint="Create a key at openrouter.ai under Keys, add credit, and set a monthly limit on the key there. Paste it here: it's stored encrypted and only the last 4 characters are kept." />
       </section>
       <section class="card">
         <SettingRow k="ai_enabled" label="AI marking" type="bool" settings={s.settings} onSaved={setS} />
-        <SettingRow k="ai_model" label="Model" settings={s.settings} onSaved={setS} options={[
-          ['claude-opus-5-6', 'Claude Opus 5.6 (most accurate, recommended)'],
-          ['claude-sonnet-5-6', 'Claude Sonnet 5.6 (about half the cost)'],
-          ['claude-haiku-5-5', 'Claude Haiku 5.5 (cheapest, less reliable)'],
-        ]} hint="Opus 5.6 needs your Anthropic organisation to keep data for 30 days; if checks fail with that error, pick Sonnet 5.6." />
-        <SettingRow k="ai_effort" label="Thinking effort" settings={s.settings} onSaved={setS} options={[['low', 'Low'], ['medium', 'Medium (recommended)'], ['high', 'High'], ['xhigh', 'Extra high']]} />
+        <SettingRow k="ai_model" label="Model (OpenRouter id)" type="text" settings={s.settings} onSaved={setS}
+          hint="anthropic/claude-haiku-5.5 is the default: low cost, reads page pictures and handwriting. Any OpenRouter model id that reads images works." />
+        <SettingRow k="ai_fallback_model" label="Backup model if the first is down" type="text" settings={s.settings} onSaved={setS}
+          hint="Leave empty for none." />
+        <SettingRow k="ai_effort" label="Thinking effort" settings={s.settings} onSaved={setS} options={[['low', 'Low (cheapest)'], ['medium', 'Medium (recommended)'], ['high', 'High']]} />
         <SettingRow k="ai_cost_small" label="Credits per check" settings={s.settings} onSaved={setS} />
         <SettingRow k="ai_cost_large" label="Credits per check on long questions" settings={s.settings} onSaved={setS} />
         <SettingRow k="ai_large_marks" label="A long question is worth at least (marks)" settings={s.settings} onSaved={setS} />
