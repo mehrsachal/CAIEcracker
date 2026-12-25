@@ -96,6 +96,7 @@ function QuestionCard({ q, value, onChange, locked, paper }) {
         )}
         <Blocks blocks={q.stem_blocks} class="stem" />
       </div>
+      {isScan(q) && <p class="zoom-hint">Tap the page to zoom in. Pinch to zoom further.</p>}
       <AnswerInput q={q} value={value} onChange={onChange} locked={locked} paper={paper} />
       <p class="source muted small">{q.paper_cie_code || ''} · {partLabel(q)}</p>
     </div>

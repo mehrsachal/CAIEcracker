@@ -301,8 +301,7 @@ body { font-size: 17px; }
 .paper-sheet .b-img.scan img { width: var(--fw, 100%); max-width: 100%; display: block; }
 .paper-sheet .b-img.scan { text-align: left; }
 .ms-sheet { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-.ms-sheet .b-img.ms-scan img { width: 165%; max-width: none; }
-.ms-sheet::after { content: 'Swipe sideways to read the whole mark scheme'; display: block; font-size: .75rem; color: #8a94a0; margin-top: 4px; position: sticky; left: 0; }
+.ms-sheet .b-img.ms-scan img { width: 100%; max-width: 100%; }
 
 /* ---- round 3: extracted content, viewer, mascot, AI checks, store, admin ---- */
 .b-img.figure { width: var(--fw, 100%); max-width: 100%; margin: 10px auto; }
@@ -360,3 +359,15 @@ details.original { margin: 8px 0; } details.original summary { cursor: pointer; 
 .setting-row { padding: 6px 0 10px; border-bottom: 1px solid var(--line); } .setting-row:last-child { border: none; }
 .setup-steps li { margin: 6px 0; } code.copy { display: block; user-select: all; word-break: break-all; background: var(--soft); padding: 8px; border-radius: 8px; margin-top: 4px; }
 button.link { background: none; border: none; color: var(--blue); font: inherit; font-weight: 700; cursor: pointer; padding: 0; }
+
+/* page images: as large as the screen allows, with a zoom hint */
+.paper-sheet { padding: 6px; }
+.b-img.scan, .b-img.ms-scan { position: relative; }
+.b-img.scan img, .b-img.ms-scan img { cursor: zoom-in; }
+.b-img.scan::after, .b-img.ms-scan::after { content: '⤢'; position: absolute; right: 4px; bottom: 4px; width: 26px; height: 26px; border-radius: 8px;
+  background: rgba(20, 30, 40, .55); color: #fff; font-size: 15px; display: grid; place-items: center; pointer-events: none; }
+.zoom-hint { font-size: .78rem; color: var(--muted); margin: 4px 2px 0; }
+@media (max-width: 560px) {
+  .player-body { padding-left: 8px; padding-right: 8px; }
+  .player-body .qmeta, .player-body .topic-line, .player-body .written, .player-body .options, .player-body .hint, .player-body .source { margin-left: 8px; margin-right: 8px; }
+}

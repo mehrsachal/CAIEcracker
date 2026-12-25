@@ -18,7 +18,7 @@ function hydrate(el) {
       img.decoding = 'async';
       img.addEventListener('load', () => ph.replaceWith(img));
       img.addEventListener('error', () => { ph.remove(); if (alt) alt.hidden = false; });
-      img.addEventListener('click', () => openViewer(src, img.alt));
+      img.addEventListener('click', () => openViewer(src, img.alt, fig.classList.contains('scan') || fig.classList.contains('ms-scan') ? 2 : 1));
       img.src = src;
     } else {
       if (ph) ph.remove();
@@ -52,7 +52,7 @@ export function Blocks({ blocks, class: cls = '' }) {
 
 // Full-screen picture viewer with pinch and double-tap zoom.
 let viewerHost = null;
-export function openViewer(src, alt) {
+export function openViewer(src, alt, startScale = 1) {
   if (viewerHost) viewerHost.remove();
   viewerHost = document.createElement('div');
   viewerHost.className = 'viewer';
@@ -60,7 +60,7 @@ export function openViewer(src, alt) {
   viewerHost.innerHTML = '<div class="viewer-bar"><button class="viewer-btn" data-z="out" aria-label="Zoom out">−</button><button class="viewer-btn" data-z="in" aria-label="Zoom in">+</button><button class="viewer-btn" data-z="close" aria-label="Close">✕</button></div><div class="viewer-scroll"><img alt=""></div>';
   const img = viewerHost.querySelector('img');
   img.src = src; img.alt = alt || 'Figure';
-  let scale = 1;
+  let scale = window.innerWidth < 700 ? startScale : 1;
   const apply = () => { img.style.width = `${Math.round(scale * 100)}%`; };
   const close = () => { viewerHost?.remove(); viewerHost = null; document.body.style.overflow = ''; };
   viewerHost.addEventListener('click', (e) => {
