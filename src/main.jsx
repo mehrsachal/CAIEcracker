@@ -22,15 +22,18 @@ function lazyScreen(loader, name) {
     const [, force] = useState(0);
     if (Comp) return <Comp {...props} />;
     if (!p) {
-      p = loader().then((m) => { Comp = m[name]; }).catch(() => {
+      p = loader().then((m) => {
+        Comp = m[name];
+        try { sessionStorage.removeItem('cc.chunk-reload'); } catch (_) { /* ignore */ }
+      }).catch(() => {
         // After a new version is published, an open tab can ask for a file that no longer exists. Reload once.
         let tried = false;
-        try { tried = sessionStorage.getItem('cc.chunk-reload') === '1'; sessionStorage.setItem('cc.chunk-reload', '1'); } catch (_) { /* ignore */ }
-        if (!tried) { location.reload(); return; }
-        Comp = () => <div class="screen"><ErrorBox error={new Error('This page could not load. Reload the app to get the latest version.')} onRetry={() => location.reload()} /></div>;
+        try { tried = sessionStorage.getItem('cc.chunk-reload') === '1'; sessionStorage.setItem('cc.chunk-reload', '1'); } catch (_) { tried = true; }
+        if (!tried) { location.reload(); return new Promise(() => {}); }
+        Comp = () => <div class="screen"><ErrorBox error={new Error('This page could not load. Reload the app to get the latest version.')} onRetry={() => { try { sessionStorage.removeItem('cc.chunk-reload'); } catch (_) { /* ignore */ } location.reload(); }} /></div>;
       });
     }
-    p.then(() => { try { sessionStorage.removeItem('cc.chunk-reload'); } catch (_) { /* ignore */ } force((n) => n + 1); });
+    p.then(() => force((n) => n + 1));
     return <Spinner />;
   };
 }
