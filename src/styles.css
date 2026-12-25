@@ -625,3 +625,12 @@ h1, h2 { letter-spacing: -.01em; }
 .rule-row { margin-bottom: 12px; }
 .rule-block { border-top: 2px solid var(--line); padding-top: 10px; margin-top: 10px; }
 .admin-list .pos { color: var(--green-d, #46a302); } .admin-list .neg { color: var(--red); }
+
+/* Admin map */
+.leaflet-box { height: 420px; border-radius: 14px; overflow: hidden; border: 2px solid var(--line); z-index: 0; }
+@media (min-width: 1024px) { .leaflet-box { height: 520px; } }
+.map-bubble { display: grid; place-items: center; border-radius: 50%; background: rgba(37,125,224,.85); color: #fff; font-weight: 900; font-size: .8rem;
+  border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.map-bubble span { line-height: 1; }
+.map-fit { font: inherit; font-weight: 800; font-size: .8rem; background: #fff; color: #222; border: 2px solid rgba(0,0,0,.2); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+.country-list .link-btn { padding: 0; font-weight: 800; }

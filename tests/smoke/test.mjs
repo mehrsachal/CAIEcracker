@@ -137,7 +137,7 @@ ok($('.avatar'), 'profile');
 render(h(Store, { me: { credits: 5, settings: { stripe_ready: true, ai_cost_small: 1, streak_rewards: { 7: 2 } } }, refreshMe() {} }), root); await tick(60);
 ok($$('.plan').length === 2 && $('.credit-big').textContent === '5', 'store shows plans and credits');
 render(h(Admin, { me: { is_admin: true, profile: { user_id: 'me' } } }), root); await tick(60);
-ok(root.textContent.includes('practising now') && $$('.viz svg').length >= 5 && root.textContent.includes('Kinematics') && $$('.map-dot').length === 2, 'admin dashboard: live tiles, charts, theme and map');
+ok(root.textContent.includes('practising now') && $$('.viz svg').length >= 5 && root.textContent.includes('Kinematics') && root.textContent.includes('Pakistan'), 'admin dashboard: live tiles, charts, theme and map');
 await click(btn('users')); await tick(60);
 ok($$('.admin-list li').length === 1, 'admin users list');
 await click($('.admin-list li')); await tick(60);

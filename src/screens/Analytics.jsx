@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { admin, subjectMeta } from '../api.js';
 import { BarChart, LineChart } from '../charts.jsx';
 import { Btn, ErrorBox, Spinner } from '../ui.jsx';
@@ -153,51 +153,98 @@ function CostSettings({ s, onSaved }) {
   );
 }
 
-// Students placed by their device time zone (city level, approximate). Outline from world-atlas.
+// Students placed by their device time zone (city level, approximate). Interactive map: drag, scroll or
+// pinch to zoom, clusters that split as you zoom in, and a button to fit everyone back in view.
 function WorldMap({ zones }) {
-  const [shapes, setShapes] = useState(null);
+  const el = useRef(null);
+  const mapRef = useRef(null);
+  const [failed, setFailed] = useState(false);
+  let names;
+  try { names = new Intl.DisplayNames(undefined, { type: 'region' }); } catch (_) { names = { of: (c) => c }; }
+  const points = zones.map((z) => ({ ...z, n: Number(z.n), geo: TZ[z.tz] })).filter((z) => z.geo);
+  const unknown = zones.filter((z) => !TZ[z.tz]).reduce((a, z) => a + Number(z.n), 0);
+  const byCountry = {};
+  points.forEach((p) => {
+    if (!byCountry[p.geo[0]]) byCountry[p.geo[0]] = { n: 0, pts: [] };
+    byCountry[p.geo[0]].n += p.n;
+    byCountry[p.geo[0]].pts.push(p);
+  });
+  const city = (tz) => tz.split('/').pop().replace(/_/g, ' ');
+  const key = points.map((p) => p.tz + p.n).join('|');
+
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
-        const [{ feature }, topo] = await Promise.all([
-          import('topojson-client'),
-          fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json').then((r) => r.json()),
-        ]);
-        if (alive) setShapes(feature(topo, topo.objects.countries).features);
-      } catch (_) { if (alive) setShapes([]); }
+        const L = (await import('leaflet')).default;
+        await Promise.all([import('leaflet/dist/leaflet.css'), import('leaflet.markercluster/dist/MarkerCluster.css')]);
+        window.L = L;
+        await import('leaflet.markercluster');
+        if (!alive || !el.current) return;
+        if (mapRef.current) { mapRef.current.remove(); mapRef.current = null; }
+        const map = L.map(el.current, { worldCopyJump: true, minZoom: 1, maxZoom: 10, zoomSnap: 0.5 });
+        mapRef.current = map;
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 10, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        }).addTo(map);
+        const bubble = (n) => {
+          const size = Math.round(26 + 18 * Math.min(1, Math.log10(n + 1) / 2));
+          return L.divIcon({ html: '<span>' + n + '</span>', className: 'map-bubble', iconSize: [size, size] });
+        };
+        const group = L.markerClusterGroup({
+          showCoverageOnHover: false, maxClusterRadius: 50, spiderfyOnMaxZoom: true,
+          iconCreateFunction: (c) => bubble(c.getAllChildMarkers().reduce((a, m) => a + (m.options.n || 0), 0)),
+        });
+        points.forEach((p) => {
+          const m = L.marker([p.geo[1], p.geo[2]], { icon: bubble(p.n), n: p.n, keyboard: true, title: city(p.tz) });
+          m.bindTooltip(`${city(p.tz)}, ${names.of(p.geo[0])}: ${p.n} student${p.n === 1 ? '' : 's'}`, { direction: 'top' });
+          group.addLayer(m);
+        });
+        map.addLayer(group);
+        const fit = () => {
+          if (!points.length) map.setView([20, 30], 1.5);
+          else if (points.length === 1) map.setView([points[0].geo[1], points[0].geo[2]], 5);
+          else map.fitBounds(L.latLngBounds(points.map((p) => [p.geo[1], p.geo[2]])), { padding: [40, 40], maxZoom: 6 });
+        };
+        const Fit = L.Control.extend({
+          onAdd() {
+            const b = L.DomUtil.create('button', 'map-fit');
+            b.type = 'button';
+            b.textContent = 'Fit to students';
+            b.title = 'Zoom to show every student';
+            L.DomEvent.on(b, 'click', (e) => { L.DomEvent.stop(e); fit(); });
+            return b;
+          },
+        });
+        new Fit({ position: 'topright' }).addTo(map);
+        fit();
+        setTimeout(() => map.invalidateSize(), 50);
+      } catch (_) { if (alive) setFailed(true); }
     })();
-    return () => { alive = false; };
-  }, []);
-  const MW = 640, MH = 320;
-  const px = (lon) => ((lon + 180) / 360) * MW;
-  const py = (lat) => ((90 - lat) / 180) * MH;
-  const ring = (r) => r.map(([lo, la], i) => `${i ? 'L' : 'M'}${px(lo).toFixed(1)},${py(la).toFixed(1)}`).join('') + 'Z';
-  const path = (g) => (g.type === 'Polygon' ? g.coordinates.map(ring).join('') : g.type === 'MultiPolygon' ? g.coordinates.flatMap((p) => p.map(ring)).join('') : '');
-  const points = zones.map((z) => ({ ...z, geo: TZ[z.tz] })).filter((z) => z.geo);
-  const unknown = zones.filter((z) => !TZ[z.tz]).reduce((a, z) => a + Number(z.n), 0);
-  const byCountry = {};
-  points.forEach((p) => { byCountry[p.geo[0]] = (byCountry[p.geo[0]] || 0) + Number(p.n); });
-  const max = Math.max(1, ...points.map((p) => Number(p.n)));
-  let names;
-  try { names = new Intl.DisplayNames(undefined, { type: 'region' }); } catch (_) { names = { of: (c) => c }; }
+    return () => { alive = false; if (mapRef.current) { mapRef.current.remove(); mapRef.current = null; } };
+  }, [key]);
+
+  function zoomTo(code) {
+    const map = mapRef.current;
+    const L = window.L;
+    const pts = (byCountry[code] && byCountry[code].pts) || [];
+    if (!map || !L || !pts.length) return;
+    if (pts.length === 1) map.setView([pts[0].geo[1], pts[0].geo[2]], 6);
+    else map.fitBounds(L.latLngBounds(pts.map((p) => [p.geo[1], p.geo[2]])), { padding: [40, 40], maxZoom: 7 });
+    if (el.current) el.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
   return (
     <>
-      <div class="viz-wrap map">
-        <svg viewBox={`0 0 ${MW} ${MH}`} role="img" aria-label="Map of students by time zone">
-          {(shapes || []).map((f) => <path d={path(f.geometry)} class="map-land" />)}
-          {points.map((p) => (
-            <circle cx={px(p.geo[2])} cy={py(p.geo[1])} r={4 + 8 * Math.sqrt(Number(p.n) / max)} class="map-dot">
-              <title>{p.tz.replace(/_/g, ' ')}: {p.n} student{Number(p.n) === 1 ? '' : 's'}</title>
-            </circle>
-          ))}
-        </svg>
-      </div>
-      <ul class="rank plain">
-        {Object.entries(byCountry).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([c, n]) => <li>{names.of(c)} <small class="muted">{n}</small></li>)}
+      {!failed && <div class="leaflet-box" ref={el} role="region" aria-label="Map of students by time zone" />}
+      {failed && <p class="muted small">The map couldn't load. The list below shows the same numbers.</p>}
+      <ul class="rank plain country-list">
+        {Object.entries(byCountry).sort((a, b) => b[1].n - a[1].n).slice(0, 20).map(([c, v]) => (
+          <li><button class="link-btn" onClick={() => zoomTo(c)}>{names.of(c)}</button> <small class="muted">{v.n}{v.pts.length > 1 ? ' · ' + v.pts.map((p) => `${city(p.tz)} ${p.n}`).join(', ') : ''}</small></li>
+        ))}
         {unknown > 0 && <li class="muted">Unknown location <small>{unknown}</small></li>}
       </ul>
-      <p class="muted small">Placed by each student's device time zone, so locations are approximate.</p>
+      <p class="muted small">Placed by each student's device time zone, so locations are approximate (a student in Lahore shows at Karachi). Tap a country to zoom to it.</p>
     </>
   );
 }
