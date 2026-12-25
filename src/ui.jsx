@@ -35,10 +35,19 @@ function BlocksHtml({ blocks, cls }) {
 }
 
 // Shows the original page where there is one, with converted text behind a toggle.
+const INSERT_ROLES = ['insert', 'case_study', 'source', 'resource'];
 export function Blocks({ blocks, class: cls = '' }) {
-  const { shown, alt } = splitBlocks(blocks);
+  const { shown: all, alt } = splitBlocks(blocks);
+  const inserts = all.filter((b) => INSERT_ROLES.includes(b?.role));
+  const shown = inserts.length ? all.filter((b) => !INSERT_ROLES.includes(b?.role)) : all;
   return (
     <>
+      {inserts.length > 0 && (
+        <details class="insert" open>
+          <summary>📎 {inserts[0].label || inserts[0].caption || 'Insert'}{inserts.length > 1 ? ` · ${inserts.length} pages` : ''}</summary>
+          <BlocksHtml blocks={inserts} cls={cls} />
+        </details>
+      )}
       <BlocksHtml blocks={shown} cls={cls} />
       {alt.length > 0 && (
         <details class="original">

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { PAPERS, SUBJECTS, loadPapers } from '../api.js';
+import { loadPapers, papersFor, subjectMeta } from '../api.js';
 import { Bar, Btn, ErrorBox, Spinner } from '../ui.jsx';
 
 export function Papers({ subject, stats, onStartPaper }) {
@@ -10,7 +10,7 @@ export function Papers({ subject, stats, onStartPaper }) {
   const [comp, setComp] = useState(null);
   const [sess, setSess] = useState('all');
   const [shown, setShown] = useState(25);
-  const s = SUBJECTS.find((x) => x.code === subject);
+  const s = subjectMeta(subject);
 
   const load = () => { setPapers(null); setError(null); loadPapers(subject).then(setPapers).catch(setError); };
   useEffect(() => { setComp(null); load(); }, [subject]);
@@ -28,11 +28,11 @@ export function Papers({ subject, stats, onStartPaper }) {
 
   return (
     <div class="screen papers">
-      <h2>{s.name} full papers</h2>
+      <h2>{s.level === 'O' ? 'O Level ' : ''}{s.name} full papers</h2>
       <p class="muted small">{readyCount} papers ready to sit, newest first. Timed like the real exam.</p>
       <div class="chips">
         <button class={`chip ${comp == null ? 'on' : ''}`} onClick={() => setComp(null)}>All papers</button>
-        {Object.entries(PAPERS[subject] || {}).map(([c, label]) => (
+        {Object.entries(papersFor(subject, [], papers)).map(([c, label]) => (
           <button class={`chip ${comp === Number(c) ? 'on' : ''}`} onClick={() => setComp(Number(c))}>{label}</button>
         ))}
       </div>
@@ -62,7 +62,7 @@ export function Papers({ subject, stats, onStartPaper }) {
               <div class="paper-head">
                 <div>
                   <b>{p.cie_code}</b>
-                  <small class="muted">{p.component_name ? `Paper ${p.component} · ${p.component_name}` : (PAPERS[subject]?.[p.component] || `Paper ${p.component}`)} · {p.session_label} {p.year} · {p.total_marks || '?'} marks{p.duration_min ? ` · ${Math.floor(p.duration_min / 60) ? `${Math.floor(p.duration_min / 60)} h ` : ''}${p.duration_min % 60 ? `${p.duration_min % 60} min` : ''}` : ''}</small>
+                  <small class="muted">{p.component_name ? `Paper ${p.component} · ${p.component_name}` : (papersFor(subject, [], papers)[p.component] || `Paper ${p.component}`)} · {p.session_label} {p.year} · {p.total_marks || '?'} marks{p.duration_min ? ` · ${Math.floor(p.duration_min / 60) ? `${Math.floor(p.duration_min / 60)} h ` : ''}${p.duration_min % 60 ? `${p.duration_min % 60} min` : ''}` : ''}</small>
                   {(subject !== '9709' && p.component === 3) && <small class="muted">Practical exam: practise the analysis questions.</small>}
                 </div>
                 {last && <span class="chip small ok">{Math.round((Number(last.marks_awarded) / Number(last.marks_max || 1)) * 100)}%</span>}

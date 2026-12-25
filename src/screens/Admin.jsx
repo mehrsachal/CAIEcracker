@@ -4,6 +4,7 @@ import { Btn, ErrorBox, Sheet, Spinner } from '../ui.jsx';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
+  { id: 'access', label: 'Papers access' },
   { id: 'users', label: 'Users' },
   { id: 'payments', label: 'Payments' },
   { id: 'ai', label: 'AI marking' },
@@ -31,6 +32,7 @@ export function Admin({ me }) {
         {TABS.map((t) => <button class={`chip ${tab === t.id ? 'on' : ''}`} onClick={() => setTab(t.id)}>{t.label}</button>)}
       </div>
       {tab === 'overview' && <Overview />}
+      {tab === 'access' && <PapersAccess />}
       {tab === 'users' && <Users me={me} />}
       {tab === 'payments' && <Payments />}
       {tab === 'ai' && <AiSettings />}
@@ -397,5 +399,61 @@ function AppSettings() {
       <SettingRow k="reward_monthly_cap" label="Most free credits one student can earn a month" settings={s.settings} onSaved={setS} />
       <SettingRow k="app_url" label="App address (used after checkout)" type="text" settings={s.settings} onSaved={setS} />
     </section>
+  );
+}
+
+// Who can see the past papers. Closed by default until Cambridge gives written permission.
+function PapersAccess() {
+  const [d, error, reload, setD] = useLoad(() => admin.subjects());
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const [confirm, setConfirm] = useState(false);
+  if (error) return <ErrorBox error={error} onRetry={reload} />;
+  if (!d) return <Spinner />;
+  const flip = async (open) => {
+    setBusy(true); setErr(null);
+    try { await admin.setPapersOpen(open); setD({ ...d, papers_open: open }); setConfirm(false); } catch (e) { setErr(e); } finally { setBusy(false); }
+  };
+  const closeOne = async (code, closed) => {
+    setErr(null);
+    try { await admin.setSubjectClosed(code, closed); setD({ ...d, subjects: d.subjects.map((x) => (x.code === code ? { ...x, restricted: closed } : x)) }); } catch (e) { setErr(e); }
+  };
+  return (
+    <>
+      <section class={`card access-card ${d.papers_open ? 'open' : 'closed'}`}>
+        <div class="access-head">
+          <span class="access-dot" />
+          <div>
+            <b>{d.papers_open ? 'Past papers are open to every signed-in student' : 'Past papers are visible to admins only'}</b>
+            <p class="muted small">{d.papers_open
+              ? 'Students can practise every subject below that is not closed.'
+              : 'Other accounts see a "coming soon" page. Questions, mark schemes and page images are blocked for them on the server.'}</p>
+          </div>
+        </div>
+        {d.papers_open
+          ? <Btn kind="secondary" disabled={busy} onClick={() => flip(false)}>Close past papers again</Btn>
+          : <Btn disabled={busy} onClick={() => setConfirm(true)}>Open past papers to everyone</Btn>}
+        {err && <ErrorBox error={err} />}
+      </section>
+      <section class="card">
+        <h3>Subjects</h3>
+        <p class="muted small">A closed subject stays hidden from students even when past papers are open. Subjects with no questions yet don't show to anyone.</p>
+        <ul class="access-list">
+          {d.subjects.map((x) => (
+            <li>
+              <span class="subject-icon">{x.emoji}</span>
+              <span class="grow"><b>{x.level === 'O' ? 'O Level' : 'A Level'} {x.name}</b><br /><small class="muted">{x.code} · {Number(x.ready || 0).toLocaleString()} questions ready</small></span>
+              <button class={`chip ${x.restricted ? '' : 'on'}`} onClick={() => closeOne(x.code, !x.restricted)}>{x.restricted ? 'Closed' : 'Opens with papers'}</button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <Sheet open={confirm} onClose={() => setConfirm(false)} title="Open past papers to everyone?">
+        <p>Every signed-in student will be able to see past-paper questions, mark schemes and page images for the subjects marked "Opens with papers".</p>
+        <p class="muted small">Do this once you have Cambridge's written permission. You can close them again here at any time.</p>
+        <Btn class="block" disabled={busy} onClick={() => flip(true)}>Open past papers</Btn>
+        <Btn class="block" kind="secondary" onClick={() => setConfirm(false)}>Keep them closed</Btn>
+      </Sheet>
+    </>
   );
 }

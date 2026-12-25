@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { SUBJECTS, localDate } from '../api.js';
+import { SUBJECTS, localDate, subjectMeta } from '../api.js';
 import { Bar, Btn, Nib, Ring } from '../ui.jsx';
 import { QuizSheet, countReady } from './Learn.jsx';
 import { weakSpots } from './Progress.jsx';
@@ -11,6 +11,7 @@ function greeting() {
 
 export function Dashboard({ me, profile, stats, ready, topics, onStart, openSubject, setSubject }) {
   const [quizFor, setQuizFor] = useState(null);
+  const [allSubjects, setAllSubjects] = useState(false);
   const today = (stats?.daily || []).find((d) => d.day === localDate());
   const todayXp = Number(today?.xp || 0);
   const goal = profile?.daily_goal_xp || 30;
@@ -18,6 +19,9 @@ export function Dashboard({ me, profile, stats, ready, topics, onStart, openSubj
   const weak = SUBJECTS.flatMap((s) => weakSpots(stats, s.code)).sort((a, b) => a.score - b.score).slice(0, 3);
   const last = (stats?.recent || [])[0];
   const name = (profile?.display_name || '').split(' ')[0];
+  const twoLevels = new Set(SUBJECTS.map((x) => x.level)).size > 1;
+  const sorted = [...SUBJECTS].sort((a, b) => Number(!!bySubject.get(b.code)) - Number(!!bySubject.get(a.code)));
+  const shownSubjects = allSubjects || sorted.length <= 4 ? sorted : sorted.slice(0, 4);
 
   return (
     <div class="screen dashboard">
@@ -50,7 +54,7 @@ export function Dashboard({ me, profile, stats, ready, topics, onStart, openSubj
         <section class="card continue" onClick={() => setQuizFor(last.subject_code)}>
           <div>
             <small class="muted">Pick up where you left off</small>
-            <b>{SUBJECTS.find((s) => s.code === last.subject_code)?.name} · {Number(last.marks_awarded)}/{Number(last.marks_max)} marks last time</b>
+            <b>{subjectMeta(last.subject_code).name} · {Number(last.marks_awarded)}/{Number(last.marks_max)} marks last time</b>
           </div>
           <span class="go">›</span>
         </section>
@@ -58,7 +62,7 @@ export function Dashboard({ me, profile, stats, ready, topics, onStart, openSubj
 
       <h3 class="section-title">Your subjects</h3>
       <div class="subject-cards">
-        {SUBJECTS.map((s) => {
+        {shownSubjects.map((s) => {
           const r = bySubject.get(s.code);
           const n = countReady(ready, { subject: s.code });
           const acc = r ? Number(r.accuracy) : null;
@@ -67,7 +71,7 @@ export function Dashboard({ me, profile, stats, ready, topics, onStart, openSubj
               <button class="subject-card-top" onClick={() => openSubject(s.code)}>
                 <span class="subject-icon">{s.emoji}</span>
                 <span class="sc-text">
-                  <b>{s.name}</b>
+                  <b>{twoLevels ? `${s.level === 'O' ? 'O' : 'A'} Level ` : ''}{s.name}</b>
                   <small class="muted">{r ? `${r.questions} done · ${acc}% of marks` : `${n.toLocaleString()} questions to try`}</small>
                 </span>
                 <span class="go">›</span>
@@ -81,6 +85,11 @@ export function Dashboard({ me, profile, stats, ready, topics, onStart, openSubj
           );
         })}
       </div>
+      {sorted.length > 4 && (
+        <button class="link-btn" onClick={() => setAllSubjects(!allSubjects)}>
+          {allSubjects ? 'Show fewer subjects' : `Show all ${sorted.length} subjects`}
+        </button>
+      )}
 
       <h3 class="section-title">Focus next</h3>
       {weak.length ? (
@@ -89,7 +98,7 @@ export function Dashboard({ me, profile, stats, ready, topics, onStart, openSubj
             <li>
               <div class="weak-info">
                 <b>{t.topic_title}</b>
-                <small class="muted">{SUBJECTS.find((s) => s.code === t.subject_code)?.short} · {t.marks}/{t.max} marks</small>
+                <small class="muted">{subjectMeta(t.subject_code).short} · {t.marks}/{t.max} marks</small>
               </div>
               <Btn kind="soft" onClick={() => onStart({ mode: 'weak', subject: t.subject_code, topicId: t.topic_id, unitId: t.unit_id, dmin: 1, dmax: 5, limit: 6, title: t.topic_title, qmode: Number(t.open_mistakes) ? 'mistakes' : 'new' })}>Practise</Btn>
             </li>

@@ -1,5 +1,5 @@
 import { useMemo } from 'preact/hooks';
-import { SUBJECTS, localDate } from '../api.js';
+import { SUBJECTS, localDate, subjectMeta } from '../api.js';
 import { Bar, Btn, Spinner } from '../ui.jsx';
 import { countReady, subjectUnits } from './Learn.jsx';
 
@@ -25,7 +25,7 @@ export function weakSpots(stats, subject) {
 }
 
 export function Progress({ subject, stats, topics, ready, profile, onStart }) {
-  const s = SUBJECTS.find((x) => x.code === subject);
+  const s = subjectMeta(subject);
   const units = useMemo(() => subjectUnits(topics, subject), [topics, subject]);
   if (!stats) return <div class="screen"><Spinner label="Loading your progress…" /></div>;
 

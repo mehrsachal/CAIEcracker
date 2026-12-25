@@ -371,3 +371,32 @@ button.link { background: none; border: none; color: var(--blue); font: inherit;
   .player-body { padding-left: 8px; padding-right: 8px; }
   .player-body .qmeta, .player-body .topic-line, .player-body .written, .player-body .options, .player-body .hint, .player-body .source { margin-left: 8px; margin-right: 8px; }
 }
+
+/* Subjects by level, inserts, long answers, coming soon, papers access */
+.lvl { font-size: 11px; font-weight: 800; padding: 1px 6px; border-radius: 6px; background: var(--chip-bg, #eef2f7); color: var(--muted, #64748b); margin-left: 2px; }
+.lvl-O { background: #e9f8ef; color: #14915f; }
+.subject-group + .subject-group { margin-top: 14px; }
+.subject-row .grow, .access-list .grow { flex: 1; text-align: left; }
+.paper-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin: 10px 0 18px; }
+.paper-pick { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left; padding: 14px 16px; border-radius: 16px; border: 2px solid var(--line, #e5e7eb); border-bottom-width: 4px; background: var(--card, #fff); cursor: pointer; font: inherit; color: inherit; }
+.paper-pick:hover { border-color: var(--accent); }
+details.insert { border: 2px solid #f5d38a; background: #fffaf0; border-radius: 14px; padding: 6px 8px; margin-bottom: 10px; }
+details.insert > summary { cursor: pointer; font-weight: 800; padding: 6px 4px; color: #8a5a00; }
+[data-theme="dark"] details.insert { background: #2a2416; border-color: #6b5320; }
+[data-theme="dark"] details.insert > summary { color: #f5d38a; }
+textarea.long { min-height: 220px; line-height: 1.55; }
+.word-count { text-align: right; margin: 4px 2px 0; }
+.link-btn { background: none; border: 0; color: var(--blue, #1cb0f6); font-weight: 800; cursor: pointer; padding: 10px 2px; font: inherit; font-weight: 800; }
+.soon-hero { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 26px 18px; }
+.soon-hero h2 { margin: 4px 0 0; }
+.soon-hero p { max-width: 420px; margin: 0 auto 6px; }
+.soon-level + .soon-level { margin-top: 12px; }
+.soon-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.soon-chip { display: inline-flex; gap: 6px; align-items: center; padding: 6px 10px; border-radius: 999px; border: 2px solid var(--line, #e5e7eb); font-weight: 700; font-size: 14px; }
+.soon-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.soon-foot p { margin: 0; }
+.access-card .access-head { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 12px; }
+.access-dot { width: 12px; height: 12px; border-radius: 50%; margin-top: 6px; flex: none; background: #ff4b4b; }
+.access-card.open .access-dot { background: #58cc02; }
+.access-list { list-style: none; padding: 0; margin: 8px 0 0; }
+.access-list li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line, #e5e7eb); }

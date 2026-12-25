@@ -8,11 +8,35 @@ export const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' },
 });
 
-export const SUBJECTS = [
-  { code: '9702', name: 'Physics', short: 'Physics', emoji: '⚛️', color: '#1cb0f6' },
-  { code: '9701', name: 'Chemistry', short: 'Chemistry', emoji: '🧪', color: '#ce82ff' },
-  { code: '9709', name: 'Mathematics', short: 'Maths', emoji: '📐', color: '#ff9600' },
+// Every subject the app knows. Which ones a user sees comes from the server (app_subjects).
+export const SUBJECT_META = [
+  { code: '9702', level: 'A', name: 'Physics', short: 'Physics', emoji: '⚛️', color: '#1cb0f6' },
+  { code: '9701', level: 'A', name: 'Chemistry', short: 'Chemistry', emoji: '🧪', color: '#ce82ff' },
+  { code: '9709', level: 'A', name: 'Mathematics', short: 'Maths', emoji: '📐', color: '#ff9600' },
+  { code: '9700', level: 'A', name: 'Biology', short: 'Biology', emoji: '🧬', color: '#58cc02' },
+  { code: '9609', level: 'A', name: 'Business', short: 'Business', emoji: '💼', color: '#2b70c9' },
+  { code: '9618', level: 'A', name: 'Computer Science', short: 'Computer Sci', emoji: '💻', color: '#00a3a3' },
+  { code: '9708', level: 'A', name: 'Economics', short: 'Economics', emoji: '📈', color: '#e5484d' },
+  { code: '4024', level: 'O', name: 'Mathematics', short: 'Maths', emoji: '📐', color: '#ff9600' },
+  { code: '5054', level: 'O', name: 'Physics', short: 'Physics', emoji: '⚛️', color: '#1cb0f6' },
+  { code: '5070', level: 'O', name: 'Chemistry', short: 'Chemistry', emoji: '🧪', color: '#ce82ff' },
+  { code: '5090', level: 'O', name: 'Biology', short: 'Biology', emoji: '🧬', color: '#58cc02' },
+  { code: '2210', level: 'O', name: 'Computer Science', short: 'Computer Sci', emoji: '💻', color: '#00a3a3' },
+  { code: '2059', level: 'O', name: 'Pakistan Studies', short: 'Pak Studies', emoji: '🗺️', color: '#14915f' },
+  { code: '2058', level: 'O', name: 'Islamiyat', short: 'Islamiyat', emoji: '🕌', color: '#0f8a7e' },
 ];
+export const LEVEL_NAME = { A: 'AS & A Level', O: 'O Level' };
+
+// Subjects this user can practise (live binding: screens read the current list).
+export let SUBJECTS = [];
+export function setSubjects(list) {
+  SUBJECTS = (list || []).map((s) => ({ ...(SUBJECT_META.find((m) => m.code === s.code) || {}), ...s }));
+  return SUBJECTS;
+}
+export const subjectMeta = (code) => SUBJECTS.find((s) => s.code === code) || SUBJECT_META.find((s) => s.code === code) || { code, name: code, short: code, emoji: '📘', color: '#1cb0f6', level: 'A' };
+export async function loadSubjects() {
+  return check(await sb.rpc('app_subjects')) || [];
+}
 
 export const DIFFICULTY = [
   { id: 'easy', label: 'Easy', min: 1, max: 2 },
@@ -53,7 +77,26 @@ export const PAPERS = {
   '9702': { 1: 'Paper 1 · Multiple choice', 2: 'Paper 2 · AS structured', 3: 'Paper 3 · AS practical', 4: 'Paper 4 · A Level structured', 5: 'Paper 5 · Planning & analysis' },
   '9701': { 1: 'Paper 1 · Multiple choice', 2: 'Paper 2 · AS structured', 3: 'Paper 3 · AS practical', 4: 'Paper 4 · A Level structured', 5: 'Paper 5 · Planning & analysis' },
   '9709': { 1: 'Paper 1 · Pure Maths 1', 2: 'Paper 2 · Pure Maths 2', 3: 'Paper 3 · Pure Maths 3', 4: 'Paper 4 · Mechanics', 5: 'Paper 5 · Probability & Statistics 1', 6: 'Paper 6 · Probability & Statistics 2' },
+  '9700': { 1: 'Paper 1 · Multiple choice', 2: 'Paper 2 · AS structured', 4: 'Paper 4 · A Level structured', 5: 'Paper 5 · Planning & analysis' },
+  '9609': { 1: 'Paper 1 · Business concepts 1', 2: 'Paper 2 · Business concepts 2', 3: 'Paper 3 · Business decision-making', 4: 'Paper 4 · Business strategy' },
+  '9618': { 1: 'Paper 1 · Theory fundamentals', 2: 'Paper 2 · Problem-solving', 3: 'Paper 3 · Advanced theory' },
+  '9708': { 1: 'Paper 1 · AS multiple choice', 2: 'Paper 2 · AS data response & essays', 3: 'Paper 3 · A Level multiple choice', 4: 'Paper 4 · A Level data response & essays' },
+  '4024': { 1: 'Paper 1 · Non-calculator', 2: 'Paper 2 · Calculator' },
+  '5054': { 1: 'Paper 1 · Multiple choice', 2: 'Paper 2 · Theory', 4: 'Paper 4 · Alternative to practical' },
+  '5070': { 1: 'Paper 1 · Multiple choice', 2: 'Paper 2 · Theory', 4: 'Paper 4 · Alternative to practical' },
+  '5090': { 1: 'Paper 1 · Multiple choice', 2: 'Paper 2 · Theory', 4: 'Paper 4 · Alternative to practical', 6: 'Paper 6 · Alternative to practical (old)' },
+  '2210': { 1: 'Paper 1 · Computer systems', 2: 'Paper 2 · Algorithms & programming' },
+  '2059': { 1: 'Paper 1 · History & culture', 2: 'Paper 2 · Environment' },
+  '2058': { 1: 'Paper 1 · Quran & the Prophet’s life', 2: 'Paper 2 · Hadith, pillars & caliphs' },
 };
+// Paper names for a subject: the list above, else built from what is ready.
+export function papersFor(subject, ready = [], papers = []) {
+  if (PAPERS[subject]) return PAPERS[subject];
+  const out = {};
+  papers.forEach((p) => { if (p.component != null) out[p.component] = `Paper ${p.component}${p.component_name ? ` · ${p.component_name}` : ''}`; });
+  ready.filter((r) => r.subject_code === subject).forEach((r) => { if (r.component != null && !out[r.component]) out[r.component] = `Paper ${r.component}`; });
+  return out;
+}
 export const paperShort = (subject, c) => (PAPERS[subject]?.[c] || `Paper ${c}`).split(' · ')[1] || `Paper ${c}`;
 
 export async function loadPapers(subject) {
@@ -121,6 +164,9 @@ export const admin = {
   setSecret: async (name, value) => check(await sb.rpc('admin_set_secret', { p_name: name, p_value: value })),
   payments: async () => check(await sb.rpc('admin_payments', { p_limit: 50 })) || [],
   aiChecks: async () => check(await sb.rpc('admin_ai_checks', { p_limit: 50 })) || [],
+  subjects: async () => check(await sb.rpc('admin_subjects')),
+  setPapersOpen: async (open) => check(await sb.rpc('admin_set_papers_open', { p_open: open })),
+  setSubjectClosed: async (code, closed) => check(await sb.rpc('admin_set_subject_access', { p_code: code, p_restricted: closed })),
   savePlan: async (plan) => check(await sb.from('pp_plans').upsert({ ...plan, updated_at: new Date().toISOString() }).select().single()),
   deletePlan: async (id) => check(await sb.from('pp_plans').delete().eq('id', id)),
 };
@@ -151,7 +197,7 @@ function flush() {
   batch.forEach((j) => { if (!byBucket.has(j.bucket)) byBucket.set(j.bucket, []); byBucket.get(j.bucket).push(j); });
   byBucket.forEach(async (jobs, bucket) => {
     try {
-      const { data, error } = await sb.storage.from(bucket).createSignedUrls([...new Set(jobs.map((j) => j.path))], 3600);
+      const { data, error } = await sb.storage.from(bucket).createSignedUrls([...new Set(jobs.map((j) => j.path))], 900);
       if (error) throw error;
       const map = new Map((data || []).map((d) => [d.path, d.signedUrl]));
       jobs.forEach((j) => j.resolve(map.get(j.path) || null));

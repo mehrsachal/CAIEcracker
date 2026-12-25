@@ -48,7 +48,7 @@ export function blockHtml(b) {
       return `<div class="b-table"><table>${cap}${head ? `<thead><tr>${head}</tr></thead>` : ''}<tbody>${rows}</tbody></table></div>`;
     }
     case 'image': {
-      const scan = b.role === 'scan' || b.role === 'ms_scan';
+      const scan = ['scan', 'ms_scan', 'insert', 'case_study', 'source', 'resource'].includes(b.role);
       const ratio = b.w && b.h ? ` style="aspect-ratio:${b.w}/${b.h}"` : '';
       // Scale scans by their width on the printed page so short lines aren't blown up.
       const page = b.role === 'ms_scan' ? 880 : 600;

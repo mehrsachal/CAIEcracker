@@ -59,13 +59,16 @@ function AnswerInput({ q, value, onChange, locked, paper }) {
   }
   const sketch = ['graph', 'sketch', 'practical'].includes(t) || ['sketch', 'drawing'].includes(q.question_type);
   const onPaper = !!value?.paper;
+  const long = Number(q.marks) >= 8 || t === 'essay';
+  const words = (value?.text || '').trim().split(/\s+/).filter(Boolean).length;
   return (
     <div class="written">
       <p class="hint">{paper ? '✏️ Write your answer as you would in the exam. You mark it against the mark scheme at the end.'
         : sketch ? '✏️ Draw this on paper first. The mark scheme opens when you tap Check.'
         : '✏️ Write your answer as you would in the exam, here or on paper. The mark scheme opens when you tap Check.'}</p>
-      <textarea rows={4} placeholder="Type your answer or working"
-        value={value?.text || ''} disabled={locked} onInput={(e) => onChange({ ...(value || {}), text: e.target.value })} />
+      <textarea rows={long ? 10 : Number(q.marks) >= 4 ? 6 : 4} placeholder={long ? 'Plan and write your answer. Use paragraphs for each point.' : 'Type your answer or working'}
+        class={long ? 'long' : ''} value={value?.text || ''} disabled={locked} onInput={(e) => onChange({ ...(value || {}), text: e.target.value })} />
+      {long && <p class="muted small word-count">{words} words · {q.marks} marks</p>}
       {!locked && (
         <button class={`paper-toggle ${onPaper ? 'on' : ''}`} onClick={() => onChange({ ...(value || {}), paper: !onPaper })}>
           <span class="box">{onPaper ? '✓' : ''}</span> I've written my answer on paper

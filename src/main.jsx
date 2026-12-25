@@ -2,7 +2,7 @@ import { render } from 'preact';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import 'katex/dist/katex.min.css';
 import './styles.css';
-import { deviceTimeZone, loadMe, loadPaper, loadQuestions, loadReadyCounts, loadStats, loadTopics, saveProfile, sb } from './api.js';
+import { deviceTimeZone, loadSubjects, setSubjects, loadMe, loadPaper, loadQuestions, loadReadyCounts, loadStats, loadTopics, saveProfile, sb } from './api.js';
 import { ErrorBox, Spinner } from './ui.jsx';
 import { Auth, NewPassword } from './screens/Auth.jsx';
 import { Learn, TopBar } from './screens/Learn.jsx';
@@ -13,6 +13,7 @@ import { Profile } from './screens/Profile.jsx';
 import { Progress } from './screens/Progress.jsx';
 import { Store } from './screens/Store.jsx';
 import { Admin } from './screens/Admin.jsx';
+import { ComingSoon } from './screens/ComingSoon.jsx';
 
 document.documentElement.dataset.theme = localStorage.getItem('cc.theme') || 'light';
 
@@ -58,6 +59,7 @@ function Home({ user }) {
   const [route, go] = useHashRoute();
   const [subject, setSubjectState] = useState(localStorage.getItem('cc.subject') || '9702');
   const [topics, setTopics] = useState(null);
+  const [subjects, setSubjectList] = useState([]);
   const [ready, setReady] = useState([]);
   const [profile, setProfile] = useState(null);
   const [me, setMe] = useState(null);
@@ -86,11 +88,14 @@ function Home({ user }) {
   const boot = useCallback(async () => {
     setError(null);
     try {
-      const [t, r] = await Promise.all([loadTopics(), loadReadyCounts()]);
+      const [t, r, subs] = await Promise.all([loadTopics(), loadReadyCounts(), loadSubjects()]);
+      const list = setSubjects(subs);
+      setSubjectList(list);
+      if (list.length && !list.some((x) => x.code === subject)) setSubject(list[0].code);
       setTopics(t); setReady(r || []);
       await refresh();
     } catch (e) { setError(e); }
-  }, [refresh]);
+  }, [refresh]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { boot(); }, [boot]);
 
@@ -129,17 +134,20 @@ function Home({ user }) {
   }
   if (!topics) return error ? <div class="screen"><ErrorBox error={error} onRetry={boot} /></div> : <Spinner label="Loading your course…" />;
 
+  const locked = subjects.length === 0;
+  const practice = ['home', 'learn', 'papers', 'progress'].includes(route);
   return (
     <div class="app">
-      {!['home', 'profile', 'store', 'admin'].includes(route) && <TopBar subject={subject} setSubject={setSubject} profile={profile} stats={stats} />}
+      {!locked && !['home', 'profile', 'store', 'admin'].includes(route) && <TopBar subject={subject} setSubject={setSubject} profile={profile} stats={stats} />}
       <main>
         {error && <ErrorBox error={error} />}
         {loadingPlay && <div class="overlay"><Spinner label="Getting your questions…" /></div>}
-        {route === 'home' && <Dashboard me={me} profile={profile} stats={stats} ready={ready} topics={topics} onStart={start} setSubject={setSubject}
+        {locked && practice && <ComingSoon me={me} profile={profile} go={go} />}
+        {!locked && route === 'home' && <Dashboard me={me} profile={profile} stats={stats} ready={ready} topics={topics} onStart={start} setSubject={setSubject}
           openSubject={(c) => { setSubject(c); go('learn'); }} />}
-        {route === 'learn' && <Learn subject={subject} topics={topics} ready={ready} stats={stats} profile={profile} onStart={start} go={go} />}
-        {route === 'papers' && <Papers subject={subject} stats={stats} onStartPaper={startPaper} />}
-        {route === 'progress' && <Progress subject={subject} stats={stats} topics={topics} ready={ready} profile={profile} onStart={start} />}
+        {!locked && route === 'learn' && <Learn subject={subject} topics={topics} ready={ready} stats={stats} profile={profile} onStart={start} go={go} />}
+        {!locked && route === 'papers' && <Papers subject={subject} stats={stats} onStartPaper={startPaper} />}
+        {!locked && route === 'progress' && <Progress subject={subject} stats={stats} topics={topics} ready={ready} profile={profile} onStart={start} />}
         {route === 'profile' && <Profile user={user} profile={profile} setProfile={setProfile} me={me} go={go} />}
         {route === 'store' && <Store me={me} refreshMe={refreshMe} />}
         {route === 'admin' && <Admin me={me} />}

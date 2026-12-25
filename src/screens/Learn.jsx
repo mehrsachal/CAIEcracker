@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { DIFFICULTY, PAPERS, SUBJECTS, localDate } from '../api.js';
+import { DIFFICULTY, LEVEL_NAME, SUBJECTS, localDate, papersFor, subjectMeta } from '../api.js';
 import { Btn, Ring, Sheet } from '../ui.jsx';
 
 export function subjectUnits(topics, subject) {
@@ -44,7 +44,7 @@ export function TopBar({ subject, setSubject, profile, stats }) {
   return (
     <header class="topbar">
       <button class="subject-pill" onClick={() => setPick(true)} aria-label="Change subject">
-        <span class="emoji">{s.emoji}</span><span>{s.short}</span><span class="caret">▾</span>
+        <span class="emoji">{s.emoji}</span><span>{s.short}</span>{hasBothLevels() && <span class={`lvl lvl-${s.level}`}>{s.level === 'O' ? 'O' : 'A'}</span>}<span class="caret">▾</span>
       </button>
       <div class="topbar-stats">
         <span class="stat streak" title="Day streak">🔥 {profile?.streak || 0}</span>
@@ -56,18 +56,49 @@ export function TopBar({ subject, setSubject, profile, stats }) {
   );
 }
 
+const hasBothLevels = () => new Set(SUBJECTS.map((x) => x.level)).size > 1;
+export const subjectGroups = () => ['O', 'A'].map((l) => ({ level: l, list: SUBJECTS.filter((x) => (x.level || 'A') === l) })).filter((g) => g.list.length);
+
 export function SubjectSheet({ open, subject, onPick, onClose }) {
+  const groups = subjectGroups();
   return (
     <Sheet open={open} onClose={onClose} title="Choose a subject">
-      <div class="subject-list">
+      {groups.map((g) => (
+        <div class="subject-group">
+          {groups.length > 1 && <h3 class="label">{LEVEL_NAME[g.level]}</h3>}
+          <div class="subject-list">
+            {g.list.map((x) => (
+              <button class={`subject-row ${x.code === subject ? 'on' : ''}`} onClick={() => onPick(x.code)} style={{ '--accent': x.color }}>
+                <span class="subject-icon">{x.emoji}</span>
+                <span class="grow"><b>{x.name}</b><br /><small class="muted">{x.code}{x.ready ? ` · ${Number(x.ready).toLocaleString()} questions` : ''}</small></span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </Sheet>
+  );
+}
+
+// Compact subject chooser for sheets: buttons for up to three subjects, a grouped list beyond that.
+function SubjectChooser({ value, onChange }) {
+  if (SUBJECTS.length <= 3) {
+    return (
+      <div class="seg three">
         {SUBJECTS.map((x) => (
-          <button class={`subject-row ${x.code === subject ? 'on' : ''}`} onClick={() => onPick(x.code)} style={{ '--accent': x.color }}>
-            <span class="subject-icon">{x.emoji}</span>
-            <span><b>{x.name}</b><br /><small class="muted">{x.code}</small></span>
-          </button>
+          <button class={`seg-btn ${value === x.code ? 'on' : ''}`} onClick={() => onChange(x.code)}><span>{x.emoji}</span>{x.short}</button>
         ))}
       </div>
-    </Sheet>
+    );
+  }
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label="Subject">
+      {subjectGroups().map((g) => (
+        <optgroup label={LEVEL_NAME[g.level]}>
+          {g.list.map((x) => <option value={x.code}>{x.emoji} {x.name} ({x.code})</option>)}
+        </optgroup>
+      ))}
+    </select>
   );
 }
 
@@ -96,7 +127,7 @@ export function QuizSheet({ open, onClose, onStart, ready, topics, subject: subj
   const d = DIFFICULTY.find((x) => x.id === diff);
   const base = { subject, unitId, topicId, components, kind };
   const avail = countReady(ready, { ...base, dmin: d.min, dmax: d.max });
-  const papers = Object.entries(PAPERS[subject] || {}).map(([c, label]) => ({ c: Number(c), label }));
+  const papers = Object.entries(papersFor(subject, ready)).map(([c, label]) => ({ c: Number(c), label }));
   const togglePaper = (c) => setComponents(components.includes(c) ? components.filter((x) => x !== c) : [...components, c]);
 
   return (
@@ -104,13 +135,7 @@ export function QuizSheet({ open, onClose, onStart, ready, topics, subject: subj
       {!unit0 && (
         <>
           <h3 class="label">Subject</h3>
-          <div class="seg three">
-            {SUBJECTS.map((x) => (
-              <button class={`seg-btn ${subject === x.code ? 'on' : ''}`} onClick={() => { setSubj(x.code); setUnitId(null); setTopicId(null); setComponents([]); setSubject && setSubject(x.code); }}>
-                <span>{x.emoji}</span>{x.short}
-              </button>
-            ))}
-          </div>
+          <SubjectChooser value={subject} onChange={(c) => { setSubj(c); setUnitId(null); setTopicId(null); setComponents([]); setKind(null); setSubject && setSubject(c); }} />
         </>
       )}
 
@@ -139,7 +164,7 @@ export function QuizSheet({ open, onClose, onStart, ready, topics, subject: subj
         })}
       </div>
 
-      {!unit0 && (
+      {!unit0 && units.length > 0 && (
         <>
           <h3 class="label">Unit</h3>
           <select value={unitId ?? ''} onChange={(e) => { setUnitId(e.target.value ? Number(e.target.value) : null); setTopicId(null); }}>
@@ -169,7 +194,7 @@ export function QuizSheet({ open, onClose, onStart, ready, topics, subject: subj
 
       <Btn class="block" disabled={!avail} onClick={() => onStart({
         mode: 'lesson', subject, unitId, topicId, dmin: d.min, dmax: d.max, limit: len, components, kind,
-        title: topicId ? unit?.children.find((t) => t.id === topicId)?.title : unit ? unit.title : `${SUBJECTS.find((x) => x.code === subject).short} quiz`,
+        title: topicId ? unit?.children.find((t) => t.id === topicId)?.title : unit ? unit.title : `${subjectMeta(subject).short} quiz`,
       })}>
         {avail ? `Start · ${Math.min(len, avail)} questions` : 'No questions match these choices'}
       </Btn>
@@ -181,8 +206,9 @@ export function Learn({ subject, topics, ready, stats, onStart, go }) {
   const units = useMemo(() => subjectUnits(topics, subject), [topics, subject]);
   const [open, setOpen] = useState(null);
   const [quiz, setQuiz] = useState(false);
-  const s = SUBJECTS.find((x) => x.code === subject);
+  const s = subjectMeta(subject);
   const totalReady = countReady(ready, { subject });
+  const byPaper = Object.entries(papersFor(subject, ready)).map(([c, label]) => ({ c: Number(c), label, n: countReady(ready, { subject, components: [Number(c)] }) })).filter((p) => p.n);
   const mistakes = (stats?.by_topic || []).filter((t) => t.subject_code === subject).reduce((a, t) => a + Number(t.open_mistakes || 0), 0);
 
   return (
@@ -190,8 +216,8 @@ export function Learn({ subject, topics, ready, stats, onStart, go }) {
       <section class="subject-hero" style={{ '--accent': s.color }}>
         <div class="subject-icon big">{s.emoji}</div>
         <div class="hero-text">
-          <h2>{s.name}</h2>
-          <p class="muted small">{totalReady.toLocaleString()} past-paper questions, 2017 to 2026</p>
+          <h2>{s.level === 'O' ? 'O Level ' : ''}{s.name}</h2>
+          <p class="muted small">{totalReady.toLocaleString()} past-paper questions ready · {s.code}</p>
         </div>
       </section>
       <div class="quick">
@@ -201,8 +227,22 @@ export function Learn({ subject, topics, ready, stats, onStart, go }) {
         </Btn>
       </div>
 
-      <h3 class="section-title">Your path</h3>
-      <p class="muted small">Tap a unit to practise it. Each ring fills as you score marks.</p>
+      {units.length === 0 && (
+        <>
+          <h3 class="section-title">Practise by paper</h3>
+          <p class="muted small">Topic lessons for this subject are on the way. Pick a paper to get 10 of its questions.</p>
+          <div class="paper-picks">
+            {byPaper.map((p) => (
+              <button class="paper-pick" style={{ '--accent': s.color }}
+                onClick={() => onStart({ mode: 'lesson', subject, components: [p.c], limit: 10, title: p.label.split(' · ')[1] || p.label })}>
+                <b>{p.label}</b><small class="muted">{p.n.toLocaleString()} questions</small>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {units.length > 0 && <h3 class="section-title">Your path</h3>}
+      {units.length > 0 && <p class="muted small">Tap a unit to practise it. Each ring fills as you score marks.</p>}
       <div class="path">
         {units.map((u, i) => {
           const n = countReady(ready, { subject, unitId: u.id });
