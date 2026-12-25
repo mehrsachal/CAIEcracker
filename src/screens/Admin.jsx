@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { WEBHOOK_URL, admin, adminUserAction, money } from '../api.js';
 import { Btn, ErrorBox, Sheet, Spinner } from '../ui.jsx';
+import { Analytics } from './Analytics.jsx';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -31,7 +32,7 @@ export function Admin({ me }) {
       <div class="chips admin-tabs">
         {TABS.map((t) => <button class={`chip ${tab === t.id ? 'on' : ''}`} onClick={() => setTab(t.id)}>{t.label}</button>)}
       </div>
-      {tab === 'overview' && <Overview />}
+      {tab === 'overview' && <Analytics />}
       {tab === 'access' && <PapersAccess />}
       {tab === 'users' && <Users me={me} />}
       {tab === 'payments' && <Payments />}
