@@ -1,13 +1,19 @@
 import { useState } from 'preact/hooks';
-import { sb } from '../api.js';
-import { Btn } from '../ui.jsx';
+import { SUBJECT_META, sb } from '../api.js';
+import { Btn } from '../kit.jsx';
+
+// Whatever a visitor typed into the static sign-in form (index.html) before the scripts arrived.
+let typed = null;
+export function setTyped(t) { typed = t; }
+function takeTyped() { const t = typed || {}; typed = null; return t; }
 
 const redirect = () => window.location.origin + window.location.pathname;
 
 export function Auth() {
+  const [first] = useState(takeTyped);
   const [mode, setMode] = useState('signin'); // signin | signup | magic | reset
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState(first.email || '');
+  const [password, setPassword] = useState(first.password || '');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
@@ -52,16 +58,18 @@ export function Auth() {
           <source srcset="./logo-dark.svg" media="(prefers-color-scheme: dark)" />
           <img src="./logo-light.svg" alt="CAIE Cracker" width="280" height="80" />
         </picture>
-        <p class="muted">Bite-sized A Level past-paper practice for Physics, Chemistry and Maths.</p>
+        <h1>Past papers, one tap at a time.</h1>
+        <p class="lede">O Level and A Level practice in {SUBJECT_META.length} subjects, marked the way examiners mark.</p>
+        <ul class="proof"><li>Exam-style questions</li><li>Mark schemes and AI checking</li><li>Free to start</li></ul>
       </div>
       <form class="card auth-card" onSubmit={submit}>
         <h2>{titles[mode]}</h2>
         {mode === 'signup' && (
           <label>Name<input value={name} onInput={(e) => setName(e.target.value)} autocomplete="name" placeholder="What should we call you?" /></label>
         )}
-        <label>Email<input type="email" required value={email} onInput={(e) => setEmail(e.target.value)} autocomplete="email" /></label>
+        <label>Email<input id="s-email" type="email" required value={email} onInput={(e) => setEmail(e.target.value)} autocomplete="email" /></label>
         {(mode === 'signin' || mode === 'signup') && (
-          <label>Password<input type="password" required minLength={6} value={password} onInput={(e) => setPassword(e.target.value)}
+          <label>Password<input id="s-password" type="password" required minLength={6} value={password} onInput={(e) => setPassword(e.target.value)}
             autocomplete={mode === 'signup' ? 'new-password' : 'current-password'} /></label>
         )}
         {err && <p class="form-error">{err}</p>}

@@ -80,9 +80,9 @@ export function Ribbon({ profile, credits }) {
 const hasBothLevels = () => new Set(SUBJECTS.map((x) => x.level)).size > 1;
 export const subjectGroups = () => ['O', 'A'].map((l) => ({ level: l, list: SUBJECTS.filter((x) => (x.level || 'A') === l) })).filter((g) => g.list.length);
 
-export function SubjectSheet({ open, subject, onPick, onClose, onAdd = null }) {
-  const [adding, setAdding] = useState(false);
-  useEffect(() => { if (!open) setAdding(false); }, [open]);
+export function SubjectSheet({ open, subject, onPick, onClose, onAdd = null, startAdding = false }) {
+  const [adding, setAdding] = useState(!!startAdding);
+  useEffect(() => { if (!open) setAdding(!!startAdding); }, [open]);
   const groups = subjectGroups();
   const mine = new Set(SUBJECTS.map((x) => x.code));
   const more = ['O', 'A'].map((l) => ({ level: l, list: AVAILABLE.filter((x) => (x.level || 'A') === l && !mine.has(x.code)) })).filter((g) => g.list.length);

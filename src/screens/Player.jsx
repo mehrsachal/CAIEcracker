@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { aiCheck, completeSession, loadAsset, paperShort, prefetchImages } from '../api.js';
 import { answerText, autoMark, isAuto, msPoints } from '../marking.js';
 import { Blocks, Btn, Md, Nib, Sheet, diffLabel } from '../ui.jsx';
+import { RESUME_KEY, clearResume, loadResume } from '../resume.js';
 
 const markWeight = (b) => {
   const m = /([A-Z])(\d+)/.exec(b.mark || '');
@@ -387,16 +388,8 @@ function Explain({ q }) {
   );
 }
 
-// In-progress sessions are kept on the device so a student can resume within 12 hours.
-const RESUME_KEY = 'cc.inprogress';
-export function loadResume() {
-  try {
-    const r = JSON.parse(localStorage.getItem(RESUME_KEY) || 'null');
-    if (!r || !r.cfg || !Array.isArray(r.questions) || Date.now() - (r.savedAt || 0) > 11.5 * 3600e3) return null;
-    return r;
-  } catch (_) { return null; }
-}
-export const clearResume = () => { try { localStorage.removeItem(RESUME_KEY); } catch (_) { /* ignore */ } };
+// In-progress sessions: helpers live in resume.js so Home can read them without this file.
+export { loadResume, clearResume };
 
 export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resume = null }) {
   const paper = cfg.mode === 'paper';

@@ -1,39 +1,70 @@
 // Layout preview with made-up data (no Supabase), used to check phone, tablet and desktop layouts.
+// Routes: #home #home-new #home-done #practice #practice/papers #friends #me #me/progress #store #admin #player #signin
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import '../../src/styles.css';
-import { Dashboard } from '../../src/screens/Dashboard.jsx';
+import '../../src/shell.css';
+import { Home } from '../../src/screens/Home.jsx';
+import { Practice } from '../../src/screens/Practice.jsx';
 import { Admin } from '../../src/screens/Admin.jsx';
+import { Store } from '../../src/screens/Store.jsx';
+import { Auth } from '../../src/screens/Auth.jsx';
 import { Player } from '../../src/screens/Player.jsx';
-import { TopBar, Learn } from '../../src/screens/Learn.jsx';
+import { Ribbon, TabBar } from '../../src/shell/Shell.jsx';
+import { FriendsScreen, MeScreen, ProgressScreen } from '../../src/shell/slots.jsx';
 import { Q } from '../smoke/fixtures2.js';
 
-const me = { is_admin: true, credits: 5, settings: { ai_enabled: true, ai_ready: true, ai_cost_small: 1, ai_cost_large: 2, ai_large_marks: 5 } };
-const topics = [{ id: 45, subject_code: '9702', code: '1', parent_id: null, title: 'Units', level: 'AS' }, { id: 47, subject_code: '9702', code: '1.2', parent_id: 45, title: 'SI units', level: 'AS' }, { id: 50, subject_code: '9702', code: '2', parent_id: null, title: 'Kinematics', level: 'AS' }];
-const ready = [{ subject_code: '9702', topic_id: 47, unit_id: 45, difficulty: 2, component: 2, is_mcq: false, n: 3 }];
-const stats = { totals: {}, by_subject: [{ subject_code: '9702', questions: 4, accuracy: 33 }], by_topic: [{ subject_code: '9702', unit_id: 45, topic_id: 47, topic_code: '1.2', topic_title: 'SI units', unit_title: 'Units', attempts: 4, marks: 2, max: 6, accuracy: 33, open_mistakes: 2 }], by_difficulty: [], by_type: [], daily: [], recent: [] };
-const profile = { display_name: 'Sachal', streak: 2, xp: 40, daily_goal_xp: 30, level: 'A', subjects: ['9702', '9701', '9709'] };
-const TABS = [{ id: 'home', icon: '🏠', label: 'Home' }, { id: 'learn', icon: '📚', label: 'Learn' }, { id: 'papers', icon: '📄', label: 'Papers' }, { id: 'progress', icon: '📊', label: 'Progress' }, { id: 'profile', icon: '👤', label: 'Profile' }];
+const me = { is_admin: true, credits: 5, settings: { ai_enabled: true, ai_ready: true, ai_cost_small: 1, ai_cost_large: 2, ai_large_marks: 5, stripe_ready: true } };
+const topics = [
+  { id: 45, subject_code: '9702', code: '1', parent_id: null, title: 'Physical quantities and units', level: 'AS' },
+  { id: 47, subject_code: '9702', code: '1.2', parent_id: 45, title: 'SI units', level: 'AS' },
+  { id: 48, subject_code: '9702', code: '1.3', parent_id: 45, title: 'Errors and uncertainties', level: 'AS' },
+  { id: 50, subject_code: '9702', code: '2', parent_id: null, title: 'Kinematics', level: 'AS' },
+  { id: 51, subject_code: '9702', code: '2.1', parent_id: 50, title: 'Equations of motion', level: 'AS' },
+  { id: 60, subject_code: '9702', code: '12', parent_id: null, title: 'Motion in a circle', level: 'A2' },
+  { id: 61, subject_code: '9702', code: '12.1', parent_id: 60, title: 'Kinematics of uniform circular motion', level: 'A2' },
+];
+const ready = [{ subject_code: '9702', topic_id: 47, unit_id: 45, difficulty: 2, component: 2, is_mcq: false, n: 13 }, { subject_code: '9702', topic_id: 51, unit_id: 50, difficulty: 3, component: 1, is_mcq: true, n: 9 }];
+const stats = { totals: {}, by_subject: [{ subject_code: '9702', questions: 24, accuracy: 55 }],
+  by_topic: [
+    { subject_code: '9702', unit_id: 45, topic_id: 47, topic_title: 'SI units', attempts: 12, marks: 11, max: 12, accuracy: 92, open_mistakes: 0 },
+    { subject_code: '9702', unit_id: 45, topic_id: 48, topic_title: 'Errors and uncertainties', attempts: 6, marks: 3, max: 6, accuracy: 50, open_mistakes: 1 },
+    { subject_code: '9702', unit_id: 50, topic_id: 51, topic_title: 'Equations of motion', attempts: 6, marks: 1, max: 9, accuracy: 11, open_mistakes: 3 },
+  ], by_difficulty: [], by_type: [], daily: [], recent: [] };
+const profile = { display_name: 'Sachal', streak: 6, daily_goal_min: 20, level: 'A', subjects: ['9702', '9701', '9709'], onboarded_at: '2026-12-01' };
+const homeFull = { today_minutes: 12, goal_minutes: 20, set_preview: { minutes: 8, subjects: ['9702', '9701'] },
+  nudge: { id: 'n', kind: 'exam', text: '30 days to Physics Paper 2.', action: 'See plan', route: 'home' },
+  countdown: { days: 142, subject: 'Physics', paper: 2, date: '2027-05-12' }, next_badge: { id: 'week', name: 'Week warrior', progress: 5, target: 7, unit: 'days' },
+  progress_days: Array.from({ length: 35 }, (_, i) => ({ day: new Date(Date.now() - i * 86400e3).toISOString().slice(0, 10), minutes: (i * 7) % 26 })) };
 
 function App() {
-  const first = new URLSearchParams(location.search).get('s') || (location.hash || '#home').slice(1);
-  const [route, setRoute] = useState(first);
-  useEffect(() => { const f = () => setRoute((location.hash || '#home').slice(1)); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
-  const go = (r) => { location.hash = r; setRoute(r); };
+  const read = () => (location.hash || '#home').slice(1);
+  const [route, setRoute] = useState(read);
+  useEffect(() => { const f = () => setRoute(read()); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
+  const go = (r) => { location.hash = r; };
+  const start = async () => { go('player'); return null; };
   if (route === 'player') return <Player cfg={{ mode: 'lesson', subject: '9702', title: 'SI units' }} questions={Q} me={me} onExit={() => go('home')} onFinished={() => go('home')} onCredits={() => {}} />;
+  if (route === 'signin') return <Auth />;
+  const [tab, ...rest] = route.split('/');
+  const sub = rest.join('/');
+  const t = tab.startsWith('home') ? 'home' : tab;
+  const shared = { user: { email: 'student@example.com' }, me, profile, setProfile() {}, stats, topics, ready, subject: '9702', setSubject() {}, go, onStart: start, refreshMe() {} };
   return (
     <div class="app">
-      {route === 'learn' && <TopBar subject="9702" setSubject={() => {}} profile={profile} stats={stats} onAddSubject={() => {}} />}
+      <Ribbon streak={profile.streak} credits={me.credits} />
       <main>
-        {route === 'home' && <Dashboard me={me} profile={profile} stats={stats} ready={ready} topics={topics} onStart={() => go('player')} setSubject={() => {}} openSubject={() => go('learn')} />}
-        {route === 'learn' && <Learn subject="9702" topics={topics} ready={ready} stats={stats} profile={profile} onStart={() => go('player')} go={go} />}
-        {route === 'admin' && <Admin me={me} />}
+        {tab === 'home' && <Home me={me} profile={profile} stats={stats} subject="9702" home={homeFull} onStart={start} onResume={() => go('player')} go={go} />}
+        {tab === 'home-new' && <Home me={me} profile={{ ...profile, onboarded_at: new Date().toISOString() }} stats={{ ...stats, by_topic: [] }} subject="9702" home={null} onStart={start} onResume={() => {}} go={go} />}
+        {tab === 'home-done' && <Home me={me} profile={profile} stats={stats} subject="9702" home={{ ...homeFull, today_minutes: 24, nudge: null }} onStart={start} onResume={() => {}} go={go} />}
+        {tab === 'practice' && <Practice subject="9702" setSubject={() => {}} onAddSubject={() => {}} topics={topics} ready={ready} stats={stats} profile={profile} me={me} view={sub || 'topics'}
+          onStart={start} onStartPaper={() => go('player')} onResume={() => {}} go={go} wide={matchMedia('(min-width: 1024px)').matches} />}
+        {tab === 'friends' && <FriendsScreen {...shared} />}
+        {tab === 'me' && sub === 'progress' && <div class="screen"><ProgressScreen subject="9702" stats={stats} topics={topics} ready={ready} profile={profile} onStart={start} /></div>}
+        {tab === 'me' && sub !== 'progress' && <MeScreen {...shared} />}
+        {tab === 'store' && <Store me={me} refreshMe={() => {}} />}
+        {tab === 'admin' && <Admin me={me} />}
       </main>
-      <nav class="tabs">
-        <div class="side-brand"><img src="../icon.svg" alt="" width="34" height="34" /><b>CAIE Cracker</b></div>
-        {TABS.map((t) => <button class={`tab ${route === t.id ? 'on' : ''}`} onClick={() => go(t.id)}><span class="tab-icon">{t.icon}</span><span>{t.label}</span></button>)}
-        <button class={`tab side-only ${route === 'admin' ? 'on' : ''}`} onClick={() => go('admin')}><span class="tab-icon">🛠️</span><span>Admin</span></button>
-      </nav>
+      <TabBar tab={t === 'store' ? 'me' : t} go={go} isAdmin streak={profile.streak} credits={me.credits} />
     </div>
   );
 }

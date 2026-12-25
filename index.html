@@ -4,18 +4,54 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#d4213d" />
-    <meta name="description" content="Bite-sized CAIE O Level and A Level past-paper practice with progress tracking and weak-spot analysis." />
+    <meta name="description" content="O Level and A Level past-paper practice in 14 subjects, marked the way examiners mark." />
     <title>CAIE Cracker · O and A Level practice</title>
     <link rel="icon" href="./favicon.ico" sizes="any" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet" />
+    <link rel="preload" href="./fonts/nunito-800.woff2" as="font" type="font/woff2" crossorigin />
+    <script>
+      // Before first paint: the saved theme, and whether this device has a session (then the sign-in form stays hidden).
+      try {
+        document.documentElement.dataset.theme = localStorage.getItem('cc.theme') || 'light';
+        if (localStorage.getItem('sb-huhzbqlixhhvonslybpn-auth-token') || /access_token=|refresh_token=|type=recovery/.test(location.hash)) document.documentElement.classList.add('cc-signed');
+      } catch (e) { /* private mode: show the form */ }
+    </script>
+    <style>
+      /* Nunito, self-hosted: 3 weights, Latin only (SIL Open Font License, fonts/OFL.txt). */
+      @font-face { font-family: Nunito; font-style: normal; font-weight: 600; font-display: swap; src: url(./fonts/nunito-600.woff2) format('woff2'); }
+      @font-face { font-family: Nunito; font-style: normal; font-weight: 800; font-display: swap; src: url(./fonts/nunito-800.woff2) format('woff2'); }
+      @font-face { font-family: Nunito; font-style: normal; font-weight: 900; font-display: swap; src: url(./fonts/nunito-900.woff2) format('woff2'); }
+      .cc-signed .static-auth, html:not(.cc-signed) .boot-skel { display: none; }
+    </style>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <div class="boot-skel app" aria-hidden="true">
+        <header class="cc-ribbon"><span class="logo"><img src="./icon.svg" alt="" width="28" height="28" /></span></header>
+        <main><div class="screen"><div class="skel"><div class="skel-ring"></div><div class="skel-lines"><div class="skel-bar" style="width:72%"></div><div class="skel-bar" style="width:52%"></div><div class="skel-btn"></div></div></div></div></main>
+      </div>
+      <div class="auth static-auth">
+        <div class="auth-hero">
+          <picture class="brand-logo">
+            <source srcset="./logo-dark.svg" media="(prefers-color-scheme: dark)" />
+            <img src="./logo-light.svg" alt="CAIE Cracker" width="280" height="80" />
+          </picture>
+          <h1>Past papers, one tap at a time.</h1>
+          <p class="lede">O Level and A Level practice in 14 subjects, marked the way examiners mark.</p>
+          <ul class="proof"><li>Exam-style questions</li><li>Mark schemes and AI checking</li><li>Free to start</li></ul>
+        </div>
+        <form class="card auth-card" onsubmit="return false">
+          <h2>Welcome back</h2>
+          <label>Email<input id="s-email" type="email" required autocomplete="email" /></label>
+          <label>Password<input id="s-password" type="password" required minlength="6" autocomplete="current-password" /></label>
+          <button type="submit" class="btn btn-primary block">Sign in</button>
+          <div class="auth-links"><a>Create an account</a><a>Sign in with an email link</a><a>Forgot password?</a></div>
+          <p class="legal-links tiny center"><a href="#/terms">Terms</a> · <a href="#/privacy">Privacy</a> · <a href="#/refunds">Refunds</a> · <a href="#/contact">Contact</a></p>
+        </form>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

@@ -1,66 +1,34 @@
 import { render } from 'preact';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import './styles.css';
-import { applyMySubjects, claimInvite, deviceTimeZone, loadSubjects, setSubjects, loadMe, loadPaper, loadQuestions, loadReadyCounts, loadStats, loadTopics, saveProfile, sb, withTimeout, resetDevice } from './api.js';
-import { ErrorBox, Spinner } from './ui.jsx';
-import { Auth, NewPassword } from './screens/Auth.jsx';
-import { Learn, Ribbon, TopBar } from './screens/Learn.jsx';
-import { Dashboard } from './screens/Dashboard.jsx';
-import { Papers } from './screens/Papers.jsx';
-import { Player, Results, clearResume, loadResume } from './screens/Player.jsx';
-import { Onboarding } from './screens/Onboarding.jsx';
-import { Profile } from './screens/Profile.jsx';
-import { Progress } from './screens/Progress.jsx';
-import { ComingSoon } from './screens/ComingSoon.jsx';
-import { LEGAL_PAGES, Legal } from './screens/Legal.jsx';
+import './shell.css';
+import { SUPABASE_URL, applyMySubjects, claimInvite, deviceTimeZone, loadSubjects, setSubjects, loadMe, loadPaper, loadQuestions, loadReadyCounts, loadStats, loadTopics, saveProfile, sb, withTimeout, resetDevice } from './api.js';
+import { ErrorBox } from './kit.jsx';
+import { clearResume, loadResume } from './resume.js';
+import { lazyScreen, SkeletonFor, whenIdle } from './shell/lazy.jsx';
+import { OfflineBar, Ribbon, TabBar, useRoute } from './shell/Shell.jsx';
+import { ArenaScreen, FriendsScreen, HOME_DATA, MeScreen, ProgressScreen } from './shell/slots.jsx';
+import { Auth, NewPassword, setTyped } from './screens/Auth.jsx';
+import { Home } from './screens/Home.jsx';
 
-// Screens most students rarely open load on first visit, so the first page arrives sooner.
-function lazyScreen(loader, name) {
-  let Comp = null;
-  let p = null;
-  return function LazyScreen(props) {
-    const [, force] = useState(0);
-    if (Comp) return <Comp {...props} />;
-    if (!p) {
-      p = loader().then((m) => {
-        Comp = m[name];
-        try { sessionStorage.removeItem('cc.chunk-reload'); } catch (_) { /* ignore */ }
-      }).catch(() => {
-        // After a new version is published, an open tab can ask for a file that no longer exists. Reload once.
-        let tried = false;
-        try { tried = sessionStorage.getItem('cc.chunk-reload') === '1'; sessionStorage.setItem('cc.chunk-reload', '1'); } catch (_) { tried = true; }
-        if (!tried) { location.reload(); return new Promise(() => {}); }
-        Comp = () => <div class="screen"><ErrorBox error={new Error('This page could not load. Reload the app to get the latest version.')} onRetry={() => { try { sessionStorage.removeItem('cc.chunk-reload'); } catch (_) { /* ignore */ } location.reload(); }} /></div>;
-      });
-    }
-    p.then(() => force((n) => n + 1));
-    return <Spinner />;
-  };
-}
-const Admin = lazyScreen(() => import('./screens/Admin.jsx'), 'Admin');
-const Store = lazyScreen(() => import('./screens/Store.jsx'), 'Store');
+// Everything except the shell, Home and sign-in loads on first use, with a skeleton while it loads.
+const Practice = lazyScreen(() => import('./screens/Practice.jsx'), 'Practice', 'grid');
+const Player = lazyScreen(() => import('./screens/Player.jsx'), 'Player', 'list');
+const Results = lazyScreen(() => import('./screens/Player.jsx'), 'Results', 'list');
+const Onboarding = lazyScreen(() => import('./screens/Onboarding.jsx'), 'Onboarding', 'list');
+const ComingSoon = lazyScreen(() => import('./screens/ComingSoon.jsx'), 'ComingSoon', 'list');
+const Legal = lazyScreen(() => import('./screens/Legal.jsx'), 'Legal', 'list');
+const Admin = lazyScreen(() => import('./screens/Admin.jsx'), 'Admin', 'list');
+const Store = lazyScreen(() => import('./screens/Store.jsx'), 'Store', 'list');
 
-document.documentElement.dataset.theme = localStorage.getItem('cc.theme') || 'light';
+try { document.documentElement.dataset.theme = localStorage.getItem('cc.theme') || 'light'; } catch (_) { /* private mode */ }
 
-const TABS = [
-  { id: 'home', label: 'Home', icon: '🏠' },
-  { id: 'learn', label: 'Learn', icon: '📚' },
-  { id: 'papers', label: 'Papers', icon: '📄' },
-  { id: 'progress', label: 'Progress', icon: '📊' },
-  { id: 'profile', label: 'Profile', icon: '👤' },
-];
-
-function useHashRoute() {
-  const get = () => (window.location.hash.replace(/^#\/?/, '') || 'home').split('?')[0];
-  const [route, setRoute] = useState(get());
-  useEffect(() => {
-    const f = () => setRoute(get());
-    window.addEventListener('hashchange', f);
-    return () => window.removeEventListener('hashchange', f);
-  }, []);
-  const go = useCallback((r) => { window.location.hash = `/${r}`; }, []);
-  const known = TABS.some((t) => t.id === route) || ['store', 'admin', 'terms', 'privacy', 'refunds', 'contact'].includes(route);
-  return [known ? route : 'home', go];
+// supabase-js keeps the session under this key. Knowing at once whether there is one lets a new visitor
+// see the sign-in form straight away and a returning student see Home's skeleton, never a spinner.
+const TOKEN_KEY = `sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-token`;
+function firstSession() {
+  if (/access_token=|refresh_token=|type=recovery|error_description=/.test(location.hash || '')) return undefined; // a sign-in link is landing
+  try { return localStorage.getItem(TOKEN_KEY) ? undefined : null; } catch (_) { return undefined; }
 }
 
 // An invite link (#/join/CODE) is remembered until the new account signs in, then claimed once.
@@ -75,12 +43,12 @@ function legalPage() {
 }
 
 function App() {
-  const [session, setSession] = useState(undefined);
+  const [session, setSession] = useState(firstSession);
   const [recovery, setRecovery] = useState(false);
   useEffect(() => {
     withTimeout(sb.auth.getSession(), 12000, 'Signing in')
       .then(({ data }) => setSession(data.session || null))
-      .catch(() => setSession('stuck'));
+      .catch(() => setSession((s) => (s === null ? null : 'stuck')));
     const { data } = sb.auth.onAuthStateChange((evt, s) => {
       if (evt === 'PASSWORD_RECOVERY') setRecovery(true);
       setSession(s || null);
@@ -90,11 +58,21 @@ function App() {
   const [legal, setLegal] = useState(legalPage());
   useEffect(() => { const f = () => setLegal(legalPage()); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
   if (legal && !session) return <Legal page={legal} onBack={() => { location.hash = '#/home'; }} />;
-  if (session === undefined) return <Spinner label="Loading…" />;
+  if (session === undefined) return <BootFrame />;
   if (session === 'stuck') return <Stuck />;
   if (recovery && session) return <NewPassword onDone={() => setRecovery(false)} />;
   if (!session) return <Auth />;
-  return <Home user={session.user} />;
+  return <Signed user={session.user} />;
+}
+
+// The app frame with Home's skeleton, shown while start-up finishes.
+function BootFrame() {
+  return (
+    <div class="app">
+      <Ribbon streak={0} credits={0} />
+      <main><SkeletonFor shape="home" /></main>
+    </div>
+  );
 }
 
 // Shown when start-up does not finish: try again first, then a reset that clears this device's saved data.
@@ -107,13 +85,27 @@ function Stuck({ error, onRetry }) {
   );
 }
 
-function Home({ user }) {
+// Engine's Home payload: cached per student, fetched once on idle after Home has painted.
+function useHomePayload(uid, ctx) {
+  const key = `cc.home.v1.${uid || ''}`;
+  const [home, setHome] = useState(() => { if (!HOME_DATA) return null; try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (_) { return null; } });
+  const refresh = useCallback(() => {
+    if (!HOME_DATA) return;
+    Promise.resolve().then(() => HOME_DATA(ctx())).then((h) => {
+      if (!h) return;
+      setHome(h);
+      try { localStorage.setItem(key, JSON.stringify(h)); } catch (_) { /* full */ }
+    }).catch(() => { /* keep cached */ });
+  }, [key]);
+  return [home, refresh];
+}
+
+function Signed({ user }) {
   const uid = user?.id;
-  const [route, go] = useHashRoute();
-  const [subject, setSubjectState] = useState(localStorage.getItem('cc.subject') || '9702');
+  const [route, go] = useRoute();
+  const [subject, setSubjectState] = useState(() => { try { return localStorage.getItem('cc.subject') || '9702'; } catch (_) { return '9702'; } });
   const [topics, setTopics] = useState(null);
   const [subjects, setSubjectList] = useState([]);
-  const [available, setAvailable] = useState([]);
   const [resumable, setResumable] = useState(loadResume());
   const [savingOnb, setSavingOnb] = useState(false);
   const [ready, setReady] = useState([]);
@@ -124,8 +116,9 @@ function Home({ user }) {
   const [play, setPlay] = useState(null); // {cfg, questions}
   const [loadingPlay, setLoadingPlay] = useState(false);
   const [result, setResult] = useState(null);
+  const [home, refreshHome] = useHomePayload(uid, () => ({ user, profile, subject }));
 
-  const setSubject = (c) => { localStorage.setItem('cc.subject', c); setSubjectState(c); };
+  const setSubject = (c) => { try { localStorage.setItem('cc.subject', c); } catch (_) { /* ignore */ } setSubjectState(c); };
 
   const refreshMe = useCallback(async () => {
     try { const m = await loadMe(); setMe(m); setProfile(m.profile); } catch (_) { /* keep old */ }
@@ -139,14 +132,14 @@ function Home({ user }) {
       const tz = deviceTimeZone();
       if (tz && m.profile && m.profile.timezone !== tz) saveProfile(user, { timezone: tz }).then(setProfile).catch(() => {});
     } catch (e) { setError(e); }
+    refreshHome();
   }, [user]);
 
   // Start-up: one round of calls in parallel. The last result is kept on this device, so a return visit
-  // shows the home screen at once and then refreshes it quietly.
+  // shows Home at once and then refreshes it quietly.
   const bootKey = `cc.boot.${user?.id || ''}`;
   const applyBoot = (t, r, subs, m, s) => {
     const list = setSubjects(subs, m?.profile?.subjects);
-    setAvailable(subs || []);
     setSubjectList([...list]);
     if (list.length && !list.some((x) => x.code === subject)) setSubject(list[0].code);
     setTopics(t); setReady(r || []);
@@ -174,7 +167,12 @@ function Home({ user }) {
     try { code = localStorage.getItem('cc.invite'); } catch (_) { /* none */ }
     if (code) claimInvite(code).catch(() => {}).finally(() => { try { localStorage.removeItem('cc.invite'); } catch (_) { /* ignore */ } });
   }, []);
+  // After Home has painted: fetch the engine's Home payload and warm the code for the next likely screens.
+  useEffect(() => {
+    whenIdle(() => { refreshHome(); Practice.preload(); Player.preload(); });
+  }, []);
 
+  // Returns null when the set started, or the error so a screen can offer another way in.
   async function start(cfg) {
     setLoadingPlay(true); setError(null);
     try {
@@ -188,7 +186,11 @@ function Home({ user }) {
       qs.splice(0, qs.length, ...ok);
       clearResume();
       setPlay({ cfg, questions: qs });
-    } catch (e) { setError(e); } finally { setLoadingPlay(false); }
+      return null;
+    } catch (e) {
+      if (!cfg.daily) setError(e);
+      return e;
+    } finally { setLoadingPlay(false); }
   }
 
   async function finishOnboarding(patch) {
@@ -224,6 +226,8 @@ function Home({ user }) {
     } catch (e) { setError(e); } finally { setLoadingPlay(false); }
   }
 
+  const resume = (r) => { setResumable(null); setPlay({ cfg: r.cfg, questions: r.questions, resume: r }); };
+
   if (play) {
     return <Player cfg={play.cfg} questions={play.questions} resume={play.resume || null} me={me} onCredits={setCredits} onExit={() => { setPlay(null); setResumable(loadResume()); refreshMe(); }}
       onFinished={(d) => { setPlay(null); setResult(d); setProfile(d.res.profile); if (d.res.credits != null) setCredits(d.res.credits); refresh(); }} />;
@@ -231,56 +235,52 @@ function Home({ user }) {
   if (result) {
     return <Results data={result} onDone={() => { setResult(null); window.scrollTo(0, 0); }} onRetry={() => { const c = result.cfg; setResult(null); start(c); }} />;
   }
-  if (!topics) return error ? <Stuck error={error} onRetry={boot} /> : <Spinner label="Loading your course…" />;
+  if (!topics) return error ? <Stuck error={error} onRetry={boot} /> : <BootFrame />;
   if (profile && !profile.onboarded_at) return <Onboarding profile={profile} saving={savingOnb} onDone={finishOnboarding} />;
 
+  const { tab, sub } = route;
   const locked = subjects.length === 0;
-  const practice = ['home', 'learn', 'papers', 'progress'].includes(route);
+  // Props every tab slot receives (see src/screens/SHELL.md).
+  const shared = { user, me, profile, setProfile, stats, topics, ready, subject, setSubject, go, onStart: start, refreshMe };
+  const tabFor = tab === 'store' ? 'me' : tab;
   return (
     <div class="app">
-      {!locked && !['home', 'profile', 'store', 'admin'].includes(route)
-        ? <TopBar subject={subject} setSubject={setSubject} profile={profile} stats={stats} onAddSubject={addSubject} credits={me?.credits ?? 0} />
-        : <Ribbon profile={profile} credits={me?.credits ?? 0} />}
+      <Ribbon streak={profile?.streak} credits={me?.credits ?? 0} />
+      <OfflineBar />
       <main>
-        {error && <ErrorBox error={error} />}
-        {loadingPlay && <div class="overlay"><Spinner label="Getting your questions…" /></div>}
-        {locked && practice && <ComingSoon me={me} profile={profile} go={go} />}
-        {!locked && route === 'home' && resumable && (
-          <div class="screen" style={{ paddingBottom: 0 }}>
-            <section class="card resume-card">
-              <div><b>Resume {resumable.cfg.title || (resumable.cfg.mode === 'paper' ? resumable.cfg.paperCode : 'your quiz')}</b>
-                <p class="muted small">{Object.keys(resumable.answers || {}).length} of {resumable.questions.length} answered</p></div>
-              <div class="row-btns">
-                <button class="link-btn" onClick={() => { clearResume(); setResumable(null); }}>Discard</button>
-                <Btn onClick={() => { const r = resumable; setResumable(null); setPlay({ cfg: r.cfg, questions: r.questions, resume: r }); }}>Resume</Btn>
-              </div>
-            </section>
+        {error && <ErrorBox error={error} onRetry={() => setError(null)} />}
+        {loadingPlay && <div class="overlay" role="status" aria-label="Getting your questions"><SkeletonFor shape="list" /></div>}
+        {locked && (tab === 'home' || tab === 'practice') && <ComingSoon me={me} profile={profile} go={go} />}
+        {!locked && tab === 'home' && <Home me={me} profile={profile} stats={stats} subject={subject} resumable={resumable} home={home} onStart={start} onResume={resume} go={go} />}
+        {!locked && tab === 'practice' && <Practice subject={subject} setSubject={setSubject} onAddSubject={addSubject} topics={topics} ready={ready} stats={stats} profile={profile} me={me}
+          view={sub || 'topics'} resumable={resumable} onStart={start} onStartPaper={startPaper} onResume={resume} go={go} paperAccess={me?.papers_access !== false}
+          wide={typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(min-width: 1024px)').matches} />}
+        {tab === 'friends' && <FriendsScreen {...shared} subpage={sub} />}
+        {tab === 'me' && sub === 'progress' && (
+          <div class="screen">
+            <button class="btn btn-quiet" onClick={() => go('me')}>Back to Me</button>
+            <ProgressScreen subject={subject} stats={stats} topics={topics} ready={ready} profile={profile} onStart={start} />
           </div>
         )}
-        {!locked && route === 'home' && <Dashboard me={me} profile={profile} stats={stats} ready={ready} topics={topics} onStart={start} setSubject={setSubject}
-          openSubject={(c) => { setSubject(c); go('learn'); }} />}
-        {!locked && route === 'learn' && <Learn subject={subject} topics={topics} ready={ready} stats={stats} profile={profile} onStart={start} go={go} />}
-        {!locked && route === 'papers' && <Papers subject={subject} stats={stats} onStartPaper={startPaper} />}
-        {!locked && route === 'progress' && <Progress subject={subject} stats={stats} topics={topics} ready={ready} profile={profile} onStart={start} />}
-        {route === 'profile' && <Profile user={user} profile={profile} setProfile={setProfile} me={me} go={go} />}
-        {route === 'store' && <Store me={me} refreshMe={refreshMe} />}
-        {route === 'admin' && <Admin me={me} />}
-        {LEGAL_PAGES.some((p) => p.id === route) && <Legal page={route} onBack={() => go('profile')} />}
+        {tab === 'me' && sub !== 'progress' && <MeScreen {...shared} subpage={sub} />}
+        {tab === 'arena' && <ArenaScreen {...shared} subpage={sub} />}
+        {tab === 'store' && <Store me={me} refreshMe={refreshMe} />}
+        {tab === 'admin' && <Admin me={me} />}
+        {['terms', 'privacy', 'refunds', 'contact'].includes(tab) && <Legal page={tab} onBack={() => go('me')} />}
       </main>
-      <nav class="tabs" aria-label="Main">
-        <div class="side-brand"><img src="./icon.svg" alt="" width="34" height="34" /><b>CAIE Cracker</b></div>
-        {TABS.map((t) => (
-          <button class={`tab ${route === t.id || (t.id === 'profile' && (route === 'store' || route === 'admin')) ? 'on' : ''}`} onClick={() => go(t.id)} aria-current={route === t.id ? 'page' : undefined}>
-            <span class="tab-icon">{t.icon}</span><span>{t.label}</span>
-          </button>
-        ))}
-        {me?.is_admin && <button class={`tab side-only ${route === 'admin' ? 'on' : ''}`} onClick={() => go('admin')}><span class="tab-icon">🛠️</span><span>Admin</span></button>}
-      </nav>
+      <TabBar tab={tabFor} go={go} isAdmin={!!me?.is_admin} streak={profile?.streak} credits={me?.credits ?? 0} />
     </div>
   );
 }
 
-render(<App />, document.getElementById('app'));
+// The page arrives with a plain sign-in form already drawn (index.html), so a new visitor can start typing
+// before this script runs. Keep anything they typed when the real form takes over.
+const host = document.getElementById('app');
+setTyped({ email: document.getElementById('s-email')?.value || '', password: document.getElementById('s-password')?.value || '' });
+const focusId = document.activeElement && document.activeElement.id;
+host.textContent = '';
+render(<App />, host);
+if (focusId) { const el = document.getElementById(focusId); if (el) el.focus(); }
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
