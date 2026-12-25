@@ -1,4 +1,5 @@
-// Stripe checkout for credit packs and the monthly plan, and the billing portal.
+// Stripe checkout for credit packs and the monthly plan (with a held voucher discount), the billing portal,
+// and one-tap cancel (the portal opened on its cancel page).
 import Stripe from 'npm:stripe@17';
 import { db, corsHeaders, fail, getUser, json, readJson, secret, setting } from './shared.ts';
 
@@ -49,7 +50,19 @@ Deno.serve(async (req) => {
         }
       }
       const customer = await customerFor(stripe, user.id, user.email);
-      const meta = { user_id: user.id, plan_id: plan.id, kind: plan.kind, credits: String(plan.credits) };
+      const meta: Record<string, string> = { user_id: user.id, plan_id: plan.id, kind: plan.kind, credits: String(plan.credits) };
+      // A percent-off voucher the student redeemed in the Store (held on their account) applies to this checkout once.
+      let discounts: { coupon: string }[] | undefined;
+      const { data: disc } = await db.rpc('srv_discount_for_checkout', { p_user: user.id, p_plan: plan.id });
+      const pct = Number((disc as any)?.percent);
+      if (disc && Number.isInteger(pct) && pct >= 1 && pct <= 90) {
+        const coupon = await stripe.coupons.create(
+          { percent_off: pct, duration: 'once', max_redemptions: 1, name: `Voucher ${pct}% off`, metadata: { voucher_redemption: String((disc as any).id), user_id: user.id } },
+          { idempotencyKey: `voucher-${(disc as any).id}-${plan.id}` },
+        );
+        discounts = [{ coupon: coupon.id }];
+        meta.voucher_redemption = String((disc as any).id);
+      }
       const lineItem = plan.stripe_price_id
         ? { price: plan.stripe_price_id, quantity: 1 }
         : {
@@ -72,7 +85,8 @@ Deno.serve(async (req) => {
           : { payment_intent_data: { metadata: meta } }),
         success_url: `${base}#/store?paid=1`,
         cancel_url: `${base}#/store`,
-        allow_promotion_codes: true,
+        // Stripe takes either a set discount or a box for promotion codes, not both.
+        ...(discounts ? { discounts } : { allow_promotion_codes: true }),
       });
       return json(req, { url: session.url });
     }
@@ -81,6 +95,27 @@ Deno.serve(async (req) => {
       const { data: existing } = await db.rpc('srv_billing_customer', { p_user: user.id, p_customer: null });
       if (!existing) return fail(req, 404, 'no_customer', 'You have no purchases yet.');
       const portal = await stripe.billingPortal.sessions.create({ customer: existing as string, return_url: `${base}#/store` });
+      return json(req, { url: portal.url });
+    }
+
+    // One-tap cancel: opens Stripe's portal straight on the cancel page for the student's plan.
+    // Stripe asks them to confirm there; the plan stays until the end of the paid month.
+    if (body.action === 'cancel') {
+      const { data: existing } = await db.rpc('srv_billing_customer', { p_user: user.id, p_customer: null });
+      const { data: sub } = await db.from('pp_subscriptions').select('stripe_subscription_id,status,cancel_at_period_end').eq('user_id', user.id).maybeSingle();
+      if (!existing || !sub?.stripe_subscription_id || !['active', 'trialing', 'past_due'].includes(sub.status)) {
+        return fail(req, 404, 'no_plan', 'You have no monthly plan to cancel.');
+      }
+      if (sub.cancel_at_period_end) return fail(req, 409, 'already_cancelled', 'Your plan is already set to end. Nothing more to do.');
+      const portal = await stripe.billingPortal.sessions.create({
+        customer: existing as string,
+        return_url: `${base}#/store`,
+        flow_data: {
+          type: 'subscription_cancel',
+          subscription_cancel: { subscription: sub.stripe_subscription_id },
+          after_completion: { type: 'redirect', redirect: { return_url: `${base}#/store?cancelled=1` } },
+        },
+      });
       return json(req, { url: portal.url });
     }
 

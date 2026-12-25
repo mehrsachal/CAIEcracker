@@ -68,6 +68,12 @@ Deno.serve(async (req) => {
         const user = await userFor(s.metadata, customer);
         if (!user) break;
         if (customer) await db.rpc('srv_billing_customer', { p_user: user, p_customer: customer });
+        // A voucher discount used at this checkout is marked used (only once the checkout is paid or the plan started).
+        const vr = s.metadata?.voucher_redemption;
+        if (vr && /^[0-9]{1,18}$/.test(vr) && (s.payment_status === 'paid' || s.payment_status === 'no_payment_required')) {
+          const { error } = await db.rpc('srv_discount_used', { p_id: Number(vr), p_user: user, p_ref: s.id });
+          if (error) throw new Error('voucher mark failed: ' + error.message);
+        }
         if (s.mode === 'payment' && s.payment_status === 'paid') {
           const credits = parseInt(s.metadata?.credits || '0', 10);
           const { error } = await db.rpc('srv_record_payment', {
