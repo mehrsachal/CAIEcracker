@@ -462,6 +462,24 @@ function Payments() {
         <SettingRow k="currency" label="Currency for new plans" type="text" settings={s.settings} onSaved={setS} hint="Three-letter code, like usd, gbp or pkr." />
       </section>
 
+      <section class="card">
+        <h3>Safepay (students in Pakistan)</h3>
+        <p class="small">Students whose device is set to Pakistan time see the Safepay plans in rupees, and everyone else sees the Stripe plans. Either group can switch. Credits are added only after the app checks with Safepay that the payment went through.</p>
+        <ol class="small steps">
+          <li>In your Safepay dashboard, open Developers and copy the API key and the secret key. Use the sandbox keys first.</li>
+          <li>Paste both below, then add a pack with "Paid through: Safepay".</li>
+          <li>Buy a pack with a Safepay test card. Once credits arrive, switch to production and paste the live keys.</li>
+        </ol>
+        <SecretField name="safepay_api_key" label="Safepay API key (public)" meta={s.secrets} onSaved={setS} />
+        <SecretField name="safepay_secret_key" label="Safepay secret key" meta={s.secrets} onSaved={setS} />
+        <label class="rule-row">Safepay mode
+          <select value={String(s.settings?.safepay_env || 'sandbox')} onChange={async (e) => { try { setS(await admin.setSafepayEnv(e.target.value)); } catch (err) { window.alert(err.message || err); } }}>
+            <option value="sandbox">Sandbox (test payments)</option>
+            <option value="production">Production (real payments)</option>
+          </select>
+        </label>
+      </section>
+
       <h3 class="section-title">Plans and credit packs</h3>
       {pErr && <ErrorBox error={pErr} onRetry={pReload} />}
       {!plans ? <Spinner /> : (
@@ -503,7 +521,8 @@ function PlanSheet({ plan, onClose, onSaved }) {
       await admin.savePlan({
         ...rest, id, credits: Math.trunc(Number(p.credits)), price_cents: Math.round(Number(p.price_cents)),
         sort: Math.trunc(Number(p.sort) || 0), stripe_price_id: (p.stripe_price_id || '').trim() || null,
-        description: (p.description || '').trim() || null, currency: (p.currency || 'usd').toLowerCase(),
+        description: (p.description || '').trim() || null, currency: p.provider === 'safepay' ? 'pkr' : (p.currency || 'usd').toLowerCase(),
+        provider: p.provider === 'safepay' ? 'safepay' : 'stripe', kind: p.provider === 'safepay' ? 'pack' : p.kind,
       });
       onSaved();
     } catch (e) { setErr(e); }
@@ -515,8 +534,15 @@ function PlanSheet({ plan, onClose, onSaved }) {
   return (
     <Sheet open onClose={onClose} title={p._new ? 'New plan or pack' : p.name}>
       {p._new && <label>Short id (letters, numbers, dashes)<input value={p.id} onInput={up('id')} placeholder="exam-pack" /></label>}
+      <label>Paid through
+        <select value={p.provider || 'stripe'} onChange={up('provider')} disabled={!p._new}>
+          <option value="stripe">Stripe (students outside Pakistan)</option>
+          <option value="safepay">Safepay (students in Pakistan, rupees)</option>
+        </select>
+      </label>
+      {p.provider === 'safepay' && <p class="muted small">Safepay plans are one-off packs in rupees. Enter the price in paisa (Rs 1,500 = 150000). For a month of access, make a pack and call it a monthly pass: it never renews by itself.</p>}
       <label>Type
-        <select value={p.kind} onChange={up('kind')} disabled={!p._new}><option value="pack">Credit pack (one payment)</option><option value="subscription">Monthly plan</option></select>
+        <select value={p.provider === 'safepay' ? 'pack' : p.kind} onChange={up('kind')} disabled={!p._new || p.provider === 'safepay'}><option value="pack">Credit pack (one payment)</option><option value="subscription">Monthly plan</option></select>
       </label>
       <label>Name<input value={p.name} onInput={up('name')} maxLength={60} /></label>
       <label>Description<input value={p.description || ''} onInput={up('description')} maxLength={200} /></label>

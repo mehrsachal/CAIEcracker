@@ -149,6 +149,9 @@ async function callFn(name, body) {
 export const aiCheck = (body) => callFn('ai-mark', body);
 export const startCheckout = (planId) => callFn('billing', { action: 'checkout', plan_id: planId });
 export const openPortal = () => callFn('billing', { action: 'portal' });
+export const safepayCheckout = (planId) => callFn('safepay', { action: 'checkout', plan_id: planId });
+// Students in Pakistan pay in rupees through Safepay; everyone else pays through Stripe.
+export const inPakistan = (profile) => (profile?.timezone || deviceTimeZone()) === 'Asia/Karachi';
 export const adminUserAction = (body) => callFn('admin-users', body);
 
 export async function loadPlans() {
@@ -177,6 +180,7 @@ export const admin = {
   earnRules: async () => check(await sb.rpc('admin_earn_rules')),
   setEarnRules: async (v) => check(await sb.rpc('admin_set_earn_rules', { p_rules: v.rules, p_monthly: v.monthly_cap, p_lifetime: v.lifetime_cap, p_signup: v.signup, p_streak: v.streak })),
   ledger: async (days = 30) => check(await sb.rpc('admin_credit_ledger', { p_days: days, p_limit: 100 })),
+  setSafepayEnv: async (e) => check(await sb.rpc('admin_set_safepay_env', { p_env: e })),
   aiFlags: async () => check(await sb.rpc('admin_ai_flags', { p_limit: 50 })) || [],
   subjects: async () => check(await sb.rpc('admin_subjects')),
   analytics: async (days) => check(await sb.rpc('admin_analytics', { p_days: days })),
@@ -190,6 +194,7 @@ export const admin = {
 export const WEBHOOK_URL = `${SUPABASE_URL}/functions/v1/stripe-webhook`;
 
 export function money(cents, currency = 'usd') {
+  if (String(currency).toLowerCase() === 'pkr') return `Rs ${Math.round((cents || 0) / 100).toLocaleString('en-PK')}`;
   try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: currency.toUpperCase() }).format((cents || 0) / 100); }
   catch (_) { return `${((cents || 0) / 100).toFixed(2)} ${currency.toUpperCase()}`; }
 }

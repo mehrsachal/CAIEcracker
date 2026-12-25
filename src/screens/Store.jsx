@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { inviteLink, loadCreditHistory, loadEarnRules, loadMyInvite, loadPlans, money, openPortal, startCheckout } from '../api.js';
+import { inPakistan, inviteLink, loadCreditHistory, loadEarnRules, loadMyInvite, loadPlans, money, openPortal, safepayCheckout, startCheckout } from '../api.js';
 import { Btn, ErrorBox, Nib, Spinner } from '../ui.jsx';
 
 const KIND_LABEL = {
@@ -35,6 +35,12 @@ export function Store({ me, refreshMe }) {
   async function buy(plan) {
     setBusy(plan.id); setError(null);
     try {
+      if (plan.provider === 'safepay') {
+        const { url } = await safepayCheckout(plan.id);
+        if (url && /^https:\/\/(sandbox\.api|www)\.getsafepay\.com\//.test(url)) window.location.href = url;
+        else throw new Error('Could not open checkout.');
+        return;
+      }
       const { url } = await startCheckout(plan.id);
       if (url && /^https:\/\/checkout\.stripe\.com\//.test(url)) window.location.href = url;
       else throw new Error('Could not open checkout.');
@@ -49,8 +55,15 @@ export function Store({ me, refreshMe }) {
     } catch (e) { setError(e); setBusy(null); }
   }
 
-  const subs = (plans || []).filter((p) => p.kind === 'subscription' && p.active);
-  const packs = (plans || []).filter((p) => p.kind === 'pack' && p.active);
+  // Pakistan: rupee plans through Safepay. Elsewhere: Stripe. Students can switch if the guess is wrong.
+  const hasLocal = (plans || []).some((p) => p.provider === 'safepay' && p.active);
+  const [local, setLocal] = useState(null);
+  const useLocal = hasLocal && (local ?? inPakistan(me?.profile));
+  const provider = useLocal ? 'safepay' : 'stripe';
+  const ready = useLocal ? settings.safepay_ready : settings.stripe_ready;
+  const mine = (plans || []).filter((p) => (p.provider || 'stripe') === provider && p.active);
+  const subs = mine.filter((p) => p.kind === 'subscription');
+  const packs = mine.filter((p) => p.kind === 'pack');
   const cost = Number(settings.ai_cost_small ?? 1);
 
   return (
@@ -65,7 +78,7 @@ export function Store({ me, refreshMe }) {
       </section>
       {paid && <div class="card notice">Thanks! Your credits appear here within a few seconds.</div>}
       {error && <ErrorBox error={error} />}
-      {!settings.stripe_ready && <div class="card notice">Buying credits isn't switched on yet. You can still earn free credits from streaks.</div>}
+      {plans && !ready && <div class="card notice">Buying credits isn't switched on yet. You can still earn free credits below.</div>}
 
       {!plans ? <Spinner label="Loading plans…" /> : (
         <>
@@ -84,7 +97,7 @@ export function Store({ me, refreshMe }) {
                 <b>{p.name}</b>
                 <small class="muted">{p.credits} credits every month{p.description ? ` · ${p.description}` : ''}</small>
               </div>
-              <Btn disabled={!settings.stripe_ready || !!busy} onClick={() => buy(p)}>{busy === p.id ? 'Opening…' : `${money(p.price_cents, p.currency)}/mo`}</Btn>
+              <Btn disabled={!ready || !!busy} onClick={() => buy(p)}>{busy === p.id ? 'Opening…' : `${money(p.price_cents, p.currency)}/mo`}</Btn>
             </section>
           ))}
 
@@ -95,10 +108,11 @@ export function Store({ me, refreshMe }) {
                 <b>{p.name}</b>
                 <small class="muted">{p.credits} credits{p.description ? ` · ${p.description}` : ''}</small>
               </div>
-              <Btn kind="secondary" disabled={!settings.stripe_ready || !!busy} onClick={() => buy(p)}>{busy === p.id ? 'Opening…' : money(p.price_cents, p.currency)}</Btn>
+              <Btn kind="secondary" disabled={!ready || !!busy} onClick={() => buy(p)}>{busy === p.id ? 'Opening…' : money(p.price_cents, p.currency)}</Btn>
             </section>
           ))}
-          <p class="muted tiny center">Payments are handled securely by Stripe. Credits don't expire.</p>
+          <p class="muted tiny center">{useLocal ? 'Pay in rupees by card, bank account or wallet through Safepay.' : 'Payments are handled securely by Stripe.'} Credits don't expire.</p>
+          {hasLocal && <p class="center"><button class="link-btn" onClick={() => setLocal(!useLocal)}>{useLocal ? 'Not in Pakistan? See prices in dollars' : 'In Pakistan? Pay in rupees'}</button></p>}
         </>
       )}
 
