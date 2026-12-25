@@ -67,7 +67,7 @@ export function trapLine(q, extras) {
 
 /** Keyword bingo (B8): which of the part's keywords appear in the typed answer. Matching is loose on case, spaces and plurals. */
 export function bingo(keywords, text) {
-  const norm = (s) => ` ${String(s || '').toLowerCase().replace(/[^a-z0-9.%/^+-]+/g, ' ').replace(/\s+/g, ' ').trim()} `;
+  const norm = (s) => ` ${String(s || '').toLowerCase().replace(/[.,;:!?]+(?=\s|$)/g, ' ').replace(/[^a-z0-9.%/^+-]+/g, ' ').replace(/\s+/g, ' ').trim()} `;
   const t = norm(text);
   const list = (Array.isArray(keywords) ? keywords : []).map((k) => (typeof k === 'string' ? { word: k } : k)).filter((k) => k && k.word);
   return list.map((k) => {
