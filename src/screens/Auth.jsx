@@ -48,8 +48,10 @@ export function Auth() {
   return (
     <div class="auth">
       <div class="auth-hero">
-        <div class="logo-mark">CC</div>
-        <h1>CAIE Cracker</h1>
+        <picture class="brand-logo">
+          <source srcset="./logo-dark.svg" media="(prefers-color-scheme: dark)" />
+          <img src="./logo-light.svg" alt="CAIE Cracker" width="280" height="80" />
+        </picture>
         <p class="muted">Bite-sized A Level past-paper practice for Physics, Chemistry and Maths.</p>
       </div>
       <form class="card auth-card" onSubmit={submit}>

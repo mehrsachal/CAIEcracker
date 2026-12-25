@@ -509,3 +509,7 @@ h1, h2 { letter-spacing: -.01em; }
 .map-dot { fill: var(--series-1); fill-opacity: .75; stroke: var(--card); stroke-width: 2; }
 .cost-settings { display: grid; gap: 8px; margin-top: 10px; }
 .cost-settings label { display: grid; gap: 4px; font-size: .85rem; font-weight: 700; }
+.brand-logo img { width: min(280px, 80vw); height: auto; display: block; margin: 0 auto 6px; }
+[data-theme="dark"] .brand-logo img { content: url(./logo-dark.svg); }
+.brand-bar { display: flex; align-items: center; gap: 8px; margin: 0 2px 10px; font-weight: 900; letter-spacing: -.01em; }
+.brand-bar img { border-radius: 8px; }

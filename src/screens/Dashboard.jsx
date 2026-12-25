@@ -25,6 +25,7 @@ export function Dashboard({ me, profile, stats, ready, topics, onStart, openSubj
 
   return (
     <div class="screen dashboard">
+      <div class="brand-bar"><img src="./icon.svg" alt="" width="28" height="28" /><b>CAIE Cracker</b></div>
       <section class="hello">
         <div>
           <p class="muted small">{greeting()}{name ? ',' : ''}</p>
