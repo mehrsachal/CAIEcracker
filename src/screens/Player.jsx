@@ -421,6 +421,36 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resu
     if (window.confirm(usedAi ? 'Leave now? You can resume this from Home for the next few hours. AI checks you used are already paid for.' : 'Leave now? You can resume this from Home for the next few hours.')) onExit();
   }
 
+  // Keyboard: A-D or 1-4 pick an option, Enter checks or continues, arrows move between questions in a paper.
+  const keys = useRef({});
+  keys.current = { q, answer, result, deferred, phase, i, total, check, next, setAnswer, recordTime, setI };
+  useEffect(() => {
+    const onKey = (e) => {
+      const k = keys.current;
+      if (!k.q || k.phase !== 'play' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = (e.target && e.target.tagName) || '';
+      const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable);
+      if (document.querySelector('.sheet, .viewer')) return;
+      if (!typing && k.q.answer_type === 'mcq' && !(k.result && !k.deferred)) {
+        const map = { a: 'A', b: 'B', c: 'C', d: 'D', 1: 'A', 2: 'B', 3: 'C', 4: 'D' };
+        const opt = map[e.key.toLowerCase()];
+        if (opt) { e.preventDefault(); k.setAnswer({ option: opt }); return; }
+      }
+      if (e.key === 'Enter' && !(typing && tag === 'TEXTAREA')) {
+        if (!k.deferred && !k.result && hasAnswer(k.q, k.answer)) { e.preventDefault(); k.check(); }
+        else if (!k.deferred && k.result) { e.preventDefault(); k.next(); }
+        else if (k.deferred && !typing && k.i + 1 < k.total) { e.preventDefault(); k.recordTime(); k.setI(k.i + 1); }
+        return;
+      }
+      if (k.deferred && !typing && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+        const to = k.i + (e.key === 'ArrowRight' ? 1 : -1);
+        if (to >= 0 && to < k.total) { e.preventDefault(); k.recordTime(); k.setI(to); }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   if (phase === 'mark') {
     return <MarkPhase questions={questions} answers={answers} ticks={ticks} setTicks={setTicks} marksFor={marksFor}
       ai={ai} setAiFor={setAiFor} me={me} onCredits={onCredits} aiOn={aiOn}
@@ -454,7 +484,7 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resu
           ))}
         </div>
       )}
-      <div class="player-body">
+      <div class={`player-body ${!deferred && result ? 'split' : ''}`}>
         {cfg.title && i === 0 && !result && <p class="lesson-title">{cfg.title}</p>}
         <QuestionCard q={q} value={answer} onChange={setAnswer} locked={!deferred && !!result} paper={deferred} />
         {!deferred && result && (
@@ -482,6 +512,7 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resu
         {error && <p class="form-error">Couldn't save: {String(error.message || error)}</p>}
       </div>
 
+      <p class="kbd-hint">{q.answer_type === 'mcq' ? 'Keys: A–D to pick, ' : ''}Enter to {deferred ? 'go to the next question' : 'check and continue'}{deferred ? ', ← → to move' : ''}</p>
       {!deferred && !result && (
         <div class="footer">
           <Btn kind="ghost" onClick={() => { recordTime(); setChecked({ ...checked, [pid]: { auto: isAuto(q), marks: 0, correct: false, skipped: true } }); }}>Skip</Btn>

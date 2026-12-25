@@ -219,12 +219,14 @@ function Home({ user }) {
         {route === 'store' && <Store me={me} refreshMe={refreshMe} />}
         {route === 'admin' && <Admin me={me} />}
       </main>
-      <nav class="tabs">
+      <nav class="tabs" aria-label="Main">
+        <div class="side-brand"><img src="./icon.svg" alt="" width="34" height="34" /><b>CAIE Cracker</b></div>
         {TABS.map((t) => (
           <button class={`tab ${route === t.id || (t.id === 'profile' && (route === 'store' || route === 'admin')) ? 'on' : ''}`} onClick={() => go(t.id)} aria-current={route === t.id ? 'page' : undefined}>
             <span class="tab-icon">{t.icon}</span><span>{t.label}</span>
           </button>
         ))}
+        {me?.is_admin && <button class={`tab side-only ${route === 'admin' ? 'on' : ''}`} onClick={() => go('admin')}><span class="tab-icon">🛠️</span><span>Admin</span></button>}
       </nav>
     </div>
   );
