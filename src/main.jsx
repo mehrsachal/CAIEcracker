@@ -2,7 +2,7 @@ import { render } from 'preact';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import 'katex/dist/katex.min.css';
 import './styles.css';
-import { loadPaper, loadProfile, loadQuestions, loadReadyCounts, loadStats, loadTopics, sb } from './api.js';
+import { deviceTimeZone, loadMe, loadPaper, loadQuestions, loadReadyCounts, loadStats, loadTopics, saveProfile, sb } from './api.js';
 import { ErrorBox, Spinner } from './ui.jsx';
 import { Auth, NewPassword } from './screens/Auth.jsx';
 import { Learn, TopBar } from './screens/Learn.jsx';
@@ -11,6 +11,8 @@ import { Papers } from './screens/Papers.jsx';
 import { Player, Results } from './screens/Player.jsx';
 import { Profile } from './screens/Profile.jsx';
 import { Progress } from './screens/Progress.jsx';
+import { Store } from './screens/Store.jsx';
+import { Admin } from './screens/Admin.jsx';
 
 document.documentElement.dataset.theme = localStorage.getItem('cc.theme') || 'light';
 
@@ -31,7 +33,8 @@ function useHashRoute() {
     return () => window.removeEventListener('hashchange', f);
   }, []);
   const go = useCallback((r) => { window.location.hash = `/${r}`; }, []);
-  return [TABS.some((t) => t.id === route) ? route : 'home', go];
+  const known = TABS.some((t) => t.id === route) || route === 'store' || route === 'admin';
+  return [known ? route : 'home', go];
 }
 
 function App() {
@@ -57,6 +60,7 @@ function Home({ user }) {
   const [topics, setTopics] = useState(null);
   const [ready, setReady] = useState([]);
   const [profile, setProfile] = useState(null);
+  const [me, setMe] = useState(null);
   const [stats, setStats] = useState(null);
   const [error, setError] = useState(null);
   const [play, setPlay] = useState(null); // {cfg, questions}
@@ -65,10 +69,17 @@ function Home({ user }) {
 
   const setSubject = (c) => { localStorage.setItem('cc.subject', c); setSubjectState(c); };
 
+  const refreshMe = useCallback(async () => {
+    try { const m = await loadMe(); setMe(m); setProfile(m.profile); } catch (_) { /* keep old */ }
+  }, []);
+  const setCredits = (n) => setMe((m) => (m ? { ...m, credits: n } : m));
+
   const refresh = useCallback(async () => {
     try {
-      const [s, p] = await Promise.all([loadStats(null), loadProfile(user)]);
-      setStats(s); setProfile(p);
+      const [s, m] = await Promise.all([loadStats(null), loadMe()]);
+      setStats(s); setMe(m); setProfile(m.profile);
+      const tz = deviceTimeZone();
+      if (tz && m.profile && m.profile.timezone !== tz) saveProfile(user, { timezone: tz }).then(setProfile).catch(() => {});
     } catch (e) { setError(e); }
   }, [user]);
 
@@ -105,13 +116,13 @@ function Home({ user }) {
       const okp = (qs || []).filter((q) => q && Array.isArray(q.stem_blocks) && q.stem_blocks.length);
       if (!okp.length) throw new Error('This paper has no questions ready yet.');
       qs.splice(0, qs.length, ...okp);
-      setPlay({ cfg: { mode: 'paper', subject, paperCode: p.paper_code, title: p.cie_code }, questions: qs });
+      setPlay({ cfg: { mode: 'paper', subject, paperCode: p.paper_code, title: p.cie_code, durationMin: p.duration_min || null }, questions: qs });
     } catch (e) { setError(e); } finally { setLoadingPlay(false); }
   }
 
   if (play) {
-    return <Player cfg={play.cfg} questions={play.questions} onExit={() => setPlay(null)}
-      onFinished={(d) => { setPlay(null); setResult(d); setProfile(d.res.profile); refresh(); }} />;
+    return <Player cfg={play.cfg} questions={play.questions} me={me} onCredits={setCredits} onExit={() => { setPlay(null); refreshMe(); }}
+      onFinished={(d) => { setPlay(null); setResult(d); setProfile(d.res.profile); if (d.res.credits != null) setCredits(d.res.credits); refresh(); }} />;
   }
   if (result) {
     return <Results data={result} onDone={() => { setResult(null); window.scrollTo(0, 0); }} onRetry={() => { const c = result.cfg; setResult(null); start(c); }} />;
@@ -120,20 +131,22 @@ function Home({ user }) {
 
   return (
     <div class="app">
-      {route !== 'home' && route !== 'profile' && <TopBar subject={subject} setSubject={setSubject} profile={profile} stats={stats} />}
+      {!['home', 'profile', 'store', 'admin'].includes(route) && <TopBar subject={subject} setSubject={setSubject} profile={profile} stats={stats} />}
       <main>
         {error && <ErrorBox error={error} />}
         {loadingPlay && <div class="overlay"><Spinner label="Getting your questions…" /></div>}
-        {route === 'home' && <Dashboard profile={profile} stats={stats} ready={ready} topics={topics} onStart={start} setSubject={setSubject}
+        {route === 'home' && <Dashboard me={me} profile={profile} stats={stats} ready={ready} topics={topics} onStart={start} setSubject={setSubject}
           openSubject={(c) => { setSubject(c); go('learn'); }} />}
         {route === 'learn' && <Learn subject={subject} topics={topics} ready={ready} stats={stats} profile={profile} onStart={start} go={go} />}
         {route === 'papers' && <Papers subject={subject} stats={stats} onStartPaper={startPaper} />}
         {route === 'progress' && <Progress subject={subject} stats={stats} topics={topics} ready={ready} profile={profile} onStart={start} />}
-        {route === 'profile' && <Profile user={user} profile={profile} setProfile={setProfile} />}
+        {route === 'profile' && <Profile user={user} profile={profile} setProfile={setProfile} me={me} go={go} />}
+        {route === 'store' && <Store me={me} refreshMe={refreshMe} />}
+        {route === 'admin' && <Admin me={me} />}
       </main>
       <nav class="tabs">
         {TABS.map((t) => (
-          <button class={`tab ${route === t.id ? 'on' : ''}`} onClick={() => go(t.id)} aria-current={route === t.id ? 'page' : undefined}>
+          <button class={`tab ${route === t.id || (t.id === 'profile' && (route === 'store' || route === 'admin')) ? 'on' : ''}`} onClick={() => go(t.id)} aria-current={route === t.id ? 'page' : undefined}>
             <span class="tab-icon">{t.icon}</span><span>{t.label}</span>
           </button>
         ))}

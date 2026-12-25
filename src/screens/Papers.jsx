@@ -29,7 +29,7 @@ export function Papers({ subject, stats, onStartPaper }) {
   return (
     <div class="screen papers">
       <h2>{s.name} full papers</h2>
-      <p class="muted small">{readyCount} papers ready to sit, newest first. Timed at 1.25 minutes per mark.</p>
+      <p class="muted small">{readyCount} papers ready to sit, newest first. Timed like the real exam.</p>
       <div class="chips">
         <button class={`chip ${comp == null ? 'on' : ''}`} onClick={() => setComp(null)}>All papers</button>
         {Object.entries(PAPERS[subject] || {}).map(([c, label]) => (
@@ -62,7 +62,8 @@ export function Papers({ subject, stats, onStartPaper }) {
               <div class="paper-head">
                 <div>
                   <b>{p.cie_code}</b>
-                  <small class="muted">{(PAPERS[subject]?.[p.component] || `Paper ${p.component}`)} · {p.session_label} {p.year} · {p.total_marks || '?'} marks</small>
+                  <small class="muted">{p.component_name ? `Paper ${p.component} · ${p.component_name}` : (PAPERS[subject]?.[p.component] || `Paper ${p.component}`)} · {p.session_label} {p.year} · {p.total_marks || '?'} marks{p.duration_min ? ` · ${Math.floor(p.duration_min / 60) ? `${Math.floor(p.duration_min / 60)} h ` : ''}${p.duration_min % 60 ? `${p.duration_min % 60} min` : ''}` : ''}</small>
+                  {(subject !== '9709' && p.component === 3) && <small class="muted">Practical exam: practise the analysis questions.</small>}
                 </div>
                 {last && <span class="chip small ok">{Math.round((Number(last.marks_awarded) / Number(last.marks_max || 1)) * 100)}%</span>}
               </div>

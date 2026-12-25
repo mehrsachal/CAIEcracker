@@ -1,0 +1,401 @@
+import { useEffect, useState } from 'preact/hooks';
+import { WEBHOOK_URL, admin, adminUserAction, money } from '../api.js';
+import { Btn, ErrorBox, Sheet, Spinner } from '../ui.jsx';
+
+const TABS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'users', label: 'Users' },
+  { id: 'payments', label: 'Payments' },
+  { id: 'ai', label: 'AI marking' },
+  { id: 'settings', label: 'Settings' },
+];
+
+const when = (t) => (t ? new Date(t).toLocaleString() : '—');
+const day = (t) => (t ? new Date(t).toLocaleDateString() : '—');
+
+function useLoad(fn, deps = []) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  const reload = async () => { setError(null); try { setData(await fn()); } catch (e) { setError(e); } };
+  useEffect(() => { reload(); }, deps);
+  return [data, error, reload, setData];
+}
+
+export function Admin({ me }) {
+  const [tab, setTab] = useState('overview');
+  if (!me?.is_admin) return <div class="screen"><div class="card">This page is for admins.</div></div>;
+  return (
+    <div class="screen admin">
+      <h2>Admin</h2>
+      <div class="chips admin-tabs">
+        {TABS.map((t) => <button class={`chip ${tab === t.id ? 'on' : ''}`} onClick={() => setTab(t.id)}>{t.label}</button>)}
+      </div>
+      {tab === 'overview' && <Overview />}
+      {tab === 'users' && <Users me={me} />}
+      {tab === 'payments' && <Payments />}
+      {tab === 'ai' && <AiSettings />}
+      {tab === 'settings' && <AppSettings />}
+    </div>
+  );
+}
+
+function Overview() {
+  const [o, error, reload] = useLoad(admin.overview);
+  if (error) return <ErrorBox error={error} onRetry={reload} />;
+  if (!o) return <Spinner />;
+  const rev = Object.entries(o.revenue_30d || {}).map(([c, v]) => money(v, c)).join(' + ') || money(0);
+  const tiles = [
+    ['Users', o.users], ['New this week', o.new_7d], ['Active this week', o.active_7d], ['Sessions this week', o.sessions_7d],
+    ['Subscribers', o.subscribers], ['Revenue, 30 days', rev], ['AI checks this week', o.ai_checks_7d],
+    ['AI checks failed', o.ai_failed_7d], ['Credits unspent', o.credits_outstanding],
+  ];
+  return (
+    <>
+      <div class="admin-tiles">{tiles.map(([k, v]) => <div class="stat-tile"><b>{v}</b><small>{k}</small></div>)}</div>
+      <p class="muted small">AI tokens this week: {(o.ai_tokens_7d?.input || 0).toLocaleString()} in, {(o.ai_tokens_7d?.output || 0).toLocaleString()} out.</p>
+    </>
+  );
+}
+
+function Users({ me }) {
+  const [q, setQ] = useState('');
+  const [search, setSearch] = useState('');
+  const [data, error, reload] = useLoad(() => admin.users(search), [search]);
+  const [sel, setSel] = useState(null);
+  const [creating, setCreating] = useState(false);
+  return (
+    <>
+      <form class="row-btns" onSubmit={(e) => { e.preventDefault(); setSearch(q); }}>
+        <input type="search" placeholder="Search by email or name" value={q} onInput={(e) => setQ(e.target.value)} />
+        <Btn kind="secondary" type="submit">Search</Btn>
+      </form>
+      <Btn kind="soft" class="block" onClick={() => setCreating(true)}>+ Add a user</Btn>
+      {error && <ErrorBox error={error} onRetry={reload} />}
+      {!data ? <Spinner /> : (
+        <>
+          <p class="muted small">{data.total} user{data.total === 1 ? '' : 's'}</p>
+          <ul class="admin-list">
+            {data.users.map((u) => (
+              <li onClick={() => setSel(u)}>
+                <div>
+                  <b>{u.display_name || u.email}</b>{u.is_admin && <span class="chip small ok">admin</span>}{u.banned && <span class="chip small d5">blocked</span>}
+                  <br /><small class="muted">{u.email} · joined {day(u.created_at)}</small>
+                </div>
+                <div class="right"><b>{u.credits}</b><small class="muted">credits</small></div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <UserSheet user={sel} me={me} onClose={() => setSel(null)} onChanged={() => { reload(); }} />
+      <CreateUserSheet open={creating} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); reload(); }} />
+    </>
+  );
+}
+
+function UserSheet({ user, me, onClose, onChanged }) {
+  const [detail, setDetail] = useState(null);
+  const [amount, setAmount] = useState('10');
+  const [note, setNote] = useState('');
+  const [msg, setMsg] = useState(null);
+  const [err, setErr] = useState(null);
+  const [confirmDel, setConfirmDel] = useState('');
+  const [u, setU] = useState(user);
+  useEffect(() => {
+    setU(user); setDetail(null); setMsg(null); setErr(null); setConfirmDel('');
+    if (user) admin.user(user.id).then(setDetail).catch(setErr);
+  }, [user?.id]);
+  if (!user || !u) return null;
+  const self = u.id === me?.profile?.user_id;
+
+  const act = async (fn, okMsg) => {
+    setErr(null); setMsg(null);
+    try { await fn(); setMsg(okMsg); onChanged(); admin.user(u.id).then(setDetail).catch(() => {}); } catch (e) { setErr(e); }
+  };
+  async function grant(sign) {
+    const n = Math.trunc(Number(amount)) * sign;
+    if (!n) { setErr(new Error('Enter a number of credits.')); return; }
+    await act(async () => { const r = await admin.grant(u.id, n, note); setU({ ...u, credits: r.credits }); }, sign > 0 ? `Added ${Math.abs(n)} credits.` : `Removed ${Math.abs(n)} credits.`);
+  }
+  return (
+    <Sheet open={!!user} onClose={onClose} title={u.display_name || u.email}>
+      <p class="muted small">{u.email}<br />Joined {day(u.created_at)} · last sign-in {when(u.last_sign_in_at)}<br />
+        {u.xp || 0} XP · {u.sessions} sessions · {u.ai_checks} AI checks{u.sub_status ? ` · plan: ${u.sub_plan} (${u.sub_status})` : ''}</p>
+      <section class="card">
+        <p><b>{u.credits}</b> credits</p>
+        <div class="row-btns">
+          <input type="number" min="1" max="100000" value={amount} onInput={(e) => setAmount(e.target.value)} aria-label="Credits" />
+          <Btn onClick={() => grant(1)}>Add</Btn>
+          <Btn kind="ghost" onClick={() => grant(-1)}>Remove</Btn>
+        </div>
+        <input placeholder="Note (optional, the user sees it)" value={note} onInput={(e) => setNote(e.target.value)} maxLength={200} />
+      </section>
+      {msg && <p class="form-ok">{msg}</p>}
+      {err && <p class="form-error">{String(err.message || err)}</p>}
+      <section class="card admin-actions">
+        {!self && <Btn kind="secondary" class="block" onClick={() => act(() => admin.setAdmin(u.id, !u.is_admin).then(() => setU({ ...u, is_admin: !u.is_admin })), u.is_admin ? 'Admin access removed.' : 'Made an admin.')}>{u.is_admin ? 'Remove admin access' : 'Make admin'}</Btn>}
+        <Btn kind="secondary" class="block" onClick={() => act(() => adminUserAction({ action: 'reset_password', user_id: u.id }), 'Password reset email sent.')}>Send password reset email</Btn>
+        {!self && <Btn kind="secondary" class="block" onClick={() => act(() => adminUserAction({ action: u.banned ? 'unblock' : 'block', user_id: u.id }).then(() => setU({ ...u, banned: !u.banned })), u.banned ? 'User unblocked.' : 'User blocked. They can no longer sign in.')}>{u.banned ? 'Unblock user' : 'Block user'}</Btn>}
+      </section>
+      {!self && (
+        <details class="card danger-zone">
+          <summary>Delete this user</summary>
+          <p class="small">This permanently deletes the account, progress and credits. Type their email to confirm.</p>
+          <input value={confirmDel} onInput={(e) => setConfirmDel(e.target.value)} placeholder={u.email} />
+          <Btn kind="danger" class="block" disabled={confirmDel.trim().toLowerCase() !== (u.email || '').toLowerCase()}
+            onClick={() => act(() => adminUserAction({ action: 'delete', user_id: u.id, confirm_email: confirmDel.trim() }).then(onClose), 'User deleted.')}>Delete permanently</Btn>
+        </details>
+      )}
+      {detail ? (
+        <>
+          <h4>Credit history</h4>
+          <ul class="history small">{detail.ledger.map((l) => <li><span>{l.note || l.kind}<br /><small class="muted">{when(l.created_at)}{l.actor_email ? ` · by ${l.actor_email}` : ''}</small></span><b class={l.delta > 0 ? 'plus' : 'minus'}>{l.delta > 0 ? '+' : ''}{l.delta}</b></li>)}</ul>
+          {detail.payments.length > 0 && <><h4>Payments</h4><ul class="history small">{detail.payments.map((p) => <li><span>{p.plan_id} · {p.credits} credits<br /><small class="muted">{when(p.created_at)}</small></span><b>{money(p.amount_cents, p.currency || 'usd')}</b></li>)}</ul></>}
+          {detail.sessions.length > 0 && <><h4>Recent practice</h4><ul class="history small">{detail.sessions.map((s) => <li><span>{s.mode} · {s.subject_code}{s.paper_code ? ` · ${s.paper_code}` : ''}<br /><small class="muted">{when(s.finished_at)}</small></span><b>{Number(s.marks_awarded)}/{Number(s.marks_max)}</b></li>)}</ul></>}
+        </>
+      ) : <Spinner />}
+    </Sheet>
+  );
+}
+
+function CreateUserSheet({ open, onClose, onCreated }) {
+  const [email, setEmail] = useState('');
+  const [name, setName] = useState('');
+  const [password, setPassword] = useState('');
+  const [credits, setCredits] = useState('0');
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  async function create() {
+    setErr(null); setBusy(true);
+    try {
+      await adminUserAction({ action: 'create', email, display_name: name, password: password || undefined, credits: Number(credits) || 0 });
+      setEmail(''); setName(''); setPassword(''); setCredits('0');
+      onCreated();
+    } catch (e) { setErr(e); } finally { setBusy(false); }
+  }
+  return (
+    <Sheet open={open} onClose={onClose} title="Add a user">
+      <label>Email<input type="email" value={email} onInput={(e) => setEmail(e.target.value)} /></label>
+      <label>Name<input value={name} onInput={(e) => setName(e.target.value)} maxLength={40} /></label>
+      <label>Password (leave empty to email them an invite)<input type="password" autoComplete="new-password" value={password} onInput={(e) => setPassword(e.target.value)} /></label>
+      <label>Starting credits<input type="number" min="0" max="100000" value={credits} onInput={(e) => setCredits(e.target.value)} /></label>
+      <p class="muted small">Invites use Supabase's email, which is limited to a few emails an hour until you set up your own email sender.</p>
+      {err && <p class="form-error">{String(err.message || err)}</p>}
+      <Btn class="block" disabled={busy || !email} onClick={create}>{busy ? 'Adding…' : 'Add user'}</Btn>
+    </Sheet>
+  );
+}
+
+function SecretField({ name, label, hint, meta, onSaved }) {
+  const [v, setV] = useState('');
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const set = meta?.[name];
+  async function save(value) {
+    setErr(null); setBusy(true);
+    try { const r = await admin.setSecret(name, value); setV(''); onSaved(r); } catch (e) { setErr(e); } finally { setBusy(false); }
+  }
+  return (
+    <div class="secret">
+      <p><b>{label}</b> {set ? <span class="chip small ok">saved · ends {set.last4}</span> : <span class="chip small ghost">not set</span>}</p>
+      {hint && <p class="muted small">{hint}</p>}
+      <div class="row-btns">
+        <input type="password" autoComplete="off" spellcheck={false} placeholder={set ? 'Paste a new value to replace it' : 'Paste it here'} value={v} onInput={(e) => setV(e.target.value)} />
+        <Btn disabled={busy || !v.trim()} onClick={() => save(v)}>Save</Btn>
+      </div>
+      {set && <button class="link small" onClick={() => window.confirm(`Remove the ${label}?`) && save('')}>Remove</button>}
+      {err && <p class="form-error small">{String(err.message || err)}</p>}
+    </div>
+  );
+}
+
+function SettingRow({ k, label, type = 'number', options, settings, onSaved, hint }) {
+  const cur = settings?.[k];
+  const [v, setV] = useState(cur ?? '');
+  const [err, setErr] = useState(null);
+  const [ok, setOk] = useState(false);
+  useEffect(() => { setV(cur ?? ''); }, [JSON.stringify(cur)]);
+  async function save() {
+    setErr(null); setOk(false);
+    let value = v;
+    if (type === 'number') value = Number(v);
+    if (type === 'bool') value = !!v;
+    if (type === 'json') { try { value = JSON.parse(v); } catch (_) { setErr(new Error('That is not valid JSON.')); return; } }
+    try { const r = await admin.setSetting(k, value); onSaved(r); setOk(true); } catch (e) { setErr(e); }
+  }
+  return (
+    <div class="setting-row">
+      <label>{label}
+        {type === 'bool' ? (
+          <select value={v ? '1' : ''} onChange={(e) => setV(e.target.value === '1')}><option value="1">On</option><option value="">Off</option></select>
+        ) : options ? (
+          <select value={v} onChange={(e) => setV(e.target.value)}>{options.map(([val, lab]) => <option value={val}>{lab}</option>)}</select>
+        ) : type === 'json' ? (
+          <input value={typeof v === 'string' ? v : JSON.stringify(v)} onInput={(e) => setV(e.target.value)} />
+        ) : (
+          <input type={type} value={v} onInput={(e) => setV(e.target.value)} />
+        )}
+      </label>
+      {hint && <p class="muted tiny">{hint}</p>}
+      <div class="row-btns"><Btn kind="secondary" onClick={save}>Save</Btn>{ok && <span class="form-ok small">Saved</span>}</div>
+      {err && <p class="form-error small">{String(err.message || err)}</p>}
+    </div>
+  );
+}
+
+function useSettings() {
+  const [s, error, reload, setS] = useLoad(admin.settings);
+  return [s, error, reload, setS];
+}
+
+function AiSettings() {
+  const [s, error, reload, setS] = useSettings();
+  const [checks, cErr, cReload] = useLoad(admin.aiChecks);
+  if (error) return <ErrorBox error={error} onRetry={reload} />;
+  if (!s) return <Spinner />;
+  return (
+    <>
+      <section class="card">
+        <SecretField name="anthropic_api_key" label="Anthropic API key" meta={s.secrets} onSaved={setS}
+          hint="Create a key in the Claude Console under API keys, then paste it here. It's stored encrypted and never shown again; only the last 4 characters are kept for reference." />
+      </section>
+      <section class="card">
+        <SettingRow k="ai_enabled" label="AI marking" type="bool" settings={s.settings} onSaved={setS} />
+        <SettingRow k="ai_model" label="Model" settings={s.settings} onSaved={setS} options={[
+          ['claude-opus-5-6', 'Claude Opus 5.6 (most accurate, recommended)'],
+          ['claude-sonnet-5-6', 'Claude Sonnet 5.6 (about half the cost)'],
+          ['claude-haiku-5-5', 'Claude Haiku 5.5 (cheapest, less reliable)'],
+        ]} hint="Opus 5.6 needs your Anthropic organisation to keep data for 30 days; if checks fail with that error, pick Sonnet 5.6." />
+        <SettingRow k="ai_effort" label="Thinking effort" settings={s.settings} onSaved={setS} options={[['low', 'Low'], ['medium', 'Medium (recommended)'], ['high', 'High'], ['xhigh', 'Extra high']]} />
+        <SettingRow k="ai_cost_small" label="Credits per check" settings={s.settings} onSaved={setS} />
+        <SettingRow k="ai_cost_large" label="Credits per check on long questions" settings={s.settings} onSaved={setS} />
+        <SettingRow k="ai_large_marks" label="A long question is worth at least (marks)" settings={s.settings} onSaved={setS} />
+        <SettingRow k="ai_hourly_limit" label="Most checks one user can run per hour" settings={s.settings} onSaved={setS} />
+      </section>
+      <h3 class="section-title">Recent AI checks</h3>
+      {cErr && <ErrorBox error={cErr} onRetry={cReload} />}
+      {!checks ? <Spinner /> : (
+        <ul class="admin-list small">
+          {checks.length === 0 && <li class="muted">None yet.</li>}
+          {checks.map((c) => (
+            <li>
+              <div><b>{c.code}</b> · {c.status}{c.error ? ` (${c.error})` : ''}<br /><small class="muted">{c.email} · {when(c.created_at)} · {c.model || ''}</small></div>
+              <div class="right"><b>{c.marks_awarded ?? '–'}/{c.marks_max}</b><small class="muted">{(c.input_tokens || 0) + (c.output_tokens || 0)} tok</small></div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function Payments() {
+  const [s, error, reload, setS] = useSettings();
+  const [plans, pErr, pReload] = useLoad(() => import('../api.js').then((m) => m.loadPlans()));
+  const [pays, payErr, payReload] = useLoad(admin.payments);
+  const [edit, setEdit] = useState(null);
+  if (error) return <ErrorBox error={error} onRetry={reload} />;
+  if (!s) return <Spinner />;
+  const ready = s.secrets?.stripe_secret_key && s.secrets?.stripe_webhook_secret;
+  return (
+    <>
+      <section class="card">
+        <p><b>Stripe</b> {ready ? <span class="chip small ok">connected</span> : <span class="chip small ghost">not set up</span>}</p>
+        <ol class="small setup-steps">
+          <li>In Stripe, open Developers, then API keys. Copy the secret key (sk_test_… while testing, sk_live_… when you go live) and save it below.</li>
+          <li>In Stripe, open Developers, then Webhooks, and add an endpoint with this URL:<br /><code class="copy">{WEBHOOK_URL}</code></li>
+          <li>Choose these events: checkout.session.completed, checkout.session.async_payment_succeeded, invoice.paid, customer.subscription.created, customer.subscription.updated, customer.subscription.deleted.</li>
+          <li>Copy the endpoint's signing secret (whsec_…) and save it below.</li>
+          <li>For "Manage plan" to work, turn on the customer portal in Stripe under Settings, Billing, Customer portal.</li>
+        </ol>
+        <SecretField name="stripe_secret_key" label="Stripe secret key" meta={s.secrets} onSaved={setS} />
+        <SecretField name="stripe_webhook_secret" label="Webhook signing secret" meta={s.secrets} onSaved={setS} />
+        <SettingRow k="currency" label="Currency for new plans" type="text" settings={s.settings} onSaved={setS} hint="Three-letter code, like usd, gbp or pkr." />
+      </section>
+
+      <h3 class="section-title">Plans and credit packs</h3>
+      {pErr && <ErrorBox error={pErr} onRetry={pReload} />}
+      {!plans ? <Spinner /> : (
+        <ul class="admin-list">
+          {plans.map((p) => (
+            <li onClick={() => setEdit(p)}>
+              <div><b>{p.name}</b>{!p.active && <span class="chip small ghost">hidden</span>}<br /><small class="muted">{p.kind === 'subscription' ? 'Monthly plan' : 'Pack'} · {p.credits} credits</small></div>
+              <div class="right"><b>{money(p.price_cents, p.currency)}</b><small class="muted">{p.kind === 'subscription' ? 'per month' : 'once'}</small></div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Btn kind="soft" class="block" onClick={() => setEdit({ id: '', kind: 'pack', name: '', credits: 10, price_cents: 300, currency: s.settings.currency || 'usd', active: true, sort: 10, _new: true })}>+ Add a plan or pack</Btn>
+      <PlanSheet plan={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); pReload(); }} />
+
+      <h3 class="section-title">Recent payments</h3>
+      {payErr && <ErrorBox error={payErr} onRetry={payReload} />}
+      {!pays ? <Spinner /> : (
+        <ul class="admin-list small">
+          {pays.length === 0 && <li class="muted">None yet.</li>}
+          {pays.map((p) => <li><div><b>{p.email}</b><br /><small class="muted">{p.plan_id} · {p.credits} credits · {when(p.created_at)}</small></div><div class="right"><b>{money(p.amount_cents, p.currency || 'usd')}</b></div></li>)}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function PlanSheet({ plan, onClose, onSaved }) {
+  const [p, setP] = useState(plan);
+  const [err, setErr] = useState(null);
+  useEffect(() => { setP(plan); setErr(null); }, [plan]);
+  if (!plan || !p) return null;
+  const up = (k) => (e) => setP({ ...p, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+  async function save() {
+    setErr(null);
+    const id = (p.id || p.name).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+    try {
+      const { _new, created_at, updated_at, ...rest } = p;
+      await admin.savePlan({
+        ...rest, id, credits: Math.trunc(Number(p.credits)), price_cents: Math.round(Number(p.price_cents)),
+        sort: Math.trunc(Number(p.sort) || 0), stripe_price_id: (p.stripe_price_id || '').trim() || null,
+        description: (p.description || '').trim() || null, currency: (p.currency || 'usd').toLowerCase(),
+      });
+      onSaved();
+    } catch (e) { setErr(e); }
+  }
+  async function remove() {
+    if (!window.confirm('Delete this plan? People who already bought it keep their credits. A subscriber keeps paying until they cancel in Stripe.')) return;
+    try { await admin.deletePlan(p.id); onSaved(); } catch (e) { setErr(e); }
+  }
+  return (
+    <Sheet open onClose={onClose} title={p._new ? 'New plan or pack' : p.name}>
+      {p._new && <label>Short id (letters, numbers, dashes)<input value={p.id} onInput={up('id')} placeholder="exam-pack" /></label>}
+      <label>Type
+        <select value={p.kind} onChange={up('kind')} disabled={!p._new}><option value="pack">Credit pack (one payment)</option><option value="subscription">Monthly plan</option></select>
+      </label>
+      <label>Name<input value={p.name} onInput={up('name')} maxLength={60} /></label>
+      <label>Description<input value={p.description || ''} onInput={up('description')} maxLength={200} /></label>
+      <label>Credits {p.kind === 'subscription' ? 'every month' : ''}<input type="number" min="1" value={p.credits} onInput={up('credits')} /></label>
+      <label>Price in cents (for example 800 = 8.00)<input type="number" min="50" value={p.price_cents} onInput={up('price_cents')} /></label>
+      <p class="muted small">Shown as {money(Number(p.price_cents) || 0, p.currency || 'usd')}{p.kind === 'subscription' ? ' per month' : ''}.</p>
+      <label>Currency<input value={p.currency} onInput={up('currency')} maxLength={3} /></label>
+      <label>Stripe price id (optional, price_…)<input value={p.stripe_price_id || ''} onInput={up('stripe_price_id')} /></label>
+      <label>Order on the page<input type="number" value={p.sort} onInput={up('sort')} /></label>
+      <label class="toggle"><input type="checkbox" checked={p.active} onChange={up('active')} /> Show to students</label>
+      <p class="muted tiny">Changing the price of a monthly plan only affects new subscribers.</p>
+      {err && <p class="form-error">{String(err.message || err)}</p>}
+      <Btn class="block" onClick={save}>Save</Btn>
+      {!p._new && <Btn kind="ghost" class="block" onClick={remove}>Delete</Btn>}
+    </Sheet>
+  );
+}
+
+function AppSettings() {
+  const [s, error, reload, setS] = useSettings();
+  if (error) return <ErrorBox error={error} onRetry={reload} />;
+  if (!s) return <Spinner />;
+  return (
+    <section class="card">
+      <SettingRow k="signup_credits" label="Free credits for new students" settings={s.settings} onSaved={setS} />
+      <SettingRow k="streak_rewards" label="Streak rewards (days: credits)" type="json" settings={s.settings} onSaved={setS} hint='For example {"7": 2, "30": 5, "100": 10}' />
+      <SettingRow k="reward_monthly_cap" label="Most free credits one student can earn a month" settings={s.settings} onSaved={setS} />
+      <SettingRow k="app_url" label="App address (used after checkout)" type="text" settings={s.settings} onSaved={setS} />
+    </section>
+  );
+}

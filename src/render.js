@@ -23,6 +23,8 @@ export function md(text, inline = false) {
   let s = String(text ?? '');
   s = s.replace(/\$\$([\s\S]+?)\$\$/g, (_, t) => { store.push([t, true]); return `KTXPH${store.length - 1}X`; });
   s = s.replace(/(^|[^\\])\$([^$\n]+?)\$/g, (_, pre, t) => { store.push([t, false]); return `${pre}KTXPH${store.length - 1}X`; });
+  // bare chemistry outside $...$, e.g. \ce{H2O}
+  s = s.replace(/\\ce\{((?:[^{}]|\{[^{}]*\})*)\}/g, (m, t) => { store.push([`\\ce{${t}}`, false]); return `KTXPH${store.length - 1}X`; });
   s = s.replace(/\\\$/g, '$');
   let html = inline ? marked.parseInline(s) : marked.parse(s);
   html = DOMPurify.sanitize(html);
@@ -50,14 +52,24 @@ export function blockHtml(b) {
       const ratio = b.w && b.h ? ` style="aspect-ratio:${b.w}/${b.h}"` : '';
       // Scale scans by their width on the printed page so short lines aren't blown up.
       const page = b.role === 'ms_scan' ? 880 : 600;
-      const width = scan && b.w ? ` style="--fw:${Math.min(100, Math.round((b.w / page) * 100))}%"` : '';
-      return `<figure${width} class="b-img ${scan ? 'scan' : ''} ${b.role === 'ms_scan' ? 'ms-scan' : ''}" data-img="${escapeHtml(JSON.stringify({ bucket: b.bucket || null, path: b.path || null, asset: b.asset || null }))}"><div class="img-ph"${ratio}><span class="img-loading"></span></div><div class="img-alt" hidden>${escapeHtml(b.alt || 'Figure')}</div>${b.caption ? `<figcaption>${md(b.caption, true)}</figcaption>` : ''}</figure>`;
+      const width = b.w ? ` style="--fw:${Math.min(100, Math.round((b.w / (scan ? page : 700)) * 100))}%"` : '';
+      return `<figure${width} class="b-img ${scan ? 'scan' : 'figure'} ${b.role === 'ms_scan' ? 'ms-scan' : ''}" data-img="${escapeHtml(JSON.stringify({ bucket: b.bucket || null, path: b.path || null, asset: b.asset || null }))}"><div class="img-ph"${ratio}><span class="img-loading"></span></div><div class="img-alt" hidden>${escapeHtml(b.alt || 'Figure')}</div>${b.caption ? `<figcaption>${md(b.caption, true)}</figcaption>` : ''}</figure>`;
     }
     case 'ms_text':
       return '';
+    case 'list': {
+      const tag = b.ordered ? 'ol' : 'ul';
+      return `<${tag} class="b-list">${(b.items || []).map((x) => `<li>${md(x, true)}</li>`).join('')}</${tag}>`;
+    }
+    case 'answer':
+      return `<div class="b-answer"><span>${md(b.prefix || '', true)}</span><span class="b-answer-line"></span><span>${md(b.suffix || '', true)}</span></div>`;
     case 'ms_point':
+      return `<div class="b-ms-point"><span class="b-ms-md">${md(b.md, true)}</span>${b.mark ? `<span class="ms-code">${escapeHtml(b.mark)}</span>` : ''}</div>`;
     case 'ms_alt':
-      return `<div class="b-text">${md(b.md)}</div>`;
+    case 'ms_note':
+      return `<div class="b-ms-note">${md(b.md)}</div>`;
+    case 'ms_table':
+      return blockHtml({ ...b, type: 'table' });
     default:
       if (b.md) return `<div class="b-text">${md(b.md)}</div>`;
       return '';
@@ -67,4 +79,11 @@ export function blockHtml(b) {
 export function blocksHtml(blocks) {
   if (!Array.isArray(blocks)) return '';
   return blocks.map(blockHtml).join('');
+}
+
+// Converted parts carry src:"extracted"; their original page scans stay as fallback:true blocks.
+export function splitBlocks(blocks) {
+  const list = Array.isArray(blocks) ? blocks.filter(Boolean) : [];
+  if (!list.some((b) => b.src === 'extracted')) return { shown: list, original: [] };
+  return { shown: list.filter((b) => !b.fallback), original: list.filter((b) => b.fallback) };
 }

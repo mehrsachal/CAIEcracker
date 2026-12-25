@@ -68,15 +68,68 @@ export async function loadStats(subject = null) {
   return check(await sb.rpc('pp_my_stats', { p_subject: subject }));
 }
 
-export async function loadProfile(user) {
-  const rows = check(await sb.from('pp_profiles').select('*').eq('user_id', user.id).limit(1));
-  if (rows && rows[0]) return rows[0];
-  const name = user.user_metadata?.display_name || (user.email || '').split('@')[0];
-  return check(await sb.from('pp_profiles').upsert({ user_id: user.id, display_name: name }).select().single());
+export async function loadMe() {
+  return check(await sb.rpc('app_me'));
+}
+
+export async function loadProfile() {
+  return (await loadMe()).profile;
 }
 
 export async function saveProfile(user, patch) {
   return check(await sb.from('pp_profiles').update({ ...patch, updated_at: new Date().toISOString() }).eq('user_id', user.id).select().single());
+}
+
+export function deviceTimeZone() {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch (_) { return null; }
+}
+
+// Edge functions return {error:{code,message}} on failure; surface the friendly message.
+async function callFn(name, body) {
+  const { data, error } = await sb.functions.invoke(name, { body });
+  if (error) {
+    let payload = null;
+    try { payload = await error.context?.json?.(); } catch (_) { /* no body */ }
+    const err = new Error(payload?.error?.message || 'Something went wrong. Please try again.');
+    err.code = payload?.error?.code; err.credits = payload?.credits;
+    throw err;
+  }
+  return data;
+}
+
+export const aiCheck = (body) => callFn('ai-mark', body);
+export const startCheckout = (planId) => callFn('billing', { action: 'checkout', plan_id: planId });
+export const openPortal = () => callFn('billing', { action: 'portal' });
+export const adminUserAction = (body) => callFn('admin-users', body);
+
+export async function loadPlans() {
+  return check(await sb.from('pp_plans').select('*').order('sort').order('price_cents')) || [];
+}
+export async function loadCreditHistory() {
+  return check(await sb.rpc('app_credit_history', { p_limit: 30 })) || [];
+}
+
+// Admin RPCs (the server refuses them for anyone who is not an admin).
+export const admin = {
+  overview: async () => check(await sb.rpc('admin_overview')),
+  users: async (search, offset = 0) => check(await sb.rpc('admin_users', { p_search: search || null, p_limit: 50, p_offset: offset })),
+  user: async (id) => check(await sb.rpc('admin_user_detail', { p_user: id })),
+  grant: async (id, amount, note) => check(await sb.rpc('admin_grant_credits', { p_user: id, p_amount: amount, p_note: note })),
+  setAdmin: async (id, on) => check(await sb.rpc('admin_set_admin', { p_user: id, p_admin: on })),
+  settings: async () => check(await sb.rpc('admin_get_settings')),
+  setSetting: async (key, value) => check(await sb.rpc('admin_set_setting', { p_key: key, p_value: value })),
+  setSecret: async (name, value) => check(await sb.rpc('admin_set_secret', { p_name: name, p_value: value })),
+  payments: async () => check(await sb.rpc('admin_payments', { p_limit: 50 })) || [],
+  aiChecks: async () => check(await sb.rpc('admin_ai_checks', { p_limit: 50 })) || [],
+  savePlan: async (plan) => check(await sb.from('pp_plans').upsert({ ...plan, updated_at: new Date().toISOString() }).select().single()),
+  deletePlan: async (id) => check(await sb.from('pp_plans').delete().eq('id', id)),
+};
+
+export const WEBHOOK_URL = `${SUPABASE_URL}/functions/v1/stripe-webhook`;
+
+export function money(cents, currency = 'usd') {
+  try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: currency.toUpperCase() }).format((cents || 0) / 100); }
+  catch (_) { return `${((cents || 0) / 100).toFixed(2)} ${currency.toUpperCase()}`; }
 }
 
 export async function completeSession({ mode, subject, attempts, unitId = null, topicId = null, dmin = null, dmax = null, paperCode = null, startedAt = null }) {

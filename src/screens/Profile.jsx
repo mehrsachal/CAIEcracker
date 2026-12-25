@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { saveProfile, sb } from '../api.js';
 import { Btn } from '../ui.jsx';
 
-export function Profile({ user, profile, setProfile }) {
+export function Profile({ user, profile, setProfile, me, go }) {
   const [name, setName] = useState(profile?.display_name || '');
   const [goal, setGoal] = useState(profile?.daily_goal_xp || 30);
   const [msg, setMsg] = useState(null);
@@ -38,6 +38,10 @@ export function Profile({ user, profile, setProfile }) {
         </label>
         <Btn class="block" onClick={save}>Save</Btn>
         {msg && <p class="form-ok">{msg}</p>}
+      </section>
+      <section class="card menu">
+        <button class="menu-row" onClick={() => go('store')}><span>✨ Credits and plan</span><b>{me?.credits ?? 0} ›</b></button>
+        {me?.is_admin && <button class="menu-row" onClick={() => go('admin')}><span>🛠 Admin dashboard</span><b>›</b></button>}
       </section>
       <section class="card small muted">
         <p>XP: 2 per mark, plus 5 for each lesson (25 for a full paper) and 5 for a perfect score. Practise every day to keep your streak.</p>

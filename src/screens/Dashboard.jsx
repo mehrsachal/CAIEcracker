@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { SUBJECTS, localDate } from '../api.js';
-import { Bar, Btn, Ring } from '../ui.jsx';
+import { Bar, Btn, Nib, Ring } from '../ui.jsx';
 import { QuizSheet, countReady } from './Learn.jsx';
 import { weakSpots } from './Progress.jsx';
 
@@ -9,7 +9,7 @@ function greeting() {
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 }
 
-export function Dashboard({ profile, stats, ready, topics, onStart, openSubject, setSubject }) {
+export function Dashboard({ me, profile, stats, ready, topics, onStart, openSubject, setSubject }) {
   const [quizFor, setQuizFor] = useState(null);
   const today = (stats?.daily || []).find((d) => d.day === localDate());
   const todayXp = Number(today?.xp || 0);
@@ -31,10 +31,19 @@ export function Dashboard({ profile, stats, ready, topics, onStart, openSubject,
         </Ring>
       </section>
 
+      <section class="card nib-card">
+        <Nib size={64} mood={todayXp >= goal ? 'celebrate' : profile?.streak ? 'happy' : 'thinking'} />
+        <p>{todayXp >= goal ? `Daily goal done! ${profile?.streak || 1}-day streak and counting.`
+          : todayXp > 0 ? `${goal - todayXp} XP to go today. One more quiz should do it.`
+          : profile?.streak ? `Keep your ${profile.streak}-day streak alive with a quick quiz today.`
+          : 'Hi, I\'m Nib. Let\'s start with a quick quiz and find your weak spots.'}</p>
+      </section>
+
       <div class="stat-row">
         <div class="stat-tile"><span>🔥</span><b>{profile?.streak || 0}</b><small>day streak</small></div>
         <div class="stat-tile"><span>⚡</span><b>{profile?.xp || 0}</b><small>total XP</small></div>
         <div class="stat-tile"><span>🎯</span><b>{todayXp}/{goal}</b><small>today's XP</small></div>
+        <a class="stat-tile link-tile" href="#/store"><span>✨</span><b>{me?.credits ?? 0}</b><small>AI credits</small></a>
       </div>
 
       {last && (

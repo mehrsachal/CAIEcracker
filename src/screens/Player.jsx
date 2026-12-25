@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { completeSession, loadAsset, paperShort } from '../api.js';
+import { aiCheck, completeSession, loadAsset, paperShort } from '../api.js';
 import { answerText, autoMark, isAuto, msPoints } from '../marking.js';
-import { Blocks, Btn, Md, diffLabel } from '../ui.jsx';
+import { Blocks, Btn, Md, Nib, diffLabel } from '../ui.jsx';
 
 const markWeight = (b) => {
   const m = /([A-Z])(\d+)/.exec(b.mark || '');
@@ -20,7 +20,7 @@ export function hasAnswer(q, a) {
   if (!a) return false;
   if (q.answer_type === 'mcq') return !!a.option;
   if (q.answer_type === 'numeric') return String(a.value || '').trim() !== '';
-  return String(a.text || '').trim() !== '';
+  return String(a.text || '').trim() !== '' || !!a.paper;
 }
 
 function AnswerInput({ q, value, onChange, locked, paper }) {
@@ -58,11 +58,19 @@ function AnswerInput({ q, value, onChange, locked, paper }) {
     );
   }
   const sketch = ['graph', 'sketch', 'practical'].includes(t) || ['sketch', 'drawing'].includes(q.question_type);
+  const onPaper = !!value?.paper;
   return (
     <div class="written">
-      <p class="hint">{paper ? '✏️ Answer on paper or type it here. You mark it against the mark scheme at the end.' : sketch ? '✏️ Draw this on paper, then tap Check to see the mark scheme.' : '✏️ Work it out on paper or type it here, then tap Check to see the mark scheme.'}</p>
-      <textarea rows={3} placeholder="Your answer (optional)"
-        value={value?.text || ''} disabled={locked} onInput={(e) => onChange({ text: e.target.value })} />
+      <p class="hint">{paper ? '✏️ Write your answer as you would in the exam. You mark it against the mark scheme at the end.'
+        : sketch ? '✏️ Draw this on paper first. The mark scheme opens when you tap Check.'
+        : '✏️ Write your answer as you would in the exam, here or on paper. The mark scheme opens when you tap Check.'}</p>
+      <textarea rows={4} placeholder="Type your answer or working"
+        value={value?.text || ''} disabled={locked} onInput={(e) => onChange({ ...(value || {}), text: e.target.value })} />
+      {!locked && (
+        <button class={`paper-toggle ${onPaper ? 'on' : ''}`} onClick={() => onChange({ ...(value || {}), paper: !onPaper })}>
+          <span class="box">{onPaper ? '✓' : ''}</span> I've written my answer on paper
+        </button>
+      )}
     </div>
   );
 }
@@ -162,6 +170,109 @@ export function selfMarks(q, ticks) {
   return Math.min(max, tickable.reduce((a, b, i) => a + (ticks.has(i) ? markWeight(b) : 0), 0));
 }
 
+async function compressPhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * scale); c.height = Math.round(img.naturalHeight * scale);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const data = c.toDataURL('image/jpeg', 0.82);
+    return { b64: data.split(',')[1], preview: data };
+  } finally { URL.revokeObjectURL(url); }
+}
+
+export function aiCost(q, settings) {
+  const big = Number(settings?.ai_large_marks ?? 5);
+  return (q.marks || 1) >= big ? Number(settings?.ai_cost_large ?? 2) : Number(settings?.ai_cost_small ?? 1);
+}
+
+// "Check my answer with AI": marks the answer against the mark scheme for a few credits.
+export function AiCheckPanel({ q, me, answer, ai, setAi, onCredits }) {
+  const settings = me?.settings || {};
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState(answer?.text || '');
+  const [photo, setPhoto] = useState(null);
+  const enabled = settings.ai_enabled !== false && settings.ai_ready;
+  if (!enabled || !(q.mark_scheme_blocks || []).length) return null;
+  const cost = aiCost(q, settings);
+  const credits = Number(me?.credits ?? 0);
+  const state = ai?.state || 'idle';
+
+  async function pick(e) {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    try { setPhoto(await compressPhoto(f)); } catch (_) { setAi({ state: 'error', error: 'That photo could not be opened. Try another one.' }); }
+  }
+  async function run() {
+    setAi({ state: 'running' });
+    try {
+      const r = await aiCheck({ past_question_id: q.past_question_id, answer_text: text.trim(), photo: photo?.b64 || null, photo_type: 'image/jpeg' });
+      if (r.credits != null) onCredits?.(r.credits);
+      setAi({ state: 'done', id: r.check_id, result: r.result, used: false });
+    } catch (e) {
+      if (e.credits != null) onCredits?.(e.credits);
+      setAi({ state: 'error', error: e.message, code: e.code });
+    }
+  }
+
+  if (state === 'running') {
+    return <div class="ai-box running"><Nib mood="thinking" size={56} /><p><b>Marking your answer against the mark scheme…</b><br /><span class="muted small">This usually takes 10 to 30 seconds.</span></p></div>;
+  }
+  if (state === 'done' && ai.result) {
+    const r = ai.result;
+    return (
+      <div class="ai-box done">
+        <div class="ai-head"><span class="ai-badge">AI mark</span><b class="ai-score">{r.marks_awarded} / {r.marks_max}</b></div>
+        {r.unreadable && <p class="form-error small">The AI couldn't read an answer. Try typing it or a clearer photo.</p>}
+        {r.points?.length > 0 && (
+          <ul class="ai-points">
+            {r.points.map((p) => (
+              <li class={p.awarded ? 'yes' : 'no'}>
+                <span class="ai-tick">{p.awarded ? '✓' : '✗'}</span>
+                <span><span class="ms-code">{p.mark}</span> <Md text={p.point} inline /><br /><span class="muted small"><Md text={p.comment} inline /></span></span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {r.summary && <div class="ai-summary"><Md text={r.summary} /></div>}
+        {r.improvements?.length > 0 && <ul class="ai-improve">{r.improvements.map((x) => <li><Md text={x} inline /></li>)}</ul>}
+        {ai.used
+          ? <p class="form-ok small">Using the AI mark for this question.</p>
+          : <Btn kind="secondary" class="block" onClick={() => setAi({ ...ai, used: true })}>Use the AI mark ({r.marks_awarded}/{r.marks_max})</Btn>}
+        <p class="muted tiny">AI marking can make mistakes. Compare it with the mark scheme.</p>
+      </div>
+    );
+  }
+  if (!open) {
+    return (
+      <div class="ai-entry">
+        {credits >= cost
+          ? <Btn kind="ai" class="block" onClick={() => setOpen(true)}>✨ Check my answer with AI · {cost} credit{cost === 1 ? '' : 's'}</Btn>
+          : <a class="btn btn-ai block" href="#/store">✨ Get credits to check with AI</a>}
+        <p class="muted tiny center">You have {credits} credit{credits === 1 ? '' : 's'}.</p>
+      </div>
+    );
+  }
+  return (
+    <div class="ai-box">
+      <p><b>Check with AI</b> <span class="muted small">· {cost} credit{cost === 1 ? '' : 's'}, refunded if it fails</span></p>
+      <textarea rows={4} placeholder="Type your answer and working" value={text} onInput={(e) => setText(e.target.value)} />
+      <label class="photo-pick">
+        <input type="file" accept="image/*" capture="environment" onChange={pick} hidden />
+        <span class="btn btn-ghost block">📷 {photo ? 'Change photo of your working' : 'Add a photo of your working'}</span>
+      </label>
+      {photo && <img class="photo-preview" src={photo.preview} alt="Your working" />}
+      {state === 'error' && <p class="form-error small">{ai.error}</p>}
+      <div class="row-btns">
+        <Btn kind="ghost" onClick={() => setOpen(false)}>Cancel</Btn>
+        <Btn kind="ai" disabled={!text.trim() && !photo} onClick={run}>Mark it</Btn>
+      </div>
+    </div>
+  );
+}
+
 function Explain({ q }) {
   const ai = q.ai_explanation_blocks;
   const er = q.examiner_comment_blocks;
@@ -174,20 +285,22 @@ function Explain({ q }) {
   );
 }
 
-export function Player({ cfg, questions, onExit, onFinished }) {
+export function Player({ cfg, questions, onExit, onFinished, me, onCredits }) {
   const paper = cfg.mode === 'paper';
   const [i, setI] = useState(0);
   const [answers, setAnswers] = useState({});
   const [checked, setChecked] = useState({}); // pqid -> {auto, marks}
   const [ticks, setTicks] = useState({}); // pqid -> Set
+  const [ai, setAiAll] = useState({}); // pqid -> AI check state
   const [phase, setPhase] = useState('play'); // play | mark | saving
   const [error, setError] = useState(null);
   const started = useRef(new Date().toISOString());
   const qStart = useRef(Date.now());
   const times = useRef({});
+  const fbRef = useRef(null);
   const total = questions.length;
   const totalMarks = useMemo(() => questions.reduce((a, q) => a + (q.marks || 1), 0), [questions]);
-  const [secs, setSecs] = useState(paper ? Math.round(totalMarks * 75) : 0); // 1.25 min per mark
+  const [secs, setSecs] = useState(paper ? (cfg.durationMin ? cfg.durationMin * 60 : Math.round(totalMarks * 75)) : 0);
 
   useEffect(() => {
     if (!paper || phase !== 'play') return undefined;
@@ -214,7 +327,10 @@ export function Player({ cfg, questions, onExit, onFinished }) {
 
   const setAnswer = (v) => setAnswers({ ...answers, [pid]: v });
   const setTk = (s) => setTicks({ ...ticks, [pid]: s });
+  const setAiFor = (id) => (v) => setAiAll((all) => ({ ...all, [id]: v }));
   const recordTime = () => { times.current[pid] = (times.current[pid] || 0) + (Date.now() - qStart.current); };
+
+  useEffect(() => { if (result && fbRef.current) fbRef.current.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); }, [!!result, i]);
 
   function check() {
     recordTime();
@@ -227,6 +343,8 @@ export function Player({ cfg, questions, onExit, onFinished }) {
   }
 
   function marksFor(qq) {
+    const a2 = ai[qq.past_question_id];
+    if (a2 && a2.used && a2.result) return Number(a2.result.marks_awarded) || 0;
     const r = checked[qq.past_question_id];
     const t = ticks[qq.past_question_id] || new Set();
     if (isAuto(qq)) {
@@ -244,6 +362,7 @@ export function Player({ cfg, questions, onExit, onFinished }) {
       past_question_id: qq.past_question_id,
       marks_awarded: marksFor(qq),
       answer: answers[qq.past_question_id] || null,
+      ai_check_id: ai[qq.past_question_id]?.used ? ai[qq.past_question_id].id : null,
       time_ms: Math.round(times.current[qq.past_question_id] || 0),
     }));
     try {
@@ -265,11 +384,13 @@ export function Player({ cfg, questions, onExit, onFinished }) {
 
   function quit() {
     const any = Object.keys(answers).length || Object.keys(checked).length;
-    if (!any || window.confirm('Leave now? Your progress in this session will not be saved.')) onExit();
+    const usedAi = Object.values(ai).some((x) => x && x.state === 'done');
+    if (!any || window.confirm(usedAi ? 'Leave now? Your progress in this session will not be saved. AI checks you used are already paid for.' : 'Leave now? Your progress in this session will not be saved.')) onExit();
   }
 
   if (phase === 'mark') {
     return <MarkPhase questions={questions} answers={answers} ticks={ticks} setTicks={setTicks} marksFor={marksFor}
+      ai={ai} setAiFor={setAiFor} me={me} onCredits={onCredits}
       onSubmit={finish} onBack={() => setPhase('play')} error={error} />;
   }
 
@@ -303,30 +424,41 @@ export function Player({ cfg, questions, onExit, onFinished }) {
       <div class="player-body">
         {cfg.title && i === 0 && !result && <p class="lesson-title">{cfg.title}</p>}
         <QuestionCard q={q} value={answer} onChange={setAnswer} locked={!paper && !!result} paper={paper} />
+        {!paper && result && (
+          <div class={`feedback f-${verdict}`} ref={fbRef}>
+            <div class="fb-head">
+              <Nib size={54} mood={verdict === 'good' ? 'celebrate' : result.skipped ? 'happy' : verdict === 'bad' ? 'keepgoing' : 'thinking'} />
+              <div>
+                {verdict === 'good' && <h3>Correct! +{result.marks} mark{result.marks === 1 ? '' : 's'}</h3>}
+                {verdict === 'bad' && <h3>{result.skipped ? 'Skipped' : 'Not quite'}</h3>}
+                {verdict === 'self' && <h3>{result.skipped ? 'Skipped' : 'Mark it like an examiner'}</h3>}
+                <p class="muted small">{verdict === 'good' ? 'Nice work.' : result.skipped ? 'Here is the mark scheme for next time.' : verdict === 'bad' ? 'Every mistake you look at now is a mark saved later.' : 'Compare your answer with the mark scheme and count your marks.'}</p>
+              </div>
+            </div>
+            {verdict === 'bad' && result.skipped ? null : verdict === 'bad' && (q.marks || 1) > 1 ? (
+              <SelfMark q={q} ticks={tk} setTicks={setTk} autoMarks={0} />
+            ) : verdict === 'bad' ? (
+              <div class="model"><b>Correct answer:</b> <Md text={answerText(q).replace(/^Option /, '')} inline /></div>
+            ) : null}
+            {verdict === 'self' && !result.skipped && <SelfMark q={q} ticks={tk} setTicks={setTk} />}
+            {(verdict === 'self' || verdict === 'bad') && result.skipped && <SelfMark q={q} ticks={new Set()} setTicks={() => {}} readOnly />}
+            {verdict === 'self' && !result.skipped && <AiCheckPanel q={q} me={me} answer={answer} ai={ai[pid]} setAi={setAiFor(pid)} onCredits={onCredits} />}
+            <Explain q={q} />
+          </div>
+        )}
         {error && <p class="form-error">Couldn't save: {String(error.message || error)}</p>}
       </div>
 
       {!paper && !result && (
         <div class="footer">
           <Btn kind="ghost" onClick={() => { recordTime(); setChecked({ ...checked, [pid]: { auto: isAuto(q), marks: 0, correct: false, skipped: true } }); }}>Skip</Btn>
-          <Btn onClick={check} disabled={isAuto(q) && !hasAnswer(q, answer)}>Check</Btn>
+          <Btn onClick={check} disabled={!hasAnswer(q, answer)}>Check</Btn>
         </div>
       )}
 
       {!paper && result && (
-        <div class={`feedback f-${verdict}`}>
-          {verdict === 'good' && <h3>✅ Correct! +{result.marks} mark{result.marks === 1 ? '' : 's'}</h3>}
-          {verdict === 'bad' && <h3>{result.skipped ? '⏭ Skipped' : '❌ Not quite'}</h3>}
-          {verdict === 'self' && <h3>{result.skipped ? '⏭ Skipped' : '🧐 Compare with the mark scheme'}</h3>}
-          {verdict === 'bad' && result.skipped ? null : verdict === 'bad' && (q.marks || 1) > 1 ? (
-            <SelfMark q={q} ticks={tk} setTicks={setTk} autoMarks={0} />
-          ) : verdict === 'bad' ? (
-            <div class="model"><b>Correct answer:</b> <Md text={answerText(q).replace(/^Option /, '')} inline /></div>
-          ) : null}
-          {verdict === 'self' && !result.skipped && <SelfMark q={q} ticks={tk} setTicks={setTk} />}
-          {(verdict === 'self' || verdict === 'bad') && result.skipped && <SelfMark q={q} ticks={new Set()} setTicks={() => {}} readOnly />}
-          <Explain q={q} />
-          <Btn class="block" kind={verdict === 'good' ? 'primary' : verdict === 'bad' ? 'danger' : 'primary'} onClick={next} disabled={phase === 'saving'}>
+        <div class="footer">
+          <Btn class="block" kind={verdict === 'bad' && !result.skipped ? 'danger' : 'primary'} onClick={next} disabled={phase === 'saving'}>
             {phase === 'saving' ? 'Saving…' : i + 1 < total ? 'Continue' : 'Finish'}
           </Btn>
         </div>
@@ -347,7 +479,7 @@ export function Player({ cfg, questions, onExit, onFinished }) {
   );
 }
 
-function MarkPhase({ questions, answers, ticks, setTicks, marksFor, onSubmit, onBack, error }) {
+function MarkPhase({ questions, answers, ticks, setTicks, marksFor, onSubmit, onBack, error, ai, setAiFor, me, onCredits }) {
   const [open, setOpen] = useState(null);
   const total = questions.reduce((a, q) => a + (q.marks || 1), 0);
   const got = questions.reduce((a, q) => a + marksFor(q), 0);
@@ -355,7 +487,7 @@ function MarkPhase({ questions, answers, ticks, setTicks, marksFor, onSubmit, on
     <div class="screen markphase">
       <header class="mark-head">
         <button class="x" onClick={onBack} aria-label="Back to paper">←</button>
-        <div><h2>Mark your paper</h2><p class="muted small">Multiple-choice and numeric answers are marked for you. Tick the mark-scheme points for the rest.</p></div>
+        <div><h2>Mark your paper</h2><p class="muted small">Multiple-choice answers are marked for you. For the rest, count your marks against the mark scheme, or check with AI.</p></div>
       </header>
       <div class="score-pill">{got} / {total} marks</div>
       <ul class="mark-list">
@@ -380,6 +512,7 @@ function MarkPhase({ questions, answers, ticks, setTicks, marksFor, onSubmit, on
                   {auto?.correct
                     ? <div class="model"><b>Answer:</b> <Md text={answerText(q)} inline /></div>
                     : <SelfMark q={q} ticks={ticks[pid] || new Set()} setTicks={(s) => setTicks({ ...ticks, [pid]: s })} autoMarks={auto ? 0 : null} />}
+                  {!auto && <AiCheckPanel q={q} me={me} answer={a} ai={ai[pid]} setAi={setAiFor(pid)} onCredits={onCredits} />}
                   <Explain q={q} />
                 </div>
               )}
@@ -400,7 +533,7 @@ export function Results({ data, onDone, onRetry }) {
   const msg = pct >= 90 ? 'Outstanding!' : pct >= 70 ? 'Great work!' : pct >= 50 ? 'Good effort!' : 'Keep practising!';
   return (
     <div class="screen results">
-      <div class="confetti" aria-hidden="true">{pct >= 70 ? '🎉' : '💪'}</div>
+      <Nib size={120} mood={pct >= 70 ? 'celebrate' : pct >= 40 ? 'happy' : 'keepgoing'} class="center" />
       <h1>{msg}</h1>
       <p class="muted">{cfg.title || (cfg.mode === 'paper' ? cfg.paperCode : 'Lesson')} complete</p>
       <div class="result-tiles">
@@ -409,6 +542,10 @@ export function Results({ data, onDone, onRetry }) {
         <div class="tile streak"><small>Streak</small><b>🔥 {res.profile?.streak || 1}</b></div>
       </div>
       <p class="marks-line">{Number(res.marks_awarded)} / {Number(res.marks_max)} marks</p>
+      {(res.rewards || []).map((r) => <div class="card reward">🎁 {r.streak}-day streak! You earned {r.credits} free AI credit{r.credits === 1 ? '' : 's'}.</div>)}
+      {res.saved != null && res.sent != null && res.saved < res.sent && (
+        <p class="muted small center">{res.sent - res.saved} question{res.sent - res.saved === 1 ? '' : 's'} had expired and were not counted.</p>
+      )}
       <ul class="result-list">
         {attempts.map((a) => {
           const q = byId.get(a.past_question_id);
