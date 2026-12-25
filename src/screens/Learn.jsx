@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { AVAILABLE, DIFFICULTY, LEVEL_NAME, SUBJECTS, localDate, papersFor, subjectMeta } from '../api.js';
+import { AVAILABLE, DIFFICULTY, LEVEL_NAME, SUBJECTS, papersFor, subjectMeta } from '../api.js';
+import { readCache } from '../api/engine.js';
 import { Btn, Ring, Sheet, Toggle, getPrefs, setPrefs } from '../ui.jsx';
 
 export function subjectUnits(topics, subject) {
@@ -38,9 +39,10 @@ export function unitMaxMarks(stats, unitId) {
 export function TopBar({ subject, setSubject, profile, stats, onAddSubject, credits = null }) {
   const [pick, setPick] = useState(false);
   const s = SUBJECTS.find((x) => x.code === subject) || SUBJECTS[0];
-  const today = (stats?.daily || []).find((d) => d.day === localDate());
-  const todayXp = Number(today?.xp || 0);
-  const goal = profile?.daily_goal_xp || 30;
+  // Today's minutes against the daily goal, from the cached Home payload (no extra call here).
+  const home = readCache('home_v1', profile?.user_id);
+  const goal = home?.goal_minutes || profile?.daily_goal_min || 15;
+  const mins = home?.today_minutes || 0;
   return (
     <header class="topbar">
       <button class="subject-pill" onClick={() => setPick(true)} aria-label="Change subject">
@@ -48,8 +50,7 @@ export function TopBar({ subject, setSubject, profile, stats, onAddSubject, cred
       </button>
       <div class="topbar-stats">
         <span class="stat streak" title="Day streak">🔥 {profile?.streak || 0}</span>
-        <span class="stat xp" title="Total XP">⚡ {profile?.xp || 0}</span>
-        <Ring value={todayXp / goal} size={34} stroke={4} color="#ff9600"><span class="ring-txt">🎯</span></Ring>
+        <span title={`${mins} of ${goal} minutes today`} aria-label={`${mins} of ${goal} minutes today`}><Ring value={mins / goal} size={34} stroke={4} color="#ff9600"><span class="ring-txt">{mins}</span></Ring></span>
         {credits != null && <CreditPill credits={credits} />}
       </div>
       <SubjectSheet open={pick} subject={subject} onPick={(c) => { setSubject(c); setPick(false); }} onClose={() => setPick(false)}
@@ -70,7 +71,6 @@ export function Ribbon({ profile, credits }) {
       <div class="ribbon-brand"><img src="./icon.svg" alt="" width="28" height="28" /><b>CAIE Cracker</b></div>
       <div class="topbar-stats">
         <span class="stat streak" title="Day streak">🔥 {profile?.streak || 0}</span>
-        <span class="stat xp" title="Total XP">⚡ {profile?.xp || 0}</span>
         <CreditPill credits={credits ?? 0} />
       </div>
     </header>

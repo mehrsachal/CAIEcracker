@@ -8,7 +8,8 @@ import { Learn, Ribbon, TopBar } from './screens/Learn.jsx';
 import { Dashboard } from './screens/Dashboard.jsx';
 import { Papers } from './screens/Papers.jsx';
 import { Player, Results, clearResume, loadResume } from './screens/Player.jsx';
-import { Onboarding } from './screens/Onboarding.jsx';
+import { ParentReportPage, Setup, Warmup } from './engine/lazy.jsx';
+import { loadHome, loadTodaySet, logEvent, patchHome } from './api/engine.js';
 import { Profile } from './screens/Profile.jsx';
 import { Progress } from './screens/Progress.jsx';
 import { ComingSoon } from './screens/ComingSoon.jsx';
@@ -59,7 +60,7 @@ function useHashRoute() {
     return () => window.removeEventListener('hashchange', f);
   }, []);
   const go = useCallback((r) => { window.location.hash = `/${r}`; }, []);
-  const known = TABS.some((t) => t.id === route) || ['store', 'admin', 'terms', 'privacy', 'refunds', 'contact'].includes(route);
+  const known = TABS.some((t) => t.id === route) || ['store', 'admin', 'terms', 'privacy', 'refunds', 'contact', 'warmup'].includes(route);
   return [known ? route : 'home', go];
 }
 
@@ -68,6 +69,12 @@ function useHashRoute() {
   const m = (location.hash || '').match(/^#\/join\/([A-Za-z0-9]{4,12})/);
   if (m) { try { localStorage.setItem('cc.invite', m[1].toUpperCase()); } catch (_) { /* private mode */ } location.hash = '#/home'; }
 })();
+
+// A parent's weekly report link (#/report/TOKEN) opens without signing in.
+function reportToken() {
+  const m = (location.hash || '').match(/^#\/report\/([A-Za-z0-9_-]{32})/);
+  return m ? m[1] : null;
+}
 
 function legalPage() {
   const m = (location.hash || '').match(/^#\/(terms|privacy|refunds|contact)\b/);
@@ -90,6 +97,8 @@ function App() {
   const [legal, setLegal] = useState(legalPage());
   useEffect(() => { const f = () => setLegal(legalPage()); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
   if (legal && !session) return <Legal page={legal} onBack={() => { location.hash = '#/home'; }} />;
+  const report = reportToken();
+  if (report) return <ParentReportPage token={report} />;
   if (session === undefined) return <Spinner label="Loading…" />;
   if (session === 'stuck') return <Stuck />;
   if (recovery && session) return <NewPassword onDone={() => setRecovery(false)} />;
@@ -191,7 +200,7 @@ function Home({ user }) {
     } catch (e) { setError(e); } finally { setLoadingPlay(false); }
   }
 
-  async function finishOnboarding(patch) {
+  async function finishOnboarding(patch, extra = null) {
     setSavingOnb(true); setError(null);
     try {
       const pr = await saveProfile(user, patch);
@@ -199,7 +208,26 @@ function Home({ user }) {
       const list = applyMySubjects(pr.subjects);
       setSubjectList([...list]);
       if (list.length) setSubject(list[0].code);
+      // The first quiz starts straight from setup (fetched while screen 3 was open), no Home first.
+      const qs = (extra?.questions || []).filter((q) => q && Array.isArray(q.stem_blocks) && q.stem_blocks.length);
+      if (qs.length) {
+        logEvent('first_quiz_start', 'setup');
+        clearResume();
+        setPlay({ cfg: { mode: 'lesson', subject: extra.subject, title: 'First quiz', firstQuiz: true, limit: qs.length }, questions: qs });
+      }
     } catch (e) { setError(e); } finally { setSavingOnb(false); }
+  }
+
+  // Today's practice: the engine builds the set (crash mode in the last 14 days before a paper).
+  async function startToday(minutes = null) {
+    setLoadingPlay(true); setError(null);
+    try {
+      const r = await loadTodaySet(minutes);
+      const qs = (r?.questions || []).filter((q) => q && Array.isArray(q.stem_blocks) && q.stem_blocks.length);
+      if (!qs.length) throw new Error("Couldn't build today's set. Try a topic from Learn instead.");
+      clearResume();
+      setPlay({ cfg: { mode: 'lesson', subject: r.subject || subject, title: r.crash ? 'Crash practice' : "Today's practice", today: true, crash: !!r.crash, durationMin: r.duration_min || null }, questions: qs });
+    } catch (e) { setError(e); } finally { setLoadingPlay(false); }
   }
 
   async function addSubject(code) {
@@ -226,13 +254,21 @@ function Home({ user }) {
 
   if (play) {
     return <Player cfg={play.cfg} questions={play.questions} resume={play.resume || null} me={me} onCredits={setCredits} onExit={() => { setPlay(null); setResumable(loadResume()); refreshMe(); }}
-      onFinished={(d) => { setPlay(null); setResult(d); setProfile(d.res.profile); if (d.res.credits != null) setCredits(d.res.credits); refresh(); }} />;
+      onFinished={(d) => {
+        setPlay(null); setResult(d); setProfile(d.res.profile); if (d.res.credits != null) setCredits(d.res.credits); refresh();
+        const eng = d.res.engine;
+        if (eng) patchHome(uid, { today_minutes: eng.today_minutes, next_badge: eng.next_badge, state: eng.today_minutes >= eng.goal_minutes ? 'done' : 'today' });
+        if (play.cfg.firstQuiz) logEvent('first_quiz_done', 'result');
+        setTimeout(() => loadHome(uid).catch(() => {}), 1500);
+      }} />;
   }
   if (result) {
-    return <Results data={result} onDone={() => { setResult(null); window.scrollTo(0, 0); }} onRetry={() => { const c = result.cfg; setResult(null); start(c); }} />;
+    return <Results data={result} onDone={() => { if (result.cfg.firstQuiz) logEvent('first_result_action', 'result', { action: 'home' }); setResult(null); window.scrollTo(0, 0); }}
+      onRetry={() => { const c = result.cfg; setResult(null); start(c); }}
+      onStart={(c) => { if (result.cfg.firstQuiz) logEvent('first_result_action', 'result', { action: 'more' }); setResult(null); start(c); }} />;
   }
   if (!topics) return error ? <Stuck error={error} onRetry={boot} /> : <Spinner label="Loading your course…" />;
-  if (profile && !profile.onboarded_at) return <Onboarding profile={profile} saving={savingOnb} onDone={finishOnboarding} />;
+  if (profile && !profile.onboarded_at) return <Setup profile={profile} saving={savingOnb} onDone={finishOnboarding} />;
 
   const locked = subjects.length === 0;
   const practice = ['home', 'learn', 'papers', 'progress'].includes(route);
@@ -258,7 +294,8 @@ function Home({ user }) {
           </div>
         )}
         {!locked && route === 'home' && <Dashboard me={me} profile={profile} stats={stats} ready={ready} topics={topics} onStart={start} setSubject={setSubject}
-          openSubject={(c) => { setSubject(c); go('learn'); }} />}
+          openSubject={(c) => { setSubject(c); go('learn'); }} uid={uid} onToday={startToday} go={go} busy={loadingPlay} />}
+        {route === 'warmup' && <Warmup subjects={subjects.map((x) => x.code)} onClose={() => go('home')} />}
         {!locked && route === 'learn' && <Learn subject={subject} topics={topics} ready={ready} stats={stats} profile={profile} onStart={start} go={go} />}
         {!locked && route === 'papers' && <Papers subject={subject} stats={stats} onStartPaper={startPaper} />}
         {!locked && route === 'progress' && <Progress subject={subject} stats={stats} topics={topics} ready={ready} profile={profile} onStart={start} />}

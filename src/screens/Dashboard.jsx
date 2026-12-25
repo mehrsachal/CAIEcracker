@@ -1,6 +1,8 @@
 import { useState } from 'preact/hooks';
-import { SUBJECTS, localDate, subjectMeta } from '../api.js';
-import { Bar, Btn, Nib, Ring } from '../ui.jsx';
+import { SUBJECTS, subjectMeta } from '../api.js';
+import { Bar, Btn } from '../ui.jsx';
+import { CountdownTile, FocusNext, NextBadgeTile, NudgeCard, TodayCard, focusCfg, useHomeEngine } from '../engine/home.jsx';
+import { StudyPlanSheet } from '../engine/lazy.jsx';
 import { QuizSheet, countReady } from './Learn.jsx';
 import { weakSpots } from './Progress.jsx';
 
@@ -9,12 +11,21 @@ function greeting() {
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 }
 
-export function Dashboard({ me, profile, stats, ready, topics, onStart, openSubject, setSubject }) {
+// Engine handlers (all optional): onToday(minutes) starts Today's practice, onSetup reopens setup,
+// go(route) for nudge, badge and countdown taps.
+export function Dashboard({ me, profile, stats, ready, topics, onStart, openSubject, setSubject, uid = null, onToday = null, onSetup = null, go = null, busy = false }) {
   const [quizFor, setQuizFor] = useState(null);
   const [allSubjects, setAllSubjects] = useState(false);
-  const today = (stats?.daily || []).find((d) => d.day === localDate());
-  const todayXp = Number(today?.xp || 0);
-  const goal = profile?.daily_goal_xp || 30;
+  const [plan, setPlan] = useState(false);
+  const home = useHomeEngine(uid || profile?.user_id);
+  const nudgeGo = (n) => {
+    if (n.action === 'today') onToday?.(5);
+    else if (n.action === 'focus' && n.props?.topic_id) onStart({ mode: 'weak', subject: n.props.subject_code, topicId: n.props.topic_id, unitId: n.props.unit_id ?? null, dmin: 1, dmax: 5, limit: 5, title: n.props.topic });
+    else if (n.action === 'plan') setPlan(true);
+    else if (n.action === 'badges') go?.('profile');
+    else if (n.action === 'friends') go?.('friends');
+    else if (n.action === 'drill') go?.('warmup');
+  };
   const bySubject = new Map((stats?.by_subject || []).map((r) => [r.subject_code, r]));
   const weak = SUBJECTS.flatMap((s) => weakSpots(stats, s.code)).sort((a, b) => a.score - b.score).slice(0, 3);
   const last = (stats?.recent || [])[0];
@@ -30,23 +41,14 @@ export function Dashboard({ me, profile, stats, ready, topics, onStart, openSubj
           <p class="muted small">{greeting()}{name ? ',' : ''}</p>
           <h1>{name || 'Welcome'} 👋</h1>
         </div>
-        <Ring value={todayXp / goal} size={64} stroke={7} color="#58cc02">
-          <span class="ring-big">{Math.min(100, Math.round((todayXp / goal) * 100))}%</span>
-        </Ring>
       </section>
 
-      <section class="card nib-card">
-        <Nib size={64} mood={todayXp >= goal ? 'celebrate' : profile?.streak ? 'happy' : 'thinking'} />
-        <p>{todayXp >= goal ? `Daily goal done! ${profile?.streak || 1}-day streak and counting.`
-          : todayXp > 0 ? `${goal - todayXp} XP to go today. One more quiz should do it.`
-          : profile?.streak ? `Keep your ${profile.streak}-day streak alive with a quick quiz today.`
-          : 'Hi, I\'m Nib. Let\'s start with a quick quiz and find your weak spots.'}</p>
-      </section>
+      <TodayCard home={home} busy={busy} onToday={onToday || (() => setQuizFor(SUBJECTS[0]?.code))} onMore={() => onToday ? onToday(10) : setQuizFor(SUBJECTS[0]?.code)}
+        onSetup={onSetup} onChoose={go ? () => go('learn') : null} />
+      <NudgeCard home={home} uid={uid || profile?.user_id} onAction={nudgeGo} />
 
       <div class="stat-row">
         <div class="stat-tile"><span>🔥</span><b>{profile?.streak || 0}</b><small>day streak</small></div>
-        <div class="stat-tile"><span>⚡</span><b>{profile?.xp || 0}</b><small>total XP</small></div>
-        <div class="stat-tile"><span>🎯</span><b>{todayXp}/{goal}</b><small>today's XP</small></div>
         <a class="stat-tile link-tile" href="#/store"><span>💎</span><b>{me?.credits ?? 0}</b><small>credits</small></a>
       </div>
 
@@ -91,8 +93,14 @@ export function Dashboard({ me, profile, stats, ready, topics, onStart, openSubj
         </button>
       )}
 
-      <h3 class="section-title">Focus next</h3>
-      {weak.length ? (
+      <div class="eng-tiles">
+        <CountdownTile home={home} onTap={(cd) => (cd && cd.status === 'ok' ? setPlan(true) : go?.('profile'))} />
+        <NextBadgeTile home={home} onTap={() => go?.('profile')} />
+      </div>
+      {plan && <StudyPlanSheet open onClose={() => setPlan(false)} />}
+
+      {home?.focus_next?.length ? <FocusNext home={home} onPick={(r) => onStart(focusCfg(r))} /> : <h3 class="section-title">Focus next</h3>}
+      {home?.focus_next?.length ? null : weak.length ? (
         <ul class="focus-grid">
           {weak.map((t) => {
             const meta = subjectMeta(t.subject_code);

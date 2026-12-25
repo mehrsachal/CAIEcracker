@@ -74,3 +74,41 @@ admin.setBusinessInfo = async () => ({ settings: {}, secrets: {} });
 export function dropAsset() {}
 export function withTimeout(p) { return p; }
 export async function resetDevice() {}
+
+// ---------- engine (progress and background engine helper) ----------
+export const SUPABASE_URL = 'https://example.supabase.co';
+export const SUPABASE_KEY = 'sb_publishable_test';
+export function deviceTimeZone() { return 'Asia/Karachi'; }
+export const engineCalls = [];
+const badge = (id, name, state, value, target, unit = 'days') => ({ id, name, description: `Rule for ${name}.`, icon: '*', category: 'streak', state, value, target, unit, progress: state === 'earned' ? 1 : value / target, earned_at: state === 'earned' ? '2026-12-24T10:00:00Z' : null });
+export const engineFixtures = {
+  app_home: { v: 1, state: 'today', today_minutes: 6, goal_minutes: 20, streak: 5, nib: { mood: 'happy', line: 'Hi' },
+    set_preview: { minutes: 14, subjects: ['9702', '9701'], crash: false },
+    nudge: { id: 'streak_risk', kind: 'streak', text: 'Your 5 day streak ends at midnight. 5 minutes keeps it.', action: 'today', action_label: 'Start 5 min', props: { streak: 5 } },
+    focus_next: [{ seg: 't:5', kind: 't', subject_code: '9702', topic_id: 5, unit_id: 4, title: 'Moments', marks_left: 9, freq_label: 'examined in most papers', open_mistakes: 0 }],
+    countdown: { status: 'ok', date: '2027-05-12', days: 138, subject: '9702', component: 2, approx: false, series: 's', series_label: 'May/June', year: 2027 },
+    crash: false, next_badge: badge('week_warrior', 'Week warrior', 'progress', 5, 7), badges_earned: 2, answers: 40, sessions: 6, first_paper_offer: true },
+  app_me_engine: { v: 1, week: { minutes: 200, streak: 5, best_streak: 6, marks: 212 },
+    predicted: [{ subject: '9702', status: 'ok', current: { grade: 'B', papers: 3 }, previous: { grade: 'C', papers: 2 }, target: 'A', timed_papers: 3 }, { subject: '9701', status: 'no_papers', current: null, previous: null, target: null, timed_papers: 0 }],
+    grid: { goal_min: 20, today: '2026-12-26', days: Array.from({ length: 35 }, (_, i) => ({ day: `2026-11-${String((i % 28) + 1).padStart(2, '0')}`, minutes: i % 3 ? 10 : 0, parts: i % 3 ? 4 : 0, level: i % 3 ? 2 : 0 })) },
+    subject_grids: [{ subject: '9702', cells: ['red', 'amber', 'green', 'untouched'], green: 1, total: 4 }],
+    badges: [badge('week_warrior', 'Week warrior', 'progress', 5, 7), badge('first_steps', 'First steps', 'earned', 1, 1, 'quizzes'), badge('papers_5', 'Paper trail', 'locked', 0, 5, 'timed papers')],
+    next_badge: badge('week_warrior', 'Week warrior', 'progress', 5, 7), badges_earned: 1,
+    settings: { daily_goal_min: 20, exam_series: 's', exam_year: 2027, school_year: 11, target_grades: { 9702: 'A' }, nudges_off: false, under16: true }, parent_links: [] },
+  app_today_set: { questions: [{ past_question_id: 7, stem_blocks: [{ type: 'text', md: 'Today q' }] }], crash: false, subject: '9702', minutes: 14 },
+  app_first_quiz: [{ past_question_id: 8, stem_blocks: [{ type: 'text', md: 'First q' }], first_quiz: true }],
+  app_drill_subjects: [{ subject: '9702', cards: 21 }],
+  app_drill_deck: [{ id: 1, deck: 'formulas', prompt: 'The wave equation', answer: 'v = fλ', wrong: ['v = f/λ', 'v = λ/f'] }, { id: 2, deck: 'units', prompt: 'The prefix nano means', answer: '10⁻⁹', wrong: ['10⁻⁶', '10⁻³'] }],
+  app_drill_finish: { saved: true, best: 2, badges_earned: [{ id: 'drill_first', name: 'Warmed up', icon: '*' }] },
+  app_parent_report: { status: 'ok', report: { name: 'Ali', from: '2026-12-20', to: '2026-12-26', minutes: 95, prev_minutes: 40, parts: 60, streak: 5, checked_accuracy: 71,
+    days: [{ day: '2026-12-26', minutes: 20 }], improved: [{ label: 'Moments', best_pct: 80 }], badges: [{ name: 'Week warrior', icon: '*' }], predicted: [{ subject: '9702', grade: 'B' }] } },
+  app_parent_report_preview: { minutes: 95, parts: 60, improved: [] },
+  app_parent_link_create: { id: 'l1', token: 'abcdefghijklmnopqrstuvwxyz012345' },
+  admin_engine_stats: { database_bytes: 120e6, database_limit_bytes: 500 * 1048576, storage_bytes: 900e6, storage_limit_bytes: 1024 * 1048576, tables: [{ table: 'pp_attempts', rows: 1000, bytes: 2e6 }],
+    active: { day: 1, week: 3, month: 5 }, students: 7, events_raw: 40, events_by_day: [], funnel: [{ step: 'signup_done', users: 4 }, { step: 'onb_step:1', users: 3 }],
+    nudges: { shown: 3, tapped: 1, dismissed: 1 }, badges_earned: 5, parent_links_active: 1, thresholds: 0, exam_dates: 0, nightly_last: null, cron: null },
+  admin_thresholds: [], admin_exam_dates: [],
+  admin_import_thresholds: { imported: 2, errors: [] },
+};
+sb.rpc = async (name, args) => { engineCalls.push([name, args]); return { data: engineFixtures[name] ?? { ok: true }, error: null }; };
+sb.auth.getSession = async () => ({ data: { session: null } });

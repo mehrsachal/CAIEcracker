@@ -1,0 +1,38 @@
+/* Engine pieces: plain layout only, using the app's tokens. The UX restyle replaces these freely. */
+.eng-ring { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none; }
+.eng-ring-num { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.eng-ring-label { color: var(--muted); font-size: 12px; }
+.eng-today { display: flex; gap: 16px; align-items: center; position: relative; min-height: 168px; }
+.eng-today-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.eng-today-title { margin: 0; font-size: 20px; }
+.eng-today-nib { position: absolute; right: 8px; top: 8px; }
+.eng-offer { margin: 0; }
+@media (max-width: 380px) { .eng-today { flex-direction: column; align-items: stretch; } }
+.eng-nudge { display: flex; flex-direction: column; gap: 8px; }
+.eng-nudge p { margin: 0; }
+.eng-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.eng-row { display: flex; width: 100%; align-items: center; gap: 12px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius, 12px); text-align: left; cursor: pointer; color: inherit; font: inherit; }
+.eng-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.eng-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.eng-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; min-height: 128px; cursor: pointer; color: inherit; font: inherit; }
+.eng-tile-num { font-size: 40px; line-height: 1; font-variant-numeric: tabular-nums; }
+.eng-tile-icon, .eng-badge-icon { font-size: 26px; }
+.eng-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.eng-cell { aspect-ratio: 1; border-radius: 4px; background: var(--line); }
+.eng-cell.l1 { background: color-mix(in srgb, var(--green) 30%, var(--line)); }
+.eng-cell.l2 { background: color-mix(in srgb, var(--green) 55%, var(--line)); }
+.eng-cell.l3 { background: color-mix(in srgb, var(--green) 80%, var(--line)); }
+.eng-cell.l4 { background: var(--green); }
+.eng-mini { display: flex; flex-wrap: wrap; gap: 2px; margin: 4px 0; }
+.eng-mini i { width: 8px; height: 8px; border-radius: 2px; background: var(--line); }
+.eng-mini i.red { background: var(--red); } .eng-mini i.amber { background: var(--orange); }
+.eng-mini i.green, .eng-mini i.mastered { background: var(--green); } .eng-mini i.started { background: var(--line-strong, #bbb); }
+.eng-badges { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.eng-badge { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border: 1px solid var(--line); border-radius: var(--radius, 12px); background: var(--card); text-align: center; color: inherit; font: inherit; cursor: pointer; }
+.eng-badge.locked { opacity: 0.5; }
+.eng-badge small { font-size: 12px; }
+.eng-lines { display: flex; flex-direction: column; gap: 8px; }
+.eng-line { display: flex; gap: 12px; align-items: center; padding: 12px; }
+.eng-pill { display: inline-block; min-width: 32px; padding: 2px 8px; border-radius: 999px; background: var(--soft); font-weight: 700; text-align: center; }
+.eng-drill-opts { display: grid; gap: 8px; }
+.eng-setup-chips { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node tests/smoke/build.mjs && node tests/smoke/test.mjs && node tests/guard/test.mjs && node tests/preview/build.mjs /tmp/cc-preview-check",
+    "test": "node tests/smoke/build.mjs && node tests/smoke/test.mjs && node tests/smoke/engine.mjs && node tests/guard/test.mjs && node tests/preview/build.mjs /tmp/cc-preview-check",
     "check": "npm test && npm run build"
   },
   "dependencies": {
