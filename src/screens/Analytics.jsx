@@ -204,7 +204,7 @@ function WorldMap({ zones }) {
         const fit = () => {
           if (!points.length) map.setView([20, 30], 1.5);
           else if (points.length === 1) map.setView([points[0].geo[1], points[0].geo[2]], 5);
-          else map.fitBounds(L.latLngBounds(points.map((p) => [p.geo[1], p.geo[2]])), { padding: [40, 40], maxZoom: 6 });
+          else map.fitBounds(L.latLngBounds(points.map((p) => [p.geo[1], p.geo[2]])), { padding: [60, 60], maxZoom: 6 });
         };
         const Fit = L.Control.extend({
           onAdd() {

@@ -634,3 +634,4 @@ h1, h2 { letter-spacing: -.01em; }
 .map-bubble span { line-height: 1; }
 .map-fit { font: inherit; font-weight: 800; font-size: .8rem; background: #fff; color: #222; border: 2px solid rgba(0,0,0,.2); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
 .country-list .link-btn { padding: 0; font-weight: 800; }
+.leaflet-marker-icon.map-bubble { display: flex !important; align-items: center; justify-content: center; text-align: center; }
