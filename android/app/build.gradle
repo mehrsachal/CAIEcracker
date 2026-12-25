@@ -1,0 +1,44 @@
+// Trusted Web Activity: the app opens the live site, so every publish of the site updates the app.
+plugins { id 'com.android.application' }
+
+def host = 'mehrsachal.github.io'
+def startPath = '/CAIEcracker/'
+def ks = System.getenv('ANDROID_KEYSTORE_PATH')
+
+android {
+  namespace 'com.caiecracker.app'
+  compileSdk 36
+  defaultConfig {
+    applicationId 'com.caiecracker.app'
+    minSdk 23
+    targetSdk 36
+    versionCode Integer.parseInt(System.getenv('ANDROID_VERSION_CODE') ?: '1')
+    versionName System.getenv('ANDROID_VERSION_NAME') ?: '1.0'
+    manifestPlaceholders = [hostName: host, launchUrl: "https://${host}${startPath}".toString()]
+    resValue 'string', 'app_name', 'CAIE Cracker'
+    resValue 'string', 'launch_url', "https://${host}${startPath}".toString()
+    resValue 'string', 'asset_statements', "[{\\\"relation\\\": [\\\"delegate_permission/common.handle_all_urls\\\"], \\\"target\\\": {\\\"namespace\\\": \\\"web\\\", \\\"site\\\": \\\"https://${host}\\\"}}]".toString()
+  }
+  signingConfigs {
+    if (ks) {
+      upload {
+        storeFile file(ks)
+        storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+        keyAlias System.getenv('ANDROID_KEY_ALIAS')
+        keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+      }
+    }
+  }
+  buildTypes {
+    release {
+      minifyEnabled false
+      if (ks) signingConfig signingConfigs.upload
+    }
+  }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+  buildFeatures { resValues true }
+}
+
+dependencies {
+  implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.6.2'
+}
