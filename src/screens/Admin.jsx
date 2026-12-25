@@ -6,6 +6,7 @@ import { Analytics } from './Analytics.jsx';
 import { AdminEngine } from '../engine/lazy.jsx';
 import { AdminSocial } from './AdminSocial.jsx';
 import { AdminArena } from './AdminArena.jsx';
+import { AdminQuiz } from './AdminQuiz.jsx';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -15,6 +16,7 @@ const TABS = [
   { id: 'ai', label: 'AI marking' },
   { id: 'engine', label: 'Engine' },
   { id: 'moderation', label: 'Moderation' },
+  { id: 'quiz', label: 'Quiz and reports' },
   { id: 'settings', label: 'Settings' },
   { id: 'arena', label: 'Arena and bots' },
 ];
@@ -47,6 +49,7 @@ export function Admin({ me }) {
       {tab === 'ai' && <AiSettings />}
       {tab === 'engine' && <AdminEngine />}
       {tab === 'moderation' && <AdminSocial />}
+      {tab === 'quiz' && <AdminQuiz />}
       {tab === 'settings' && <AppSettings />}
       {tab === 'arena' && <AdminArena />}
     </div>

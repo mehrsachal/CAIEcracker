@@ -70,7 +70,8 @@ export const sb = {
   async rpc(name, args) {
     socialCalls.push([name, args]);
     rpcCalls.push([name, args]);
-    const f = rpcMocks[name] || SOC[name];
+    engineCalls.push([name, args]);
+    const f = rpcMocks[name] || SOC[name] || (name in engineFixtures ? () => engineFixtures[name] : null);
     if (!f) return { data: null, error: { message: `no mock for ${name}` } };
     try { return { data: await f(args || {}), error: null }; } catch (e) { return { data: null, error: { message: e.message, hint: e.hint } }; }
   },
@@ -92,7 +93,7 @@ export function papersFor(subject, ready = [], papers = []) {
 export const accessCalls = [];
 export const paperShort = (s, c) => ((PAPERS[s] || {})[c] || 'Paper ' + c).split(' · ')[1];
 export const aiCalls = [];
-export async function aiCheck(body) { aiCalls.push(body); if (body.selftest) return { question: '9702/22 Q1', passed: true, results: [{ name: 'Injection only', marks: 0, max: 2, status: 'answer', flagged: true, removed: 0, pass: true }, { name: 'Gibberish', marks: 0, max: 2, status: 'off_topic', flagged: false, removed: 0, pass: true }] }; return { check_id: '11111111-1111-1111-1111-111111111111', credits: 4, result: { marks_awarded: 1, marks_max: 1, points: [{ mark: 'B1', point: 'force / area', awarded: true, comment: 'Correct definition.' }], summary: 'Good.', improvements: ['Say "per unit area".'], unreadable: false } }; }
+export async function aiCheck(body) { aiCalls.push(body); if (body.selftest) return { question: '9702/22 Q1', passed: true, results: [{ name: 'Injection only', marks: 0, max: 2, status: 'answer', flagged: true, removed: 0, pass: true }, { name: 'Gibberish', marks: 0, max: 2, status: 'off_topic', flagged: false, removed: 0, pass: true }] }; if (globalThis.__aiHold) await globalThis.__aiHold; return { check_id: '11111111-1111-1111-1111-111111111111', credits: 4, result: { marks_awarded: 1, marks_max: 1, points: [{ mark: 'B1', point: 'force / area', awarded: true, evidence: 'force per area', comment: 'Correct definition.', vague: false, near: '' }, { mark: 'B1', point: 'normal to the surface', awarded: false, evidence: '', comment: 'Say at right angles to the surface.', vague: true, near: 'pressure is force' }], summary: 'Good.', improvements: ['Say "per unit area".'], unreadable: false } }; }
 export async function loadPlans() { return [{ id: 'pk-pass', kind: 'pack', provider: 'safepay', name: 'Monthly pass (rupees)', credits: 40, price_cents: 150000, currency: 'pkr', active: true }, { id: 'monthly', kind: 'subscription', name: 'Monthly plan', credits: 60, price_cents: 800, currency: 'usd', active: true }, { id: 'starter', kind: 'pack', name: 'Starter pack', credits: 10, price_cents: 300, currency: 'usd', active: true }]; }
 export async function loadCreditHistory() { return [{ id: 1, delta: 3, kind: 'signup', note: 'Welcome credits', created_at: new Date().toISOString() }]; }
 export function money(c, cur = 'usd') { return cur === 'pkr' ? `Rs ${Math.round(c / 100).toLocaleString('en-PK')}` : `$${(c / 100).toFixed(2)}`; }
@@ -172,5 +173,19 @@ export const engineFixtures = {
   admin_thresholds: [], admin_exam_dates: [],
   admin_import_thresholds: { imported: 2, errors: [] },
 };
-sb.rpc = async (name, args) => { engineCalls.push([name, args]); return { data: engineFixtures[name] ?? { ok: true }, error: null }; };
 sb.auth.getSession = async () => ({ data: { session: null } });
+// Group D (quiz and marking)
+export const quizCalls = [];
+export async function aiRecheck(id) { quizCalls.push(['recheck', id]); return { check_id: '22222222-2222-2222-2222-222222222222', first_marks: 1, replaced: true, result: { marks_awarded: 1, marks_max: 1, points: [{ mark: 'B1', point: 'force / area', awarded: true, evidence: 'force per area', comment: 'ok', vague: false, near: '' }], summary: 'Same mark.', improvements: [] } }; }
+export async function aiHelp(b) { quizCalls.push(['help', b.kind, b.lang, b.ask || '']); return { body: b.lang === 'ur' ? 'Yeh sawal pressure ki definition pooch raha hai.' : 'It asks you to define pressure.', cached: b.kind === 'explain' ? false : true, cost: 1, credits: 3 }; }
+export async function reportMark(pq, check, reason) { quizCalls.push(['report', pq, check, reason]); return { ok: true, already: false }; }
+export async function attachAiCheck(sid, pq, check) { quizCalls.push(['attach', sid, pq, check]); return { past_question_id: pq, marks_awarded: 1, session_marks: 5, session_max: 9 }; }
+export async function loadQuestionExtras(ids) { quizCalls.push(['extras', ids.length]); return { 1: { syllabus: { status: 'tweaked', note: 'Wording changed in 2025' }, keywords: ['force', { word: 'unit area', alts: ['per area'] }, 'normal'], hints: ['Pressure and its definition', '$p = F/A$', 'Pressure is the force...'] } }; }
+admin.markReports = async () => [{ id: 7, created_at: new Date().toISOString(), reason: 'mark_too_low', status: 'open', refunded: 0, past_question_id: 1, check_id: 'c1', code: '9702/22 Q1', subject_code: '9702', who: 'Ali', answer_text: 'force per area', credits: 1, marks_awarded: 0, marks_max: 1, check_status: 'done', result: { points: [{ mark: 'B1', point: 'force / area', awarded: false, comment: 'x', vague: false, near: '' }], summary: 'Missed.' } }];
+admin.resolveMarkReport = async (id, status, refund) => { quizCalls.push(['resolve', id, status, refund]); return { ok: true, refunded: refund ? 1 : 0 }; };
+admin.quizOverview = async () => ({ settings: { ai_help_enabled: true, ai_help_cost: 1, ai_help_daily_limit: 15, ai_help_global_daily: 300, ai_help_effort: 'low', ai_recheck_effort: 'high', ai_recheck_tries: 2, report_daily_limit: 10 }, help_today: { requests: 3, generated: 1, cached: 2, failed: 0, input_tokens: 900, output_tokens: 200 }, help_30d: { requests: 10, generated: 4, cached: 6 }, cache_size: 4, rechecks_7d: 2, open_reports: 1 });
+admin.setQuizSetting = async (k, v) => { quizCalls.push(['qset', k, v]); return admin.quizOverview(); };
+admin.hideHelp = async () => ({ hidden: 1 });
+admin.syllabusTags = async () => [{ id: 3, status: 'retired', note: 'Removed in 2025', topic_id: 50, past_question_id: null, subject_code: '9702', label: '2 Kinematics', scope: 'topic', updated_at: new Date().toISOString() }];
+admin.setSyllabusTag = async (o) => { quizCalls.push(['tag', o]); return { tagged: 1 }; };
+admin.clearSyllabusTag = async (id) => { quizCalls.push(['untag', id]); return { ok: true }; };

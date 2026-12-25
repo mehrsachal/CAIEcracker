@@ -233,7 +233,8 @@ function Signed({ user }) {
       onFinished={(d) => { setPlay(null); setResult(d); setProfile(d.res.profile); if (d.res.credits != null) setCredits(d.res.credits); refresh(); }} />;
   }
   if (result) {
-    return <Results data={result} onDone={() => { setResult(null); window.scrollTo(0, 0); }} onRetry={() => { const c = result.cfg; setResult(null); start(c); }} />;
+    return <Results data={result} me={me} onCredits={setCredits} onDone={() => { setResult(null); window.scrollTo(0, 0); }} onRetry={() => { const c = result.cfg; setResult(null); start(c); }}
+      onNext={(next) => { const c = next || result.cfg; setResult(null); start(c); }} />;
   }
   if (!topics) return error ? <Stuck error={error} onRetry={boot} /> : <BootFrame />;
   if (profile && !profile.onboarded_at) return <Onboarding profile={profile} saving={savingOnb} onDone={finishOnboarding} />;

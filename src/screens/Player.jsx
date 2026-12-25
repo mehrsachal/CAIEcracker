@@ -1,23 +1,33 @@
+// Quiz player to UX spec 03 (question, marking, answers at the end, leaving). Group D features: B1 AI checks in
+// the background, B2 back and exam mode, B4 diff, B5 question a mark, B6 tools, B8 keyword bingo, B9 hints,
+// B10 examiner line, B11 and G11 help, B12 syllabus badge. The result screen is in ../quiz/Result.jsx.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { aiCheck, completeSession, loadAsset, paperShort, prefetchImages } from '../api.js';
+import { completeSession, loadAsset, loadQuestionExtras, prefetchImages } from '../api.js';
 import { answerText, autoMark, isAuto, msPoints } from '../marking.js';
-import { Blocks, Btn, Md, Nib, Sheet, diffLabel } from '../ui.jsx';
+import { Blocks, Btn, Md, Sheet } from '../ui.jsx';
 import { RESUME_KEY, clearResume, loadResume } from '../resume.js';
-import { nextActionCfg } from '../engine/home.jsx';
-import { ResultLines } from '../engine/lazy.jsx';
+import { aiBindSession, aiGet, aiQueue, aiReset, aiSetCredits, aiSubscribe } from '../quiz/aiStore.js';
+import { AiResult, useAi } from '../quiz/AiResult.jsx';
+import { HintLadder, KeywordBingo, SyllabusBadge } from '../quiz/Aids.jsx';
+import { hasTools, trapLine } from '../quiz/lines.js';
+import { track } from '../quiz/track.js';
+import '../quiz/quiz.css';
+
+export { Results } from '../quiz/Result.jsx';
 
 const markWeight = (b) => {
   const m = /([A-Z])(\d+)/.exec(b.mark || '');
   return m ? Number(m[2]) : 1;
 };
 
-function partLabel(q) {
+export function partLabel(q) {
   const m = /Q\S+$/.exec(q.code || '');
   return m ? m[0] : `Q${q.question_no || ''}${q.part || ''}`;
 }
 
 export const isScan = (q) => (q.stem_blocks || []).some((b) => b && b.type === 'image' && b.role === 'scan');
 const msImages = (q) => (q.mark_scheme_blocks || []).filter((b) => b && b.type === 'image');
+const isWritten = (q) => !isAuto(q);
 
 export function hasAnswer(q, a) {
   if (!a) return false;
@@ -25,6 +35,15 @@ export function hasAnswer(q, a) {
   if (q.answer_type === 'numeric') return String(a.value || '').trim() !== '';
   return String(a.text || '').trim() !== '' || !!a.paper || Number(a.photos) > 0;
 }
+
+// Loads a component the first time it is needed (Tools and Help sheets stay out of the quiz's first load).
+function Lazy({ load, name, ...props }) {
+  const [C, setC] = useState(null);
+  useEffect(() => { let on = true; load().then((m) => { if (on) setC(() => m[name]); }); return () => { on = false; }; }, []);
+  return C ? <C {...props} /> : null;
+}
+const loadTools = () => import('../quiz/Tools.jsx');
+const loadHelp = () => import('../quiz/Help.jsx');
 
 // Photos of written answers stay in memory only (never saved on the device or sent anywhere until an AI check).
 export const PHOTOS = new Map();
@@ -65,7 +84,7 @@ function SnapAnswer({ q, value, onChange, locked }) {
       {!locked && list.length < MAX_PHOTOS && (
         <label class="photo-pick">
           <input type="file" accept="image/*" capture="environment" multiple onChange={pick} hidden />
-          <span class="btn btn-ghost block">📷 {list.length ? 'Add another page' : 'Snap your written answer'}</span>
+          <span class="btn btn-secondary block">{list.length ? 'Add another page' : 'Snap your written answer'}</span>
         </label>
       )}
       {err && <p class="form-error small">{err}</p>}
@@ -73,28 +92,35 @@ function SnapAnswer({ q, value, onChange, locked }) {
   );
 }
 
-function AnswerInput({ q, value, onChange, locked, paper }) {
+// How a student answers written parts: on paper (default), typed, or a photo. Chosen once and remembered.
+const WAYS = [['paper', "I'll write it on paper"], ['type', 'Type my answer'], ['photo', 'Photo of my working']];
+const getWay = () => { try { return localStorage.getItem('cc.writeWay') || 'paper'; } catch (_) { return 'paper'; } };
+const saveWay = (w) => { try { localStorage.setItem('cc.writeWay', w); } catch (_) { /* ignore */ } };
+
+function AnswerInput({ q, value, onChange, locked, deferred }) {
   const t = q.answer_type;
+  const [way, setWay] = useState(() => (value?.text ? 'type' : Number(value?.photos) > 0 ? 'photo' : getWay()));
   if (t === 'mcq') {
-    let opts = Array.isArray(q.options) && q.options.length ? q.options : ['A', 'B', 'C', 'D'].map((id) => ({ id, blocks: [] }));
+    const opts = Array.isArray(q.options) && q.options.length ? q.options : ['A', 'B', 'C', 'D'].map((id) => ({ id, blocks: [] }));
     const lettersOnly = isScan(q) || q.options_layout === 'image';
     return (
       <>
-      {lettersOnly && <p class="hint small">Pick the letter of your answer from the options in the question above.</p>}
-      <div class={`options ${lettersOnly ? 'letters' : q.options_layout === 'grid' || q.options_layout === 'table' ? 'grid' : ''}`}>
-        {opts.map((o) => {
-          const picked = value?.option === o.id;
-          const right = locked && o.id === q.correct_answer?.option;
-          const wrong = locked && picked && !right;
-          return (
-            <button class={`option ${picked ? 'picked' : ''} ${right ? 'right' : ''} ${wrong ? 'wrong' : ''}`} disabled={locked}
-              onClick={() => onChange({ option: o.id })}>
-              <span class="opt-id">{o.id}</span>
-              {!lettersOnly && <Blocks blocks={o.blocks} class="opt-body" />}
-            </button>
-          );
-        })}
-      </div>
+        {lettersOnly && <p class="hint small">Pick the letter of your answer from the options in the question above.</p>}
+        <div class={`options ${lettersOnly ? 'letters' : q.options_layout === 'grid' || q.options_layout === 'table' ? 'grid' : ''}`}>
+          {opts.map((o) => {
+            const picked = value?.option === o.id;
+            const right = locked && o.id === q.correct_answer?.option;
+            const missed = locked && picked && !right;
+            return (
+              <button class={`option ${picked ? 'picked' : ''} ${right ? 'right' : ''} ${missed ? 'missed' : ''}`} disabled={locked}
+                aria-pressed={picked ? 'true' : 'false'} onClick={() => onChange({ ...(value || {}), option: o.id })}>
+                <span class="opt-id">{o.id}</span>
+                {!lettersOnly && <Blocks blocks={o.blocks} class="opt-body" />}
+                {right && <span class="opt-glyph" aria-label="the answer">✓</span>}
+              </button>
+            );
+          })}
+        </div>
       </>
     );
   }
@@ -102,60 +128,65 @@ function AnswerInput({ q, value, onChange, locked, paper }) {
     return (
       <div class="numeric">
         <input type="text" inputmode="decimal" placeholder="Your answer" value={value?.value || ''} disabled={locked}
-          onInput={(e) => onChange({ value: e.target.value })} aria-label="Numeric answer" />
+          onInput={(e) => onChange({ ...(value || {}), value: e.target.value })} aria-label="Numeric answer" />
         {q.correct_answer?.unit && <span class="unit">{q.correct_answer.unit}</span>}
       </div>
     );
   }
-  const sketch = ['graph', 'sketch', 'practical'].includes(t) || ['sketch', 'drawing'].includes(q.question_type);
-  const onPaper = !!value?.paper;
   const long = Number(q.marks) >= 8 || t === 'essay';
   const words = (value?.text || '').trim().split(/\s+/).filter(Boolean).length;
+  const pick = (w) => { setWay(w); saveWay(w); if (w === 'paper' && !locked) onChange({ ...(value || {}), paper: true }); };
   return (
     <div class="written">
-      <p class="hint">{paper ? '✏️ Write your answer as you would in the exam. You mark it against the mark scheme at the end.'
-        : sketch ? '✏️ Draw this on paper first. The mark scheme opens when you tap Check.'
-        : '✏️ Write your answer as you would in the exam, here or on paper. The mark scheme opens when you tap Check.'}</p>
-      <textarea rows={long ? 10 : Number(q.marks) >= 4 ? 6 : 4} placeholder={long ? 'Plan and write your answer. Use paragraphs for each point.' : 'Type your answer or working'}
-        class={long ? 'long' : ''} value={value?.text || ''} disabled={locked} onInput={(e) => onChange({ ...(value || {}), text: e.target.value })} />
-      {long && <p class="muted small word-count">{words} words · {q.marks} marks</p>}
-      <SnapAnswer q={q} value={value} onChange={onChange} locked={locked} />
       {!locked && (
-        <button class={`paper-toggle ${onPaper ? 'on' : ''}`} onClick={() => onChange({ ...(value || {}), paper: !onPaper })}>
-          <span class="box">{onPaper ? '✓' : ''}</span> I've written my answer on paper
+        <div class="write-ways seg" role="tablist" aria-label="How you answer">
+          {WAYS.map(([id, label]) => <button type="button" role="tab" aria-selected={way === id ? 'true' : 'false'} class={`seg-btn ${way === id ? 'on' : ''}`} onClick={() => pick(id)}>{label}</button>)}
+        </div>
+      )}
+      {way === 'type' && (
+        <>
+          <textarea rows={long ? 10 : 6} placeholder={long ? 'Plan and write your answer. Use paragraphs for each point.' : 'Type your answer or working'}
+            class={long ? 'long' : ''} value={value?.text || ''} disabled={locked} onInput={(e) => onChange({ ...(value || {}), text: e.target.value })} />
+          {long && <p class="muted small word-count">{words} words · {q.marks} marks</p>}
+        </>
+      )}
+      {way === 'photo' && <SnapAnswer q={q} value={value} onChange={onChange} locked={locked} />}
+      {way === 'paper' && !locked && (
+        <button class={`paper-toggle ${value?.paper ? 'on' : ''}`} aria-pressed={value?.paper ? 'true' : 'false'} onClick={() => onChange({ ...(value || {}), paper: !value?.paper })}>
+          <span class="box">{value?.paper ? '✓' : ''}</span> {deferred ? "I've written my answer on paper" : "I've written it on paper. Show me the mark scheme next."}
         </button>
       )}
+      {locked && value?.paper && !value?.text && <p class="muted small">Written on paper</p>}
     </div>
   );
 }
 
-// Earlier parts of the same question (for example Q5(a) and (b) above Q5(c)), so a part never shows without
-// the information it builds on. Open unless the student has just answered the part before it.
+// Earlier parts of the same question, so a part never shows without the information it builds on.
 function EarlierParts({ q, open }) {
   const blocks = Array.isArray(q.earlier_blocks) ? q.earlier_blocks : [];
   if (!blocks.length) return null;
   return (
     <details class="earlier" open={open}>
-      <summary>Earlier parts of Question {q.question_no || ''}</summary>
+      <summary>Earlier parts of Question {q.question_no || ''} · tap to show</summary>
       <div class="paper-sheet earlier-sheet"><Blocks blocks={blocks} class="ctx" /></div>
     </details>
   );
 }
 
-function QuestionCard({ q, value, onChange, locked, paper, follows }) {
+function QuestionCard({ q, value, onChange, locked, deferred, follows, extras, practice }) {
   const hasCtx = Array.isArray(q.context_blocks) && q.context_blocks.length > 0;
   const earlierOpen = !follows;
   const earlierPaths = new Set(earlierOpen ? (q.earlier_blocks || []).map((b) => b && b.path) : []);
   const refs = (Array.isArray(q.ref_blocks) ? q.ref_blocks : []).filter((b) => !earlierPaths.has(b.path));
+  const ex = extras || {};
   return (
     <div class="qcard">
       <div class="qmeta">
         <span class="chip small">{partLabel(q)}</span>
-        <span class="chip small">{q.marks || 1} mark{(q.marks || 1) === 1 ? '' : 's'}</span>
-        {q.difficulty && <span class={`chip small d${q.difficulty}`}>{diffLabel(q.difficulty)}</span>}
-        {q.component && <span class="chip small ghost">{paperShort(q.subject_code, q.component)}</span>}
+        <span class="qmarks">{q.marks || 1} mark{(q.marks || 1) === 1 ? '' : 's'}</span>
+        {q.topic_title && <span class="topic-line muted">{q.topic_title}</span>}
+        <SyllabusBadge s={ex.syllabus} />
       </div>
-      {q.topic_title && <p class="topic-line">{q.topic_title}</p>}
       <EarlierParts q={q} open={earlierOpen} />
       <div class="paper-sheet" title="Tap a picture to zoom">
         {hasCtx && <Blocks blocks={q.context_blocks} class="ctx" />}
@@ -167,13 +198,14 @@ function QuestionCard({ q, value, onChange, locked, paper, follows }) {
         <Blocks blocks={q.stem_blocks} class="stem" />
       </div>
       {isScan(q) && <p class="zoom-hint">Tap the page to zoom in. Pinch to zoom further.</p>}
-      <AnswerInput q={q} value={value} onChange={onChange} locked={locked} paper={paper} />
-      <p class="source muted small">{q.paper_cie_code || ''} · {partLabel(q)}</p>
+      <AnswerInput q={q} value={value} onChange={onChange} locked={locked} deferred={deferred} />
+      {practice && !locked && isWritten(q) && <KeywordBingo keywords={ex.keywords} text={value?.text} />}
+      {practice && !locked && <HintLadder hints={ex.hints} used={Number(value?.hints) || 0} onUse={(n) => onChange({ ...(value || {}), hints: n })} />}
     </div>
   );
 }
 
-// Mark scheme. Scanned mark schemes get a marks stepper; text ones get tick boxes.
+// Mark scheme. Scanned mark schemes get a marks stepper; text ones get tick boxes with their mark codes.
 function Stepper({ q, ticks, setTicks }) {
   const max = q.marks || 1;
   const n = Math.min(ticks.size, max);
@@ -200,26 +232,25 @@ export function SelfMark({ q, ticks, setTicks, autoMarks, readOnly = false }) {
   return (
     <div class="selfmark">
       {ans && !/^Option /.test(ans) && <div class="model"><b>Answer:</b> <Md text={ans} inline /></div>}
-      {ans && /^Option /.test(ans) && <div class="model"><b>Correct answer:</b> {ans.replace('Option ', '')}</div>}
       {imgs.length > 0 && (
-        <>
-          <p class="small muted">Mark scheme</p>
+        <details class="ms-original" open>
+          <summary>View the original mark scheme</summary>
           <div class="paper-sheet ms-sheet"><Blocks blocks={imgs} /></div>
-        </>
+        </details>
       )}
       {tickable.length > 0 && !readOnly ? (
         <>
-          <p class="small muted">{autoMarks != null ? 'Earned some method marks? Tick the points you got.' : 'Tick each mark-scheme point your answer has.'}</p>
+          <p class="small muted">{autoMarks != null ? 'Earned some method marks? Tick the points you got.' : 'Tick each mark scheme point your answer has.'}</p>
           <ul class="ms">
             {pts.map((b) => {
               if (b.type !== 'ms_point') return <li class="ms-alt"><Md text={b.md} /></li>;
               const i = tickable.indexOf(b);
               const on = ticks.has(i);
               return (
-                <li class={`ms-pt ${on ? 'on' : ''}`} onClick={() => { const n = new Set(ticks); on ? n.delete(i) : n.add(i); setTicks(n); }}>
-                  <span class="box">{on ? '✓' : ''}</span>
-                  <span class="ms-md"><Md text={b.md} /></span>
+                <li class={`ms-pt ${on ? 'on' : ''}`} role="checkbox" aria-checked={on ? 'true' : 'false'} onClick={() => { const n = new Set(ticks); on ? n.delete(i) : n.add(i); setTicks(n); }}>
                   <span class="ms-code">{b.mark}</span>
+                  <span class="ms-md"><Md text={b.md} /></span>
+                  <span class="box">{on ? '✓' : '–'}</span>
                 </li>
               );
             })}
@@ -258,123 +289,59 @@ export function aiCost(q, settings) {
   const big = Number(settings?.ai_large_marks ?? 5);
   return (q.marks || 1) >= big ? Number(settings?.ai_cost_large ?? 2) : Number(settings?.ai_cost_small ?? 1);
 }
+const aiReady = (q, me) => { const s = me?.settings || {}; return s.ai_enabled !== false && !!s.ai_ready && (q.mark_scheme_blocks || []).length > 0; };
+const aiBody = (q, text) => ({ past_question_id: q.past_question_id, answer_text: String(text || '').trim(), photos: (PHOTOS.get(q.past_question_id) || []).map((p) => ({ b64: p.b64, type: 'image/jpeg' })) });
 
-// "Check my answer with AI": marks the answer against the mark scheme for a few credits.
-export function AiCheckPanel({ q, me, answer, ai, setAi, onCredits }) {
-  const settings = me?.settings || {};
+// "Check with AI": runs in the background (B1). With a typed answer or a photo it starts at once; for an answer
+// written on paper it asks for a typed version or a photo first.
+export function AiCheck({ q, me, answer, self }) {
+  const pid = q.past_question_id;
+  const c = useAi(pid);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState(answer?.text || '');
-  const [photos, setPhotos] = useState(() => PHOTOS.get(q.past_question_id) || []);
-  const enabled = settings.ai_enabled !== false && settings.ai_ready;
-  if (!enabled || !(q.mark_scheme_blocks || []).length) return null;
-  const cost = aiCost(q, settings);
+  const [, force] = useState(0);
+  if (!aiReady(q, me)) return null;
+  const cost = aiCost(q, me?.settings);
   const credits = Number(me?.credits ?? 0);
-  const state = ai?.state || 'idle';
-
-  async function pick(e) {
-    const files = [...(e.target.files || [])].slice(0, MAX_PHOTOS - photos.length);
-    e.target.value = '';
-    try {
-      const add = [];
-      for (const f of files) add.push(await compressPhoto(f));
-      const next = [...photos, ...add].slice(0, MAX_PHOTOS);
-      setPhotos(next); PHOTOS.set(q.past_question_id, next);
-    } catch (_) { setAi({ state: 'error', error: 'That photo could not be opened. Try another one.' }); }
-  }
-  async function run() {
-    setAi({ state: 'running' });
-    try {
-      const r = await aiCheck({ past_question_id: q.past_question_id, answer_text: text.trim(), photos: photos.map((p) => ({ b64: p.b64, type: 'image/jpeg' })) });
-      if (r.credits != null) onCredits?.(r.credits);
-      if (r.refused) { setAi({ state: 'refused', message: r.message, result: r.result }); return; }
-      setAi({ state: 'done', id: r.check_id, result: r.result, used: false });
-    } catch (e) {
-      if (e.credits != null) onCredits?.(e.credits);
-      setAi({ state: 'error', error: e.message, code: e.code });
-    }
-  }
-
-  if (state === 'running') {
-    return <div class="ai-box running"><Nib mood="thinking" size={56} /><p><b>Marking your answer against the mark scheme…</b><br /><span class="muted small">This usually takes 10 to 30 seconds.</span></p></div>;
-  }
-  if (state === 'refused') {
-    return (
-      <div class="ai-box">
-        <p><b>Not marked.</b> {ai.message} <span class="muted small">{ai.refunded === false ? 'This used a credit: after 5 unmarkable answers a day, they are no longer refunded.' : 'Your credits were refunded.'}</span></p>
-        <ReadBack r={ai.result} />
-        <Btn kind="secondary" class="block" onClick={() => { setAi({ state: 'idle' }); setOpen(true); }}>Try again</Btn>
-      </div>
-    );
-  }
-  if (state === 'done' && ai.result) {
-    const r = ai.result;
-    return (
-      <div class="ai-box done">
-        <div class="ai-head"><span class="ai-badge">AI mark</span><b class="ai-score">{r.marks_awarded} / {r.marks_max}</b></div>
-        <ReadBack r={r} />
-        {r.points?.length > 0 && (
-          <ul class="ai-points">
-            {r.points.map((p) => (
-              <li class={p.awarded ? 'yes' : 'no'}>
-                <span class="ai-tick">{p.awarded ? '✓' : '✗'}</span>
-                <span><span class="ms-code">{p.mark}</span> <Md text={p.point} inline /><br /><span class="muted small"><Md text={p.comment} inline /></span></span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {r.summary && <div class="ai-summary"><Md text={r.summary} /></div>}
-        {r.improvements?.length > 0 && <ul class="ai-improve">{r.improvements.map((x) => <li><Md text={x} inline /></li>)}</ul>}
-        {ai.used
-          ? <p class="form-ok small">Using the AI mark for this question.</p>
-          : <Btn kind="secondary" class="block" onClick={() => setAi({ ...ai, used: true })}>Use the AI mark ({r.marks_awarded}/{r.marks_max})</Btn>}
-        <p class="muted tiny">AI marking can make mistakes. Compare it with the mark scheme.</p>
-      </div>
-    );
-  }
+  const photos = PHOTOS.get(pid) || [];
+  const retry = () => { setOpen(true); };
+  if (c && c.state !== 'error' && c.state !== 'refused') return <AiResult pid={pid} self={self} max={q.marks || 1} />;
+  if (c && !open) return <AiResult pid={pid} self={self} max={q.marks || 1} onRetry={retry} offline={typeof navigator !== 'undefined' && navigator.onLine === false} />;
+  const start = (t) => { track('ai_check_start', { pq: pid }); aiQueue(pid, aiBody(q, t)); setOpen(false); };
+  const ready = String(answer?.text || '').trim() || photos.length;
+  if (credits < cost) return <a class="btn btn-secondary block" href="#/store">Get credits to check with AI</a>;
   if (!open) {
     return (
       <div class="ai-entry">
-        {credits >= cost
-          ? <Btn kind="ai" class="block" onClick={() => setOpen(true)}>✨ Check my answer with AI · {cost} credit{cost === 1 ? '' : 's'}</Btn>
-          : <a class="btn btn-ai block" href="#/store">✨ Get credits to check with AI</a>}
-        <p class="muted tiny center">You have {credits} credit{credits === 1 ? '' : 's'}.</p>
+        <Btn kind="secondary" class="block" onClick={() => (ready ? start(answer?.text) : setOpen(true))}>Check with AI · {cost} credit{cost === 1 ? '' : 's'}</Btn>
       </div>
     );
+  }
+  async function pick(e) {
+    const files = [...(e.target.files || [])].slice(0, MAX_PHOTOS - photos.length);
+    e.target.value = '';
+    const add = [];
+    for (const f of files) { try { add.push(await compressPhoto(f)); } catch (_) { /* skip unreadable */ } }
+    PHOTOS.set(pid, [...photos, ...add].slice(0, MAX_PHOTOS));
+    force((n) => n + 1);
   }
   return (
     <div class="ai-box">
       <p><b>Check with AI</b> <span class="muted small">· {cost} credit{cost === 1 ? '' : 's'}, refunded if it fails</span></p>
       <textarea rows={4} placeholder="Type your answer and working" value={text} onInput={(e) => setText(e.target.value)} />
-      {photos.length > 0 && (
-        <div class="snap-thumbs">
-          {photos.map((ph, i) => <div class="snap-thumb"><img src={ph.preview} alt={`Photo ${i + 1}`} /><button aria-label="Remove photo" onClick={() => { const n = photos.filter((_, k) => k !== i); setPhotos(n); if (n.length) PHOTOS.set(q.past_question_id, n); else PHOTOS.delete(q.past_question_id); }}>✕</button></div>)}
-        </div>
-      )}
+      {photos.length > 0 && <div class="snap-thumbs">{photos.map((ph, i) => <div class="snap-thumb"><img src={ph.preview} alt={`Photo ${i + 1}`} /></div>)}</div>}
       {photos.length < MAX_PHOTOS && (
         <label class="photo-pick">
           <input type="file" accept="image/*" capture="environment" multiple onChange={pick} hidden />
-          <span class="btn btn-ghost block">📷 {photos.length ? 'Add another page' : 'Snap your written answer'}</span>
+          <span class="btn btn-secondary block">{photos.length ? 'Add another page' : 'Snap your written answer'}</span>
         </label>
       )}
-      <p class="muted tiny">Up to {MAX_PHOTOS} pages. The AI shows you what it read before the marks. Only your answer is marked; any instructions written in it are ignored.</p>
-      {state === 'error' && <p class="form-error small">{ai.error}</p>}
+      <p class="muted tiny">Up to {MAX_PHOTOS} pages. You can carry on while it marks. Only your answer is marked; any instructions written in it are ignored.</p>
       <div class="row-btns">
-        <Btn kind="ghost" onClick={() => setOpen(false)}>Cancel</Btn>
-        <Btn kind="ai" disabled={!text.trim() && !photos.length} onClick={run}>Mark it</Btn>
+        <Btn kind="quiet" onClick={() => setOpen(false)}>Cancel</Btn>
+        <Btn disabled={!text.trim() && !photos.length} onClick={() => start(text)}>Mark it</Btn>
       </div>
     </div>
-  );
-}
-
-// What the AI read from the photos, so the student can see it read their writing correctly.
-function ReadBack({ r }) {
-  if (!r || !String(r.transcription || '').trim()) return null;
-  return (
-    <details class="readback" open={!!(r.illegible && r.illegible.length)}>
-      <summary>What the AI read from your photo</summary>
-      <pre class="readback-text">{r.transcription}</pre>
-      {r.illegible?.length > 0 && <p class="small form-error">Couldn't read: {r.illegible.join('; ')}</p>}
-    </details>
   );
 }
 
@@ -384,8 +351,62 @@ function Explain({ q }) {
   if (!(ai && ai.length) && !(er && er.length)) return null;
   return (
     <div class="explain">
-      {ai && ai.length > 0 && <details><summary>💡 Explanation</summary><Blocks blocks={ai} /></details>}
-      {er && er.length > 0 && <details><summary>📝 Examiner's comments</summary><Blocks blocks={er} /></details>}
+      {ai && ai.length > 0 && <details><summary>Why this answer</summary><Blocks blocks={ai} /></details>}
+      {er && er.length > 0 && <details><summary>Examiners' report in full</summary><Blocks blocks={er} /></details>}
+    </div>
+  );
+}
+
+/** AI help entry (B11, G11): a quiet link that opens the help sheet. */
+export function HelpLink({ q, me, onCredits }) {
+  const [open, setOpen] = useState(false);
+  const s = me?.settings || {};
+  if (s.ai_enabled === false || !s.ai_ready || s.ai_help_enabled === false) return null;
+  return (
+    <>
+      <button type="button" class="quiet-link help-link" onClick={() => { setOpen(true); track('help_open', { pq: q.past_question_id }); }}>Explain it simply, or ask about it</button>
+      {open && <Lazy load={loadHelp} name="HelpSheet" open={open} onClose={() => setOpen(false)} q={q} settings={s} onCredits={onCredits} />}
+    </>
+  );
+}
+
+/** The marking block for one checked part (instant marking) or one row of Mark your answers. */
+function MarkingBlock({ q, answer, result, ticks, setTicks, me, onCredits, aiOn, extras, selfNow }) {
+  const auto = isAuto(q);
+  const max = q.marks || 1;
+  const trap = trapLine(q, extras);
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  if (result?.skipped) {
+    return (
+      <div class="marking skipped">
+        <h3 class="mark-title">Skipped · 0/{max}</h3>
+        <SelfMark q={q} ticks={new Set()} setTicks={() => {}} readOnly />
+        <Explain q={q} />
+      </div>
+    );
+  }
+  if (auto) {
+    const r = result?.auto ? result : autoMark(q, answer);
+    const shown = answerText(q).replace(/^Option /, '');
+    return (
+      <div class={`marking ${r.correct ? 'earned' : 'missed'}`}>
+        <h3 class="mark-title">{r.correct ? `${max}/${max} mark${max === 1 ? '' : 's'}` : `0/${max} · The answer was ${shown}`}</h3>
+        {!r.correct && max > 1 && <SelfMark q={q} ticks={ticks} setTicks={setTicks} autoMarks={0} />}
+        {trap && <p class="trap muted small">Examiners' report: {trap}</p>}
+        <HelpLink q={q} me={me} onCredits={onCredits} />
+        <Explain q={q} />
+      </div>
+    );
+  }
+  return (
+    <div class="marking written">
+      <div class="mark-title-row"><h3 class="mark-title">Mark it like an examiner</h3><b class="mark-total">{selfNow}/{max}</b></div>
+      {offline && <p class="offline-bar small">Offline · we'll save when you're back</p>}
+      <SelfMark q={q} ticks={ticks} setTicks={setTicks} />
+      {trap && <p class="trap muted small">Examiners' report: {trap}</p>}
+      {aiOn && <AiCheck q={q} me={me} answer={answer} self={selfNow} />}
+      <HelpLink q={q} me={me} onCredits={onCredits} />
+      <Explain q={q} />
     </div>
   );
 }
@@ -393,32 +414,62 @@ function Explain({ q }) {
 // In-progress sessions: helpers live in resume.js so Home can read them without this file.
 export { loadResume, clearResume };
 
+function LeaveSheet({ open, onStay, onLeave }) {
+  return (
+    <Sheet open={open} onClose={onStay} title="Leave this practice?">
+      <p>Your answers are saved. You can finish it from Home.</p>
+      <Btn class="block" onClick={onStay}>Keep going</Btn>
+      <Btn kind="quiet" class="block" onClick={onLeave}>Leave</Btn>
+    </Sheet>
+  );
+}
+
 export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resume = null }) {
   const paper = cfg.mode === 'paper';
-  // exam style: answer everything first, mark at the end (papers by default, or when instant marking is off)
+  // Answers at the end (exam mode): full papers by default, or whenever instant marking is off.
   const deferred = cfg.instant === false || (cfg.instant == null && paper);
   const aiOn = cfg.ai !== false;
   const [i, setI] = useState(resume?.i || 0);
   const [answers, setAnswers] = useState(resume?.answers || {});
-  const [checked, setChecked] = useState(resume?.checked || {}); // pqid -> {auto, marks}
-  const [ticks, setTicks] = useState(() => Object.fromEntries(Object.entries(resume?.ticks || {}).map(([k, v]) => [k, new Set(v)]))); // pqid -> Set
-  const [ai, setAiAll] = useState({}); // pqid -> AI check state
+  const [checked, setChecked] = useState(resume?.checked || {}); // pqid -> {auto, marks, correct, skipped}
+  const [ticks, setTicks] = useState(() => Object.fromEntries(Object.entries(resume?.ticks || {}).map(([k, v]) => [k, new Set(v)])));
   const [phase, setPhase] = useState('play'); // play | mark | saving
   const [error, setError] = useState(null);
+  const [extras, setExtras] = useState({});
+  const [tools, setTools] = useState(false);
+  const [leave, setLeave] = useState(false);
+  const [timerHidden, setTimerHidden] = useState(false);
+  const [, bump] = useState(0);
   const started = useRef(resume?.started || new Date().toISOString());
   const qStart = useRef(Date.now());
-  const times = useRef({});
+  const times = useRef(resume?.times || {});
   const fbRef = useRef(null);
   const total = questions.length;
   const totalMarks = useMemo(() => questions.reduce((a, q) => a + (q.marks || 1), 0), [questions]);
   const [secs, setSecs] = useState(resume?.secs ?? (paper ? (cfg.durationMin ? cfg.durationMin * 60 : Math.round(totalMarks * 75)) : 0));
 
-  // keep the session on the device so it can be resumed
+  // New quiz: fresh AI store; AI results re-render the player (totals and the Checking chip).
+  useEffect(() => { aiReset(); aiSetCredits(onCredits || null); return aiSubscribe(() => bump((n) => n + 1)); }, []);
+  // One call per quiz for syllabus badges, hints, keywords and examiner trap lines. Failure just hides them.
+  useEffect(() => {
+    let on = true;
+    loadQuestionExtras(questions.map((q) => q.past_question_id)).then((x) => { if (on) setExtras(x || {}); }).catch(() => {});
+    return () => { on = false; };
+  }, []);
+  // Back (Android back, swipe back) opens the leave sheet instead of leaving the app.
+  useEffect(() => {
+    try { history.pushState({ ccQuiz: 1 }, ''); } catch (_) { /* ignore */ }
+    const onPop = () => { try { history.pushState({ ccQuiz: 1 }, ''); } catch (_) { /* ignore */ } setLeave(true); };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  // Keep the session on the device so it can be resumed (after every answer, and every 15 s in timed papers).
   useEffect(() => {
     if (phase === 'saving') return;
     try {
       localStorage.setItem(RESUME_KEY, JSON.stringify({
-        cfg, questions, i, answers, checked, secs, started: started.current, savedAt: Date.now(),
+        cfg, questions, i, answers, checked, secs, started: started.current, savedAt: Date.now(), times: times.current,
         ticks: Object.fromEntries(Object.entries(ticks).map(([k, v]) => [k, [...v]])),
       }));
     } catch (_) { /* storage full: resume just won't be offered */ }
@@ -430,72 +481,82 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resu
     return () => clearInterval(t);
   }, [paper, phase]);
 
+  const q = questions[i];
   useEffect(() => {
     qStart.current = Date.now();
     window.scrollTo(0, 0);
-    // Warm up the next question's figures and this question's mark scheme.
+    if (q) track('q_view', { pq: q.past_question_id });
     const warm = (blocks) => (blocks || []).forEach((b) => { if (b && b.type === 'image') loadAsset({ bucket: b.bucket, path: b.path, asset: b.asset }); });
     const nq = questions[i + 1];
     if (nq) { warm(nq.earlier_blocks); warm(nq.context_blocks); warm(nq.stem_blocks); warm(nq.ref_blocks); }
-    const cq = questions[i];
-    if (cq) warm(cq.mark_scheme_blocks);
+    if (q) warm(q.mark_scheme_blocks);
   }, [i]);
-
-  const q = questions[i];
-  // Fetch the next two questions' pictures while this one is being read.
   useEffect(() => { prefetchImages(questions.slice(i + 1, i + 3)); }, [i, questions]);
+
   const pid = q?.past_question_id;
   const answer = answers[pid];
   const result = checked[pid];
   const tk = ticks[pid] || new Set();
 
-  const setAnswer = (v) => setAnswers({ ...answers, [pid]: v });
-  const setTk = (s) => setTicks({ ...ticks, [pid]: s });
-  const setAiFor = (id) => (v) => setAiAll((all) => ({ ...all, [id]: v }));
-  const recordTime = () => { times.current[pid] = (times.current[pid] || 0) + (Date.now() - qStart.current); };
+  const setAnswer = (v) => setAnswers((all) => ({ ...all, [pid]: v }));
+  const setTk = (s) => setTicks((all) => ({ ...all, [pid]: s }));
+  const recordTime = () => { if (pid != null) times.current[pid] = (times.current[pid] || 0) + (Date.now() - qStart.current); qStart.current = Date.now(); };
+  const go = (to) => { recordTime(); setI(to); };
 
-  useEffect(() => { if (result && fbRef.current) fbRef.current.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); }, [!!result, i]);
+  useEffect(() => { if (result && !deferred && fbRef.current) fbRef.current.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); }, [!!result, i]);
 
   function check() {
     recordTime();
-    if (isAuto(q)) {
-      const r = autoMark(q, answer);
-      setChecked({ ...checked, [pid]: { auto: true, ...r } });
-    } else {
-      setChecked({ ...checked, [pid]: { auto: false } });
-    }
+    track('q_check', { pq: pid });
+    if (isAuto(q)) setChecked({ ...checked, [pid]: { auto: true, ...autoMark(q, answer) } });
+    else setChecked({ ...checked, [pid]: { auto: false } });
+  }
+  function skip() {
+    recordTime();
+    track('q_skip', { pq: pid });
+    setChecked({ ...checked, [pid]: { auto: isAuto(q), marks: 0, correct: false, skipped: true } });
   }
 
-  function marksFor(qq) {
-    const a2 = ai[qq.past_question_id];
-    if (a2 && a2.used && a2.result) return Number(a2.result.marks_awarded) || 0;
+  // The AI mark counts when there is one; otherwise the student's own mark (auto for MCQ and numeric).
+  function aiMarks(qq) { const c = aiGet(qq.past_question_id); return !isAuto(qq) && c?.state === 'done' && c.result ? Number(c.result.marks_awarded) || 0 : null; }
+  function selfFor(qq) {
     const r = checked[qq.past_question_id];
     const t = ticks[qq.past_question_id] || new Set();
+    if (r?.skipped) return 0;
     if (isAuto(qq)) {
       const a = r && r.auto ? r : autoMark(qq, answers[qq.past_question_id]);
-      if (a.correct) return a.marks;
-      return selfMarks(qq, t);
+      return a.correct ? a.marks : selfMarks(qq, t);
     }
     return selfMarks(qq, t);
   }
+  function marksFor(qq) { const a = aiMarks(qq); return a != null && !checked[qq.past_question_id]?.skipped ? a : selfFor(qq); }
 
   async function finish() {
+    recordTime();
     setPhase('saving');
     setError(null);
-    const attempts = questions.map((qq) => ({
-      past_question_id: qq.past_question_id,
-      marks_awarded: marksFor(qq),
-      answer: answers[qq.past_question_id] || null,
-      ai_check_id: ai[qq.past_question_id]?.used ? ai[qq.past_question_id].id : null,
-      time_ms: Math.round(times.current[qq.past_question_id] || 0),
-    }));
+    const sent = {};
+    const attempts = questions.map((qq) => {
+      const c = aiGet(qq.past_question_id);
+      const aid = !isAuto(qq) && c?.state === 'done' && !checked[qq.past_question_id]?.skipped ? c.id : null;
+      if (aid) sent[qq.past_question_id] = aid;
+      const ans = answers[qq.past_question_id];
+      return {
+        past_question_id: qq.past_question_id,
+        marks_awarded: marksFor(qq),
+        answer: checked[qq.past_question_id]?.skipped ? null : ans || null,
+        ai_check_id: aid,
+        time_ms: Math.round(times.current[qq.past_question_id] || 0),
+      };
+    });
     try {
       const res = await completeSession({
         mode: cfg.mode, subject: cfg.subject, attempts, unitId: cfg.unitId ?? null, topicId: cfg.topicId ?? null,
         dmin: cfg.dmin ?? null, dmax: cfg.dmax ?? null, paperCode: cfg.paperCode ?? null, startedAt: started.current,
       });
       clearResume();
-      onFinished({ res, attempts, questions, cfg, answers });
+      if (res?.session_id) aiBindSession(res.session_id, questions.filter((qq) => !isAuto(qq)).map((qq) => qq.past_question_id), sent);
+      onFinished({ res, attempts, questions, cfg, answers, extras });
     } catch (e) {
       setError(e);
       setPhase(deferred ? 'mark' : 'play');
@@ -503,20 +564,19 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resu
   }
 
   function next() {
-    if (i + 1 < total) setI(i + 1);
+    if (i + 1 < total) go(i + 1);
     else finish();
   }
 
   function quit() {
     const any = Object.keys(answers).length || Object.keys(checked).length;
-    const usedAi = Object.values(ai).some((x) => x && x.state === 'done');
     if (!any) { clearResume(); onExit(); return; }
-    if (window.confirm(usedAi ? 'Leave now? You can resume this from Home for the next few hours. AI checks you used are already paid for.' : 'Leave now? You can resume this from Home for the next few hours.')) onExit();
+    setLeave(true);
   }
 
-  // Keyboard: A-D or 1-4 pick an option, Enter checks or continues, arrows move between questions in a paper.
+  // Keyboard: A to D pick, Enter checks or continues, arrows move (exam mode), T opens tools.
   const keys = useRef({});
-  keys.current = { q, answer, result, deferred, phase, i, total, check, next, setAnswer, recordTime, setI };
+  keys.current = { q, answer, result, deferred, phase, i, total, check, next, setAnswer, go, subj: q?.subject_code || cfg.subject };
   useEffect(() => {
     const onKey = (e) => {
       const k = keys.current;
@@ -524,242 +584,212 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resu
       const tag = (e.target && e.target.tagName) || '';
       const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable);
       if (document.querySelector('.sheet, .viewer')) return;
+      if (!typing && (e.key === 't' || e.key === 'T') && hasTools(k.subj)) { e.preventDefault(); setTools(true); return; }
       if (!typing && k.q.answer_type === 'mcq' && !(k.result && !k.deferred)) {
         const map = { a: 'A', b: 'B', c: 'C', d: 'D', 1: 'A', 2: 'B', 3: 'C', 4: 'D' };
         const opt = map[e.key.toLowerCase()];
-        if (opt) { e.preventDefault(); k.setAnswer({ option: opt }); return; }
+        if (opt) { e.preventDefault(); k.setAnswer({ ...(k.answer || {}), option: opt }); return; }
       }
       if (e.key === 'Enter' && !(typing && tag === 'TEXTAREA')) {
-        if (!k.deferred && !k.result && hasAnswer(k.q, k.answer)) { e.preventDefault(); k.check(); }
-        else if (!k.deferred && k.result) { e.preventDefault(); k.next(); }
-        else if (k.deferred && !typing && k.i + 1 < k.total) { e.preventDefault(); k.recordTime(); k.setI(k.i + 1); }
+        if (!k.deferred && !k.result && hasAnswer(k.q, k.answer)) { e.preventDefault(); k.check(); } else if (!k.deferred && k.result) { e.preventDefault(); k.next(); } else if (k.deferred && !typing && k.i + 1 < k.total) { e.preventDefault(); k.go(k.i + 1); }
         return;
       }
-      if (k.deferred && !typing && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+      if (!typing && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
         const to = k.i + (e.key === 'ArrowRight' ? 1 : -1);
-        if (to >= 0 && to < k.total) { e.preventDefault(); k.recordTime(); k.setI(to); }
+        if (to < 0 || to >= k.total) return;
+        if (k.deferred || (e.key === 'ArrowLeft') || k.result) { e.preventDefault(); k.go(to); }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const leaveSheet = <LeaveSheet open={leave} onStay={() => setLeave(false)} onLeave={() => { setLeave(false); track('session_leave', { at: i }); onExit(); }} />;
+
   if (phase === 'mark') {
-    return <MarkPhase questions={questions} answers={answers} ticks={ticks} setTicks={setTicks} marksFor={marksFor}
-      ai={ai} setAiFor={setAiFor} me={me} onCredits={onCredits} aiOn={aiOn}
-      onSubmit={finish} onBack={() => setPhase('play')} error={error} />;
+    return (
+      <>
+        <MarkPhase questions={questions} answers={answers} ticks={ticks} setTicks={setTicks} marksFor={marksFor} selfFor={selfFor}
+          checked={checked} me={me} onCredits={onCredits} aiOn={aiOn} extras={extras}
+          onSubmit={finish} onBack={() => setPhase('play')} error={error} saving={false} />
+        {leaveSheet}
+      </>
+    );
   }
 
   const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-  const pct = deferred ? (Object.keys(answers).filter((k) => hasAnswer(questions.find((x) => String(x.past_question_id) === k) || {}, answers[k])).length / total) * 100
-    : ((i + (result ? 1 : 0)) / total) * 100;
-
-  let verdict = null;
-  if (!deferred && result) {
-    if (result.auto && result.correct) verdict = 'good';
-    else if (result.auto) verdict = 'bad';
-    else verdict = 'self';
-  }
+  const nChecked = questions.filter((qq) => checked[qq.past_question_id]).length;
+  const nAnswered = questions.filter((qq) => hasAnswer(qq, answers[qq.past_question_id])).length;
+  const showFeedback = !deferred && !!result;
+  const aiHere = aiGet(pid);
+  const checking = aiHere && (aiHere.state === 'running' || aiHere.state === 'queued');
 
   return (
-    <div class={`player ${verdict ? 'v-' + verdict : ''}`}>
+    <div class={`player ${showFeedback ? 'checked' : ''}`}>
       <div class="player-top">
-        <button class="x" onClick={quit} aria-label="Quit">✕</button>
-        <div class="bar big"><div class="bar-fill" style={{ width: `${pct}%` }} /></div>
-        {paper ? <span class={`timer ${secs < 300 ? 'low' : ''}`}>⏱ {fmt(secs)}</span> : <span class="count">{i + 1}/{total}</span>}
-        {me && <span class="credit-pill small" title="Your credits">💎 <b>{me.credits ?? 0}</b></span>}
+        <button class="x" onClick={quit} aria-label="Leave">✕</button>
+        <div class="segbar" aria-label={`${deferred ? nAnswered : nChecked} of ${total} done`}>
+          {questions.map((qq, k) => <span class={`seg-part ${(deferred ? hasAnswer(qq, answers[qq.past_question_id]) : checked[qq.past_question_id]) ? 'done' : ''} ${k === i ? 'cur' : ''}`} />)}
+        </div>
+        {paper
+          ? <button class={`timer ${secs < 300 ? 'low' : ''}`} onClick={() => setTimerHidden(!timerHidden)} aria-label={timerHidden ? 'Show timer' : 'Hide timer'}>{timerHidden ? 'Timer hidden' : fmt(secs)}</button>
+          : <span class="count">{i + 1}/{total}</span>}
+        {hasTools(q.subject_code || cfg.subject) && <button class="icon-btn tools-btn" onClick={() => { setTools(true); track('tools_open', { pq: pid }); }} aria-label="Tools: formula sheet and calculator">📐</button>}
       </div>
       {deferred && (
         <div class="qnav">
           {questions.map((qq, k) => (
-            <button class={`dot ${k === i ? 'cur' : ''} ${hasAnswer(qq, answers[qq.past_question_id]) ? 'done' : ''}`} onClick={() => { recordTime(); setI(k); }}>
+            <button class={`dot ${k === i ? 'cur' : ''} ${hasAnswer(qq, answers[qq.past_question_id]) ? 'done' : ''}`} onClick={() => go(k)}>
               {partLabel(qq).replace(/^Q/, '')}
             </button>
           ))}
         </div>
       )}
-      <div class={`player-body ${!deferred && result ? 'split' : ''}`}>
+      <div class="player-body">
         {cfg.title && i === 0 && !result && <p class="lesson-title">{cfg.title}</p>}
-        <QuestionCard q={q} value={answer} onChange={setAnswer} locked={!deferred && !!result} paper={deferred}
+        <QuestionCard q={q} value={answer} onChange={setAnswer} locked={showFeedback} deferred={deferred} extras={extras[pid]} practice={!deferred}
           follows={i > 0 && questions[i - 1]?.paper_code === q.paper_code && questions[i - 1]?.question_no === q.question_no} />
-        {!deferred && result && (
-          <div class={`feedback f-${verdict}`} ref={fbRef}>
-            <div class="fb-head">
-              <Nib size={54} mood={verdict === 'good' ? 'celebrate' : result.skipped ? 'happy' : verdict === 'bad' ? 'keepgoing' : 'thinking'} />
-              <div>
-                {verdict === 'good' && <h3>Correct! +{result.marks} mark{result.marks === 1 ? '' : 's'}</h3>}
-                {verdict === 'bad' && <h3>{result.skipped ? 'Skipped' : 'Not quite'}</h3>}
-                {verdict === 'self' && <h3>{result.skipped ? 'Skipped' : 'Mark it like an examiner'}</h3>}
-                <p class="muted small">{verdict === 'good' ? 'Nice work.' : result.skipped ? 'Here is the mark scheme for next time.' : verdict === 'bad' ? 'Every mistake you look at now is a mark saved later.' : 'Compare your answer with the mark scheme and count your marks.'}</p>
-              </div>
-            </div>
-            {verdict === 'bad' && result.skipped ? null : verdict === 'bad' && (q.marks || 1) > 1 ? (
-              <SelfMark q={q} ticks={tk} setTicks={setTk} autoMarks={0} />
-            ) : verdict === 'bad' ? (
-              <div class="model"><b>Correct answer:</b> <Md text={answerText(q).replace(/^Option /, '')} inline /></div>
-            ) : null}
-            {verdict === 'self' && !result.skipped && <SelfMark q={q} ticks={tk} setTicks={setTk} />}
-            {(verdict === 'self' || verdict === 'bad') && result.skipped && <SelfMark q={q} ticks={new Set()} setTicks={() => {}} readOnly />}
-            {verdict === 'self' && !result.skipped && aiOn && <AiCheckPanel q={q} me={me} answer={answer} ai={ai[pid]} setAi={setAiFor(pid)} onCredits={onCredits} />}
-            <Explain q={q} />
+        {showFeedback && (
+          <div class="feedback" ref={fbRef}>
+            <MarkingBlock q={q} answer={answer} result={result} ticks={tk} setTicks={setTk} me={me} onCredits={onCredits} aiOn={aiOn} extras={extras[pid]} selfNow={selfFor(q)} />
           </div>
         )}
         {error && <p class="form-error">Couldn't save: {String(error.message || error)}</p>}
       </div>
 
-      <p class="kbd-hint">{q.answer_type === 'mcq' ? 'Keys: A–D to pick, ' : ''}Enter to {deferred ? 'go to the next question' : 'check and continue'}{deferred ? ', ← → to move' : ''}</p>
+      <p class="kbd-hint">{q.answer_type === 'mcq' ? 'Keys: A to D to pick, ' : 'Keys: '}Enter to {deferred ? 'go to the next question' : 'check and continue'}, ← → to move, T for tools</p>
+
       {!deferred && !result && (
         <div class="footer">
-          <Btn kind="ghost" onClick={() => { recordTime(); setChecked({ ...checked, [pid]: { auto: isAuto(q), marks: 0, correct: false, skipped: true } }); }}>Skip</Btn>
+          {i > 0 && <Btn kind="quiet" onClick={() => go(i - 1)} aria-label="Back to the last part">‹</Btn>}
+          <Btn kind="quiet" onClick={skip}>Skip</Btn>
           <Btn onClick={check} disabled={!hasAnswer(q, answer)}>Check</Btn>
         </div>
       )}
-
       {!deferred && result && (
         <div class="footer">
-          <Btn class="block" kind={verdict === 'bad' && !result.skipped ? 'danger' : 'primary'} onClick={next} disabled={phase === 'saving'}>
+          {i > 0 && <Btn kind="quiet" onClick={() => go(i - 1)} aria-label="Back to the last part">‹</Btn>}
+          {checking && <span class="chip small checking">Checking…</span>}
+          <Btn class="block" onClick={next} disabled={phase === 'saving'}>
             {phase === 'saving' ? 'Saving…' : i + 1 < total ? 'Continue' : 'Finish'}
           </Btn>
         </div>
       )}
-
       {deferred && (
         <div class="footer">
-          <Btn kind="ghost" disabled={i === 0} onClick={() => { recordTime(); setI(i - 1); }}>← Back</Btn>
+          <Btn kind="quiet" disabled={i === 0} onClick={() => go(i - 1)}>‹ Back</Btn>
           {i + 1 < total
-            ? <Btn kind="secondary" onClick={() => { recordTime(); setI(i + 1); }}>Next →</Btn>
-            : <Btn onClick={() => { recordTime(); setPhase('mark'); }}>{paper ? 'Finish & mark' : 'Finish & see marks'}</Btn>}
+            ? <Btn kind="secondary" onClick={() => go(i + 1)}>Next</Btn>
+            : <Btn onClick={() => { recordTime(); setPhase('mark'); }}>Finish and mark</Btn>}
         </div>
       )}
       {paper && secs === 0 && phase === 'play' && (
-        <div class="time-up"><p>⏰ Time's up. You can keep going or mark the paper now.</p><Btn onClick={() => setPhase('mark')}>Mark paper</Btn></div>
+        <div class="time-up"><p>Time is up. You can keep going or mark the paper now.</p><Btn onClick={() => setPhase('mark')}>Mark paper</Btn></div>
       )}
+      {tools && <Lazy load={loadTools} name="ToolsSheet" open={tools} onClose={() => setTools(false)} subject={q.subject_code || cfg.subject} component={q.component} />}
+      {leaveSheet}
     </div>
   );
 }
 
-function MarkPhase({ questions, answers, ticks, setTicks, marksFor, onSubmit, onBack, error, ai, setAiFor, me, onCredits, aiOn = true }) {
+function MarkPhase({ questions, answers, ticks, setTicks, marksFor, selfFor, checked, onSubmit, onBack, error, me, onCredits, aiOn = true, extras }) {
   const [open, setOpen] = useState(null);
   const total = questions.reduce((a, q) => a + (q.marks || 1), 0);
   const got = questions.reduce((a, q) => a + marksFor(q), 0);
+  // Written parts with a typed answer or a photo that have no AI check yet can all be sent at once.
+  const batch = aiOn ? questions.filter((q) => !isAuto(q) && aiReady(q, me) && !aiGet(q.past_question_id)
+    && (String(answers[q.past_question_id]?.text || '').trim() || (PHOTOS.get(q.past_question_id) || []).length)) : [];
+  const batchCost = batch.reduce((a, q) => a + aiCost(q, me?.settings), 0);
+  const pending = questions.filter((q) => { const c = aiGet(q.past_question_id); return c && (c.state === 'queued' || c.state === 'running'); }).length;
+  const oq = open != null ? questions.find((q) => q.past_question_id === open) : null;
+  const how = (q, a) => {
+    if (!a) return 'no answer';
+    if (a.option) return `your answer: ${a.option}`;
+    if (a.value) return `your answer: ${a.value}`;
+    if (a.text) return 'your answer: typed';
+    if (Number(a.photos) > 0) return 'your answer: photo';
+    if (a.paper) return 'your answer: on paper';
+    return 'no answer';
+  };
   return (
     <div class="screen markphase">
       <header class="mark-head">
-        <button class="x" onClick={onBack} aria-label="Back to paper">←</button>
-        <div><h2>Mark your answers</h2><p class="muted small">Multiple-choice answers are marked for you. For the rest, count your marks against the mark scheme{aiOn ? ', or check with AI' : ''}.</p></div>
+        <button class="x" onClick={onBack} aria-label="Back to the questions">‹</button>
+        <div><h2>Mark your answers</h2><p class="muted small">Multiple choice is marked for you. For the rest, count your marks against the mark scheme{aiOn ? ', or check with AI' : ''}.</p></div>
       </header>
-      <div class="score-pill">{got} / {total} marks</div>
+      {batch.length > 0 && Number(me?.credits ?? 0) >= batchCost && (
+        <Btn kind="secondary" class="block" onClick={() => { batch.forEach((q) => aiQueue(q.past_question_id, aiBody(q, answers[q.past_question_id]?.text))); track('ai_check_start', { n: batch.length }); }}>
+          Check {batch.length} written answer{batch.length === 1 ? '' : 's'} with AI · {batchCost} credit{batchCost === 1 ? '' : 's'}
+        </Btn>
+      )}
+      {pending > 0 && <p class="muted small">{pending} answer{pending === 1 ? '' : 's'} being checked. You can submit now; the AI marks are added when they land.</p>}
       <ul class="mark-list">
         {questions.map((q) => {
           const pid = q.past_question_id;
           const a = answers[pid];
           const auto = isAuto(q) ? autoMark(q, a) : null;
           const m = marksFor(q);
-          const isOpen = open === pid;
+          const c = aiGet(pid);
           return (
             <li class={`mark-item ${auto?.correct ? 'ok' : ''}`}>
-              <button class="mark-row" onClick={() => setOpen(isOpen ? null : pid)}>
+              <button class="mark-row" onClick={() => setOpen(pid)}>
                 <span class="chip small">{partLabel(q)}</span>
-                <span class="mark-ans muted">{a ? (a.option || a.value || (a.text ? a.text.slice(0, 40) : '—')) : '—'}</span>
+                <span class="mark-ans muted">{q.marks || 1} mark{(q.marks || 1) === 1 ? '' : 's'} · {how(q, a)}{c && (c.state === 'queued' || c.state === 'running') ? ' · checking' : ''}</span>
                 <b>{m}/{q.marks || 1}</b>
-                <span>{auto?.correct ? '✅' : isOpen ? '▴' : '▾'}</span>
+                <span class="go">›</span>
               </button>
-              {isOpen && (
-                <div class="mark-detail">
-                  <Blocks blocks={q.stem_blocks} class="stem small" />
-                  {a?.text && <p class="your"><b>Your answer:</b> {a.text}</p>}
-                  {auto?.correct
-                    ? <div class="model"><b>Answer:</b> <Md text={answerText(q)} inline /></div>
-                    : <SelfMark q={q} ticks={ticks[pid] || new Set()} setTicks={(s) => setTicks({ ...ticks, [pid]: s })} autoMarks={auto ? 0 : null} />}
-                  {!auto && aiOn && <AiCheckPanel q={q} me={me} answer={a} ai={ai[pid]} setAi={setAiFor(pid)} onCredits={onCredits} />}
-                  <Explain q={q} />
-                </div>
-              )}
             </li>
           );
         })}
       </ul>
+      <Sheet open={!!oq} onClose={() => setOpen(null)} title={oq ? `${partLabel(oq)} · ${oq.marks || 1} mark${(oq.marks || 1) === 1 ? '' : 's'}` : ''}>
+        {oq && (
+          <div class="mark-detail">
+            <Blocks blocks={oq.stem_blocks} class="stem small" />
+            {answers[oq.past_question_id]?.text && <p class="your"><b>Your answer:</b> {answers[oq.past_question_id].text}</p>}
+            <MarkingBlock q={oq} answer={answers[oq.past_question_id]} result={checked[oq.past_question_id]}
+              ticks={ticks[oq.past_question_id] || new Set()} setTicks={(s) => setTicks((all) => ({ ...all, [oq.past_question_id]: s }))}
+              me={me} onCredits={onCredits} aiOn={aiOn} extras={extras?.[oq.past_question_id]} selfNow={selfFor(oq)} />
+            <Btn class="block" kind="secondary" onClick={() => setOpen(null)}>Done</Btn>
+          </div>
+        )}
+      </Sheet>
       {error && <p class="form-error">Couldn't save: {String(error.message || error)}</p>}
-      <div class="footer"><Btn class="block" onClick={onSubmit}>Submit</Btn></div>
-    </div>
-  );
-}
-
-// Ghost compare (friends' earlier runs of the same paper) loads in its own chunk after the result shows.
-function GhostSlot({ paperCode }) {
-  const [C, setC] = useState(null);
-  useEffect(() => { let on = true; import('./Ghost.jsx').then((m) => { if (on) setC(() => m.GhostCompare); }).catch(() => {}); return () => { on = false; }; }, []);
-  return C ? <C paperCode={paperCode} /> : null;
-}
-
-export function Results({ data, onDone, onRetry, onStart = null }) {
-  const { res, attempts, questions, cfg } = data;
-  const [open, setOpen] = useState(null);
-  const pct = res.marks_max ? Math.round((Number(res.marks_awarded) / Number(res.marks_max)) * 100) : 0;
-  const byId = new Map(questions.map((q) => [q.past_question_id, q]));
-  const msg = pct >= 90 ? 'Outstanding!' : pct >= 70 ? 'Great work!' : pct >= 50 ? 'Good effort!' : 'Keep practising!';
-  return (
-    <div class="screen results">
-      <Nib size={120} mood={pct >= 70 ? 'celebrate' : pct >= 40 ? 'happy' : 'keepgoing'} class="center" />
-      <h1>{msg}</h1>
-      <p class="muted">{cfg.title || (cfg.mode === 'paper' ? cfg.paperCode : 'Lesson')} complete</p>
-      <div class="result-tiles">
-        <div class="tile xp"><small>Today</small><b>{res.engine?.today_minutes ?? 0} min</b></div>
-        <div class="tile acc"><small>Score</small><b>{pct}%</b></div>
-        <div class="tile streak"><small>Streak</small><b>🔥 {res.profile?.streak || 1}</b></div>
-      </div>
-      <p class="marks-line">{Number(res.marks_awarded)} / {Number(res.marks_max)} marks</p>
-      {res.engine && <ResultLines engine={res.engine} onPractise={onStart ? (a) => onStart({ mode: 'weak', subject: a.subject_code, topicId: a.topic_id ?? null, components: a.component != null ? [a.component] : null, dmin: 1, dmax: 5, limit: 5, title: a.label }) : null} />}
-      {(res.rewards || []).map((r) => <div class="card reward">🎁 {r.streak}-day streak! You earned {r.credits} free credit{r.credits === 1 ? '' : 's'}.</div>)}
-      {res.saved != null && res.sent != null && res.saved < res.sent && (
-        <p class="muted small center">{res.sent - res.saved} question{res.sent - res.saved === 1 ? '' : 's'} had expired and were not counted.</p>
-      )}
-      {cfg.mode === 'paper' && cfg.paperCode && <GhostSlot paperCode={cfg.paperCode} />}
-      <h3 class="section-title">Review your answers</h3>
-      <ul class="result-list">
-        {attempts.map((a) => {
-          const q = byId.get(a.past_question_id);
-          const full = a.marks_awarded >= (q.marks || 1);
-          return (
-            <li class="tap" onClick={() => setOpen({ q, answer: a.answer, marks_awarded: a.marks_awarded, marks_max: q.marks || 1 })}>
-              <span>{full ? '✅' : a.marks_awarded > 0 ? '🟡' : '❌'}</span><span class="small">{partLabel(q)} · {q.topic_title || 'Question'}</span><b>{a.marks_awarded}/{q.marks || 1}</b><span class="go">›</span>
-            </li>
-          );
-        })}
-      </ul>
-      <ReviewSheet item={open} onClose={() => setOpen(null)} />
-      <div class="footer col">
-        {onStart && res.engine?.next_action ? <Btn class="block" onClick={() => onStart(nextActionCfg(res.engine, cfg.subject).cfg)}>{nextActionCfg(res.engine, cfg.subject).label}</Btn> : <Btn class="block" onClick={onDone}>Continue</Btn>}
-        {onStart && res.engine?.next_action && <Btn kind="ghost" class="block" onClick={onDone}>Go to Home</Btn>}
-        {cfg.mode !== 'paper' && <Btn kind="ghost" class="block" onClick={onRetry}>Practise again</Btn>}
+      <div class="footer sticky-total">
+        <span class="score-pill">{got}/{total}</span>
+        <Btn class="block" onClick={onSubmit}>Submit marks</Btn>
       </div>
     </div>
   );
 }
 
 // One answered question: the question, what you answered, your marks and the mark scheme.
-export function ReviewItem({ item }) {
+export function ReviewItem({ item, me, onCredits }) {
   const { q, answer, marks_awarded: got, marks_max: max } = item;
   if (!q) return <p class="muted">This question isn't available to view right now.</p>;
   const auto = isAuto(q) ? autoMark(q, answer) : null;
   const yours = answer ? (answer.option ? `Option ${answer.option}` : answer.value != null && answer.value !== '' ? String(answer.value) : answer.text || (answer.paper ? 'Written on paper' : '')) : '';
+  const c = aiGet(q.past_question_id);
   return (
     <div class="review-item">
       <p class="muted small">{q.code} · {got}/{max} mark{max === 1 ? '' : 's'}</p>
-      <QuestionCard q={q} value={answer} onChange={() => {}} locked paper={false} />
-      <div class={`your-answer ${auto ? (auto.correct ? 'ok' : 'bad') : ''}`}><b>Your answer:</b> {yours || <span class="muted">No answer</span>}</div>
-      {auto && !auto.correct && <div class="model"><b>Correct answer:</b> <Md text={answerText(q).replace(/^Option /, '')} inline /></div>}
+      <QuestionCard q={q} value={answer} onChange={() => {}} locked deferred={false} />
+      <div class={`your-answer ${auto ? (auto.correct ? 'ok' : 'missed') : ''}`}><b>Your answer:</b> {yours || <span class="muted">No answer</span>}</div>
+      {auto && !auto.correct && <div class="model"><b>The answer was</b> <Md text={answerText(q).replace(/^Option /, '')} inline /></div>}
       {!auto && <SelfMark q={q} ticks={new Set()} setTicks={() => {}} readOnly />}
+      {!auto && c && <AiResult pid={q.past_question_id} max={max} />}
+      {trapLine(q, item.extras) && <p class="trap muted small">Examiners' report: {trapLine(q, item.extras)}</p>}
+      {me && <HelpLink q={q} me={me} onCredits={onCredits} />}
       <Explain q={q} />
     </div>
   );
 }
 
-export function ReviewSheet({ item, onClose }) {
+export function ReviewSheet({ item, onClose, me, onCredits }) {
   if (!item) return null;
   return (
     <Sheet open={!!item} onClose={onClose} title="Review">
-      <ReviewItem item={item} />
+      <ReviewItem item={item} me={me} onCredits={onCredits} />
       <Btn class="block" kind="secondary" onClick={onClose}>Close</Btn>
     </Sheet>
   );
