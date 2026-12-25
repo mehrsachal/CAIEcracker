@@ -201,3 +201,39 @@ begin
 end $$;
 revoke execute on function public.admin_resolve_mark_report(bigint, text, boolean) from public, anon;
 grant execute on function public.admin_resolve_mark_report(bigint, text, boolean) to authenticated;
+
+-- ---------- AI marks that land after the quiz was saved (B1) ----------
+-- The student can carry on while an AI check runs, so a quiz may be saved before its checks finish. When a
+-- check lands, the app attaches it to the saved attempt here. A re-check can replace the check already attached.
+-- Rules: own session saved in the last 2 hours, own finished check for the same part, made after the session
+-- started, not attached to any other attempt; multiple-choice attempts keep their automatic mark.
+create or replace function public.app_attach_ai_check(p_session uuid, p_pq integer, p_check uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); s pp_sessions; a pp_attempts; c pp_ai_checks; m numeric; tot numeric; mx numeric;
+begin
+  if uid is null then raise exception 'Sign in first' using errcode = '42501'; end if;
+  select * into s from pp_sessions where id = p_session and user_id = uid for update;
+  if s.id is null or s.finished_at is null or s.finished_at < now() - interval '2 hours' then
+    raise exception 'That quiz can no longer be updated' using errcode = 'P0001';
+  end if;
+  select * into a from pp_attempts where session_id = s.id and user_id = uid and past_question_id = p_pq for update;
+  if a.id is null or a.marking_method = 'auto' then raise exception 'That answer can''t take an AI mark' using errcode = 'P0001'; end if;
+  select * into c from pp_ai_checks where id = p_check and user_id = uid and past_question_id = p_pq and status = 'done';
+  if c.id is null or c.created_at < s.started_at - interval '1 minute' then
+    raise exception 'That check could not be found' using errcode = 'P0001';
+  end if;
+  if a.ai_check_id is not null and a.ai_check_id <> c.id and c.recheck_of is distinct from a.ai_check_id then
+    raise exception 'This answer already has an AI mark' using errcode = 'P0001';
+  end if;
+  if exists (select 1 from pp_attempts x where x.ai_check_id = c.id and x.id <> a.id) then
+    raise exception 'That check is already used' using errcode = 'P0001';
+  end if;
+  m := case when a.skipped then 0 else least(greatest(coalesce(c.marks_awarded, 0), 0), a.marks_max) end;
+  update pp_attempts set marks_awarded = m, correct = (not a.skipped) and m >= a.marks_max, marking_method = 'ai', ai_check_id = c.id
+  where id = a.id;
+  select coalesce(sum(marks_awarded), 0), coalesce(sum(marks_max), 0) into tot, mx from pp_attempts where session_id = s.id;
+  update pp_sessions set marks_awarded = tot where id = s.id;
+  return jsonb_build_object('past_question_id', p_pq, 'marks_awarded', m, 'session_marks', tot, 'session_max', mx);
+end $$;
+revoke execute on function public.app_attach_ai_check(uuid, integer, uuid) from public, anon;
+grant execute on function public.app_attach_ai_check(uuid, integer, uuid) to authenticated;

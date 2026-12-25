@@ -19,3 +19,4 @@ export { Onboarding } from '../../src/screens/Onboarding.jsx';
 export { loadResume, clearResume } from '../../src/screens/Player.jsx';
 export { applyMySubjects } from './mock-api.js';
 export { Legal } from '../../src/screens/Legal.jsx';
+export { quizCalls } from './mock-api.js';

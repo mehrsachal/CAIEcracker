@@ -149,6 +149,12 @@ async function callFn(name, body) {
 }
 
 export const aiCheck = (body) => callFn('ai-mark', body);
+// Quiz and marking extras (group D): free re-check, AI help, mark reports, late AI marks, question extras.
+export const aiRecheck = (checkId) => callFn('ai-mark', { mode: 'recheck', check_id: checkId });
+export const aiHelp = ({ past_question_id, kind, lang, ask }) => callFn('ai-mark', { mode: 'help', past_question_id, kind, lang, ask });
+export async function reportMark(pq, checkId, reason) { return check(await sb.rpc('app_report_mark', { p_pq: pq, p_check: checkId || null, p_reason: reason })); }
+export async function attachAiCheck(sessionId, pq, checkId) { return check(await sb.rpc('app_attach_ai_check', { p_session: sessionId, p_pq: pq, p_check: checkId })); }
+export async function loadQuestionExtras(ids) { return ids?.length ? (check(await sb.rpc('app_question_extras', { p_ids: ids })) || {}) : {}; }
 export const startCheckout = (planId) => callFn('billing', { action: 'checkout', plan_id: planId });
 export const openPortal = () => callFn('billing', { action: 'portal' });
 export const safepayCheckout = (planId) => callFn('safepay', { action: 'checkout', plan_id: planId });
@@ -191,6 +197,14 @@ export const admin = {
   setCostSetting: async (key, value) => check(await sb.rpc('admin_set_cost_setting', { p_key: key, p_value: value })),
   setPapersOpen: async (open) => check(await sb.rpc('admin_set_papers_open', { p_open: open })),
   setSubjectClosed: async (code, closed) => check(await sb.rpc('admin_set_subject_access', { p_code: code, p_restricted: closed })),
+  markReports: async (status = 'open') => check(await sb.rpc('admin_mark_reports', { p_status: status, p_limit: 50 })) || [],
+  resolveMarkReport: async (id, status, refund) => check(await sb.rpc('admin_resolve_mark_report', { p_id: id, p_status: status, p_refund: !!refund })),
+  quizOverview: async () => check(await sb.rpc('admin_quiz_overview')),
+  setQuizSetting: async (key, value) => check(await sb.rpc('admin_set_quiz_setting', { p_key: key, p_value: value })),
+  hideHelp: async (pq, kind = null, lang = null) => check(await sb.rpc('admin_hide_help', { p_pq: pq, p_kind: kind, p_lang: lang })),
+  syllabusTags: async (subject = null) => check(await sb.rpc('admin_syllabus_tags', { p_subject: subject })) || [],
+  setSyllabusTag: async ({ topicId = null, code = null, status, note = null }) => check(await sb.rpc('admin_set_syllabus_tag', { p_topic_id: topicId, p_code: code, p_status: status, p_note: note })),
+  clearSyllabusTag: async (id) => check(await sb.rpc('admin_clear_syllabus_tag', { p_id: id })),
   savePlan: async (plan) => check(await sb.from('pp_plans').upsert({ ...plan, updated_at: new Date().toISOString() }).select().single()),
   deletePlan: async (id) => check(await sb.from('pp_plans').delete().eq('id', id)),
 };

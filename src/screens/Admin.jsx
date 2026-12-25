@@ -3,6 +3,7 @@ import { WEBHOOK_URL, admin, adminUserAction, money } from '../api.js';
 import { aiCheck as aiCheckFn, loadQuestions as loadQuestionsFn } from '../api.js';
 import { Btn, ErrorBox, Sheet, Spinner } from '../ui.jsx';
 import { Analytics } from './Analytics.jsx';
+import { AdminQuiz } from './AdminQuiz.jsx';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -10,6 +11,7 @@ const TABS = [
   { id: 'users', label: 'Users' },
   { id: 'credits', label: 'Credits' }, { id: 'payments', label: 'Payments' },
   { id: 'ai', label: 'AI marking' },
+  { id: 'quiz', label: 'Quiz and reports' },
   { id: 'settings', label: 'Settings' },
 ];
 
@@ -39,6 +41,7 @@ export function Admin({ me }) {
       {tab === 'credits' && <Credits />}
       {tab === 'payments' && <Payments />}
       {tab === 'ai' && <AiSettings />}
+      {tab === 'quiz' && <AdminQuiz />}
       {tab === 'settings' && <AppSettings />}
     </div>
   );
