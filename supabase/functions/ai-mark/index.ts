@@ -109,6 +109,8 @@ async function callModel(m: MarkInput) {
     response_format: { type: 'json_schema', json_schema: { name: 'mark_result', strict: true, schema: RESULT_SCHEMA } },
     reasoning: { effort: ['low', 'medium', 'high'].includes(m.effort) ? m.effort : 'medium' },
     max_tokens: 7000,
+    // Only providers that don't train on or keep prompts (students' answers and photos). callOpenRouter enforces it too.
+    provider: { data_collection: 'deny' },
   };
   if (m.fallback && m.fallback !== m.model) payload.models = [m.model, m.fallback];
   const r = await callOpenRouter(payload, m.apiKey);

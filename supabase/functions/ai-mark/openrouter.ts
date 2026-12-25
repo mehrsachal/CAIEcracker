@@ -3,6 +3,12 @@ const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 
 export type CallResult = { content: string; usedModel: string; inTok: number; outTok: number; cost: number | null };
 
+/** Adds usage reporting and forces provider.data_collection = 'deny', whatever the caller passed. */
+export function withPrivacy(payload: Record<string, unknown>): Record<string, unknown> {
+  const provider = (payload.provider && typeof payload.provider === 'object') ? payload.provider as Record<string, unknown> : {};
+  return { ...payload, usage: { include: true }, provider: { ...provider, data_collection: 'deny' } };
+}
+
 export async function callOpenRouter(payload: Record<string, unknown>, apiKey: string, timeoutMs = 110_000): Promise<CallResult> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
@@ -11,7 +17,8 @@ export async function callOpenRouter(payload: Record<string, unknown>, apiKey: s
     resp = await fetch(OPENROUTER_URL, {
       method: 'POST', signal: ctl.signal,
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'HTTP-Referer': 'https://mehrsachal.github.io/CAIEcracker/', 'X-Title': 'CAIE Cracker' },
-      body: JSON.stringify({ ...payload, usage: { include: true } }),
+      // data_collection 'deny' is forced on every call: only providers that don't train on or keep prompts.
+      body: JSON.stringify(withPrivacy(payload)),
     });
   } finally { clearTimeout(timer); }
   const data: any = await resp.json().catch(() => ({}));

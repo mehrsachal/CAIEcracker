@@ -22,6 +22,15 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke execute on function public.pp__paper_parts(text) from public, anon, authenticated;
 
+-- The paper's real duration in seconds (component duration, or about a minute a part if unknown).
+create or replace function public.pp__paper_seconds(p_paper_code text, p_parts int) returns numeric
+language sql stable security definer set search_path = public as $$
+  select coalesce((select max(k.duration_min) * 60.0 from qb_papers p
+                   join qb_components k on k.subject_code = p.subject_code and k.component = p.component
+                   where p.paper_code = p_paper_code or p.cie_code = p_paper_code), greatest(coalesce(p_parts, 0), 1) * 60.0)
+$$;
+revoke execute on function public.pp__paper_seconds(text, int) from public, anon, authenticated;
+
 create or replace function public.app_paper(p_paper_code text)
 returns setof jsonb language plpgsql security definer set search_path to 'public' as $function$
 declare uid uuid := auth.uid(); ids int[]; v_open text[];
@@ -52,6 +61,7 @@ declare
   v_xp int; prof pp_profiles; prev_streak int; new_streak int;
   rewards jsonb := '[]'::jsonb; k text; amt int; got int;
   v_mode text := p_mode; n_ok int := 0; n_sent int := 0; n_parts int := 0;
+  v_started timestamptz; v_secs numeric;
 begin
   if uid is null then raise exception 'Sign in required' using errcode = '42501'; end if;
   if p_mode not in ('lesson','paper','review','weak') then raise exception 'bad mode'; end if;
@@ -66,7 +76,14 @@ begin
           where (x->>'past_question_id') ~ '^\d{1,9}$') a
     left join pp_served s on s.user_id = uid and s.past_question_id = a.pqid;
     n_parts := pp__paper_parts(p_paper_code);
-    if p_paper_code is null or n_parts = 0 or n_ok < n_sent or n_ok * 5 < n_parts * 4 then v_mode := 'lesson'; end if;
+    -- The start time comes from when the server handed out the paper, not from the app.
+    select min(s.served_at) into v_started from pp_served s
+    where s.user_id = uid and s.source = 'paper' and s.paper_code = left(p_paper_code, 40);
+    v_secs := pp__paper_seconds(p_paper_code, n_parts);
+    if p_paper_code is null or n_parts = 0 or n_ok < n_sent or n_ok * 5 < n_parts * 4
+       or v_started is null or extract(epoch from now() - v_started) < 0.4 * v_secs then
+      v_mode := 'lesson';
+    end if;
   end if;
 
   perform pp__setup_user(uid, null);
@@ -164,7 +181,7 @@ begin
 end $function$;
 
 -- H1.3 and H1.4: paper reward once per paper with at least half its parts tried; daily goal counts only
--- marks the app checked (multiple choice or AI), not self-marked ones.
+-- AI-checked marks for now (multiple-choice answers still reach the app with the question).
 create or replace function public.pp__after_session()
  RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public'
 AS $function$
@@ -175,7 +192,7 @@ begin
   select coalesce(sum(a.marks_awarded), 0) * 2 into xp_checked
   from pp_sessions s join pp_attempts a on a.session_id = s.id
   where s.user_id = new.user_id and s.local_date = new.local_date and s.finished_at is not null
-    and a.marking_method in ('auto', 'ai');
+    and a.marking_method = 'ai';
   if goal > 0 and xp_checked >= goal then
     perform pp__grant_rule(new.user_id, 'daily_goal', new.local_date::text, 'Daily goal reached');
   end if;
