@@ -71,7 +71,7 @@ export const sb = {
     socialCalls.push([name, args]);
     rpcCalls.push([name, args]);
     engineCalls.push([name, args]);
-    const f = rpcMocks[name] || SOC[name] || (name in engineFixtures ? () => engineFixtures[name] : null);
+    const f = rpcMocks[name] || SOC[name] || SCH[name] || (name in engineFixtures ? () => engineFixtures[name] : null);
     if (!f) return { data: null, error: { message: `no mock for ${name}` } };
     try { return { data: await f(args || {}), error: null }; } catch (e) { return { data: null, error: { message: e.message, hint: e.hint } }; }
   },
@@ -138,7 +138,6 @@ export function dropAsset() {}
 export function withTimeout(p) { return p; }
 export async function resetDevice() {}
 
-<<<<<<< HEAD
 // ---------- engine (progress and background engine helper) ----------
 export const SUPABASE_URL = 'https://example.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_test';
@@ -174,7 +173,6 @@ export const engineFixtures = {
   admin_thresholds: [], admin_exam_dates: [],
   admin_import_thresholds: { imported: 2, errors: [] },
 };
-sb.auth.getSession = async () => ({ data: { session: null } });
 // Group D (quiz and marking)
 export const quizCalls = [];
 export async function aiRecheck(id) { quizCalls.push(['recheck', id]); return { check_id: '22222222-2222-2222-2222-222222222222', first_marks: 1, replaced: true, result: { marks_awarded: 1, marks_max: 1, points: [{ mark: 'B1', point: 'force / area', awarded: true, evidence: 'force per area', comment: 'ok', vague: false, near: '' }], summary: 'Same mark.', improvements: [] } }; }
@@ -190,9 +188,7 @@ admin.hideHelp = async () => ({ hidden: 1 });
 admin.syllabusTags = async () => [{ id: 3, status: 'retired', note: 'Removed in 2025', topic_id: 50, past_question_id: null, subject_code: '9702', label: '2 Kinematics', scope: 'topic', updated_at: new Date().toISOString() }];
 admin.setSyllabusTag = async (o) => { quizCalls.push(['tag', o]); return { tagged: 1 }; };
 admin.clearSyllabusTag = async (id) => { quizCalls.push(['untag', id]); return { ok: true }; };
-=======
 // ---------- group E (teachers, classes, vouchers, billing, drills): sb.rpc / storage / functions mocks ----------
-export const rpcCalls = [];
 export const schoolsMock = {
   teacher: null, docs: {}, classes: [{ id: 1, name: 'AS Physics B', subject_code: '9702', archived: false, students: 2, codes: [] }],
   members: [{ user_id: 'u1', name: 'Ali', answered_7d: 12, marks_7d: 20, max_7d: 30, drills_7d: 1, streak: 3 }, { user_id: 'u2', name: 'Sara', answered_7d: 0, marks_7d: 0, max_7d: 0, drills_7d: 0, streak: 0 }],
@@ -206,7 +202,7 @@ const DRILLS = [
     spec: { steps: [{ id: 's1', text: 'Rinse the pipette' }, { id: 's2', text: 'Add indicator' }, { id: 's3', text: 'Titrate' }] } },
 ];
 const me = () => ({ teacher: schoolsMock.teacher, docs: schoolsMock.docs, class_limit: 2, classes: schoolsMock.classes.length, moderation: [] });
-const RPC = {
+const SCH = {
   app_teacher_me: () => me(),
   app_teacher_apply: (a) => { schoolsMock.teacher = { status: 'pending', full_name: a.p_full_name, school_id: a.p_school_id, school_name: a.p_school_name || 'Test School', school_email: a.p_school_email, subjects: a.p_subjects, pool: 0 }; return me(); },
   app_teacher_add_doc: (a) => { schoolsMock.docs = { ...schoolsMock.docs, [a.p_kind]: 1 }; return me(); },
@@ -231,12 +227,7 @@ const RPC = {
   admin_voucher_save: (a) => ({ id: 2, ...a.p }),
   admin_drills: () => DRILLS.map((d) => ({ id: d.id, subject_code: d.subject_code, title: d.title, format: d.format, items: d.items, active: true, sort: 0, svg_kb: 0.1, tries: 0, students: 0 })),
   admin_schools_settings: () => ({ teacher_class_limits: { base: 2, plans: {} }, class_member_cap: 300, teacher_alloc_max: 100, renewal_reminder_days: 3, plans: [{ id: 'monthly', name: 'Monthly plan', kind: 'subscription' }] }),
-  admin_schools_set_setting: () => RPC.admin_schools_settings(),
-};
-sb.rpc = async (name, args = {}) => {
-  rpcCalls.push([name, args]);
-  const f = RPC[name];
-  return f ? { data: f(args), error: null } : { data: null, error: { message: `mock: no rpc ${name}` } };
+  admin_schools_set_setting: () => SCH.admin_schools_settings(),
 };
 sb.auth.getSession = async () => ({ data: { session: { user: { id: '00000000-0000-0000-0000-00000000000b' } } } });
 sb.storage = { from: () => ({
@@ -245,4 +236,3 @@ sb.storage = { from: () => ({
   createSignedUrl: async (path) => ({ data: { signedUrl: `https://example.supabase.co/sign/${path}` }, error: null }),
 }) };
 sb.functions = { invoke: async (name, { body }) => { schoolsMock.invokes.push([name, body]); return { data: { url: 'https://billing.stripe.com/p/session/x' }, error: null }; } };
->>>>>>> feat/schools
