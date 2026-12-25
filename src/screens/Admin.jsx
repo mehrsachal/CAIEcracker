@@ -532,7 +532,7 @@ function PlanSheet({ plan, onClose, onSaved, rate = 280 }) {
         sort: Math.trunc(Number(p.sort) || 0), stripe_price_id: (p.stripe_price_id || '').trim() || null,
         description: (p.description || '').trim() || null, currency: p.provider === 'safepay' ? 'pkr' : (p.currency || 'usd').toLowerCase(),
         provider: p.provider === 'safepay' ? 'safepay' : 'stripe', kind: p.provider === 'safepay' ? 'pack' : p.kind,
-        daily_scan_limit: String(p.daily_scan_limit ?? '').trim() === '' ? null : Math.trunc(Number(p.daily_scan_limit)),
+        ...(String(p.daily_scan_limit ?? '').trim() === '' ? {} : { daily_scan_limit: Math.trunc(Number(p.daily_scan_limit)) }),
       });
       onSaved();
     } catch (e) { setErr(e); }

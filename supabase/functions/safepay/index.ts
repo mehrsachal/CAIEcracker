@@ -33,6 +33,8 @@ async function confirmWithSafepay(tracker: string): Promise<{ paid: boolean; amo
   const state = t?.state || d?.data?.state || '';
   const raw = t?.amount ?? t?.purchase_totals?.quote_amount?.amount ?? d?.data?.amount ?? null;
   const amount = raw === null || raw === '' || !Number.isFinite(Number(raw)) ? null : Math.round(Number(raw));
+  // Sandbox only: log where the amount sits (field names and amounts, no customer details) to confirm before production.
+  if (e === 'sandbox') console.log('safepay reporter shape', JSON.stringify({ keys: Object.keys(t || {}), state, raw, amount: t?.amount, quote: t?.purchase_totals?.quote_amount ?? null, top: d?.data?.amount ?? null }));
   return { paid: state === 'TRACKER_ENDED', amount };
 }
 

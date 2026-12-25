@@ -30,3 +30,6 @@ create or replace function public.app__part_json(p_pq integer)
   where pq.id = p_pq
   limit 1
 $function$;
+
+-- Source links are still in qb_papers; the app reads papers only through server functions.
+revoke select on public.qb_papers from anon, authenticated;
