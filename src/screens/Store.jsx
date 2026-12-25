@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'preact/hooks';
 import { inPakistan, inviteLink, loadCreditHistory, loadEarnRules, loadMyInvite, loadPlans, money, openPortal, safepayCheckout, startCheckout } from '../api.js';
 import { Btn, ErrorBox, Nib, Spinner } from '../ui.jsx';
+import { rupeeHint } from '../api/schools.js';
+import { RenewalNotice, VoucherBox, openCancel } from './Billing.jsx';
 
 const KIND_LABEL = {
   signup: 'Welcome credits', purchase: 'Credit pack', subscription: 'Monthly plan', admin: 'Added by CAIE Cracker',
   reward: 'Earned', ai_check: 'AI marking check', refund: 'Refund',
+  teacher: 'From your teacher', teacher_pool: 'Moved to your class pool', voucher: 'Voucher',
 };
 
 export function Store({ me, refreshMe }) {
@@ -13,6 +16,8 @@ export function Store({ me, refreshMe }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const paid = /[?&]paid=1/.test(window.location.hash);
+  const cancelled = /[?&]cancelled=1/.test(window.location.hash);
+  const [cancelBusy, setCancelBusy] = useState(false);
   const settings = me?.settings || {};
   const sub = me?.subscription;
   const activeSub = sub && ['active', 'trialing', 'past_due'].includes(sub.status);
@@ -65,6 +70,7 @@ export function Store({ me, refreshMe }) {
   const subs = mine.filter((p) => p.kind === 'subscription');
   const packs = mine.filter((p) => p.kind === 'pack');
   const cost = Number(settings.ai_cost_small ?? 1);
+  const pk = inPakistan(me?.profile);
 
   return (
     <div class="screen store">
@@ -77,6 +83,8 @@ export function Store({ me, refreshMe }) {
         </div>
       </section>
       {paid && <div class="card notice">Thanks! Your credits appear here within a few seconds.</div>}
+      {cancelled && <div class="card notice">Your plan is cancelled. You keep it until the end of the month you paid for, and you won't be charged again.</div>}
+      <RenewalNotice me={me} force />
       {error && <ErrorBox error={error} />}
       {plans && !ready && <div class="card notice">Buying credits isn't switched on yet. You can still earn free credits below.</div>}
 
@@ -91,11 +99,15 @@ export function Store({ me, refreshMe }) {
               </div>
               <Btn kind="secondary" disabled={busy === 'portal'} onClick={manage}>{busy === 'portal' ? 'Opening…' : 'Manage plan'}</Btn>
             </section>
-          ) : subs.map((p) => (
+          ) : null}
+          {activeSub && !sub.cancel_at_period_end ? (
+            <p class="center small"><button class="link-btn" disabled={cancelBusy} onClick={() => openCancel(setCancelBusy, setError)}>{cancelBusy ? 'Opening…' : 'Cancel my plan in one tap'}</button></p>
+          ) : null}
+          {!activeSub && subs.map((p) => (
             <section class="card plan">
               <div class="plan-info">
                 <b>{p.name}</b>
-                <small class="muted">{p.credits} credits every month{p.description ? ` · ${p.description}` : ''}</small>
+                <small class="muted">{p.credits} credits every month{p.description ? ` · ${p.description}` : ''}{pk && rupeeHint(p.price_cents, p.currency, settings.usd_pkr_rate) ? ` · ${rupeeHint(p.price_cents, p.currency, settings.usd_pkr_rate)} a month` : ''}</small>
               </div>
               <Btn disabled={!ready || !!busy} onClick={() => buy(p)}>{busy === p.id ? 'Opening…' : `${money(p.price_cents, p.currency)}/mo`}</Btn>
             </section>
@@ -106,15 +118,17 @@ export function Store({ me, refreshMe }) {
             <section class="card plan">
               <div class="plan-info">
                 <b>{p.name}</b>
-                <small class="muted">{p.credits} credits{p.description ? ` · ${p.description}` : ''}</small>
+                <small class="muted">{p.credits} credits{p.description ? ` · ${p.description}` : ''}{pk && rupeeHint(p.price_cents, p.currency, settings.usd_pkr_rate) ? ` · ${rupeeHint(p.price_cents, p.currency, settings.usd_pkr_rate)}` : ''}</small>
               </div>
               <Btn kind="secondary" disabled={!ready || !!busy} onClick={() => buy(p)}>{busy === p.id ? 'Opening…' : money(p.price_cents, p.currency)}</Btn>
             </section>
           ))}
-          <p class="muted tiny center">{useLocal ? 'Pay in rupees by card, bank account or wallet through Safepay.' : 'Payments are handled securely by Stripe.'} Credits don't expire.</p>
+          <p class="muted tiny center">{useLocal ? 'Pay in rupees by card, bank account or wallet through Safepay.' : 'Payments are handled securely by Stripe.'}{!useLocal && pk ? ' Card prices are in US dollars. Your bank changes them to rupees, so the amount can differ a little.' : ''} Credits don't expire.</p>
           {hasLocal && <p class="center"><button class="link-btn" onClick={() => setLocal(!useLocal)}>{useLocal ? 'Not in Pakistan? See prices in dollars' : 'In Pakistan? Pay in rupees'}</button></p>}
         </>
       )}
+
+      <VoucherBox onRedeemed={() => { refreshMe?.(); loadCreditHistory().then(setHistory).catch(() => {}); }} />
 
       <h3 class="section-title">Earn free credits</h3>
       <EarnCredits />

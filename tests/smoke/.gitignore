@@ -1,3 +1,7 @@
 out.mjs
+<<<<<<< HEAD
 engine-out.mjs
 arena.out.mjs
+=======
+out-schools.mjs
+>>>>>>> feat/schools

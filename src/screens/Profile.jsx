@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { saveProfile, sb } from '../api.js';
 import { Btn } from '../ui.jsx';
 import { MeEngine } from '../engine/lazy.jsx';
+import { PlanRow, RenewalNotice } from './Billing.jsx';
 
 export function Profile({ user, profile, setProfile, me, go }) {
   const [name, setName] = useState(profile?.display_name || '');
@@ -32,12 +33,17 @@ export function Profile({ user, profile, setProfile, me, go }) {
         {msg && <p class="form-ok">{msg}</p>}
       </section>
       <MeEngine uid={user.id} user={user} go={go} />
+      <RenewalNotice me={me} />
       <section class="card menu">
         <button class="menu-row" onClick={() => go('warmup')}><span>⚡ 60-second warm-up</span><b>›</b></button>
         <button class="menu-row" onClick={() => go('friends')}><span>👥 Friends</span><b>›</b></button>
         <button class="menu-row" onClick={() => go('me')}><span>🪪 My profile</span><b>›</b></button>
         <button class="menu-row" onClick={() => go('settings')}><span>🔒 Profile and privacy</span><b>›</b></button>
         <button class="menu-row" onClick={() => go('store')}><span>✨ Credits and plan</span><b>{me?.credits ?? 0} ›</b></button>
+        <PlanRow me={me} go={go} />
+        <button class="menu-row" onClick={() => go('classes')}><span>My classes</span><b>›</b></button>
+        <button class="menu-row" onClick={() => go('drills')}><span>Practical drills</span><b>›</b></button>
+        <button class="menu-row" onClick={() => go('teacher')}><span>I'm a teacher</span><b>›</b></button>
         {me?.is_admin && <button class="menu-row" onClick={() => go('admin')}><span>🛠 Admin dashboard</span><b>›</b></button>}
       </section>
       <p class="legal-links tiny center"><a href="#/terms">Terms</a> · <a href="#/privacy">Privacy</a> · <a href="#/refunds">Refunds</a> · <a href="#/contact">Contact</a></p>

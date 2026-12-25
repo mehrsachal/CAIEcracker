@@ -138,6 +138,7 @@ export function dropAsset() {}
 export function withTimeout(p) { return p; }
 export async function resetDevice() {}
 
+<<<<<<< HEAD
 // ---------- engine (progress and background engine helper) ----------
 export const SUPABASE_URL = 'https://example.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_test';
@@ -189,3 +190,59 @@ admin.hideHelp = async () => ({ hidden: 1 });
 admin.syllabusTags = async () => [{ id: 3, status: 'retired', note: 'Removed in 2025', topic_id: 50, past_question_id: null, subject_code: '9702', label: '2 Kinematics', scope: 'topic', updated_at: new Date().toISOString() }];
 admin.setSyllabusTag = async (o) => { quizCalls.push(['tag', o]); return { tagged: 1 }; };
 admin.clearSyllabusTag = async (id) => { quizCalls.push(['untag', id]); return { ok: true }; };
+=======
+// ---------- group E (teachers, classes, vouchers, billing, drills): sb.rpc / storage / functions mocks ----------
+export const rpcCalls = [];
+export const schoolsMock = {
+  teacher: null, docs: {}, classes: [{ id: 1, name: 'AS Physics B', subject_code: '9702', archived: false, students: 2, codes: [] }],
+  members: [{ user_id: 'u1', name: 'Ali', answered_7d: 12, marks_7d: 20, max_7d: 30, drills_7d: 1, streak: 3 }, { user_id: 'u2', name: 'Sara', answered_7d: 0, marks_7d: 0, max_7d: 0, drills_7d: 0, streak: 0 }],
+  pool: 40, myClasses: [], uploads: [], invokes: [],
+};
+const DRILLS = [
+  { id: 11, slug: 'p-label', subject_code: '9702', title: 'Name the parts', format: 'label', items: 2, tries: 0, best: null,
+    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#fff"/></svg>',
+    spec: { pins: [{ id: 'a', x: 0.2, y: 0.2, answer: 'Ammeter' }, { id: 'v', x: 0.8, y: 0.8, answer: 'Voltmeter' }], extra: ['Fuse'] } },
+  { id: 12, slug: 'c-order', subject_code: '9701', title: 'Put in order', format: 'order', items: 3, tries: 1, best: 2, svg: null,
+    spec: { steps: [{ id: 's1', text: 'Rinse the pipette' }, { id: 's2', text: 'Add indicator' }, { id: 's3', text: 'Titrate' }] } },
+];
+const me = () => ({ teacher: schoolsMock.teacher, docs: schoolsMock.docs, class_limit: 2, classes: schoolsMock.classes.length, moderation: [] });
+const RPC = {
+  app_teacher_me: () => me(),
+  app_teacher_apply: (a) => { schoolsMock.teacher = { status: 'pending', full_name: a.p_full_name, school_id: a.p_school_id, school_name: a.p_school_name || 'Test School', school_email: a.p_school_email, subjects: a.p_subjects, pool: 0 }; return me(); },
+  app_teacher_add_doc: (a) => { schoolsMock.docs = { ...schoolsMock.docs, [a.p_kind]: 1 }; return me(); },
+  app_school_search: () => [{ id: 7, name: 'Lahore Grammar School', city: 'Lahore' }],
+  app_teacher_classes: () => schoolsMock.classes,
+  app_class_members: () => schoolsMock.members,
+  app_class_code: (a) => ({ code: a.p_kind === 'once' ? 'ABCD2345' : 'WXYZ6789', kind: a.p_kind, uses_left: a.p_kind === 'once' ? 1 : null, expires_at: new Date(Date.now() + 72 * 3600e3).toISOString() }),
+  app_teacher_allocate: (a) => { const n = a.p_users ? a.p_users.length : schoolsMock.members.length; schoolsMock.pool -= n * a.p_each; return { students: n, each: a.p_each, total: n * a.p_each, pool: schoolsMock.pool }; },
+  app_teacher_pool_history: () => [],
+  app_class_join: (a) => (a.p_code === 'ABCD2345' ? (schoolsMock.myClasses = [{ class_id: 1, name: 'AS Physics B', teacher: 'Ms Khan', school_name: 'Lahore Grammar School' }], { ok: true, class_id: 1, name: 'AS Physics B', teacher: 'Ms Khan' }) : { ok: false, reason: 'unknown' }),
+  app_my_classes: () => schoolsMock.myClasses,
+  app_class_leave: () => { schoolsMock.myClasses = []; return { ok: true }; },
+  app_redeem_voucher: (a) => (a.p_code.toUpperCase() === 'WELCOME10' ? { ok: true, kind: 'credits', amount: 10, credits: 13 } : { ok: false, reason: 'unknown' }),
+  app_drills: (a) => DRILLS.filter((d) => !a.p_subject || d.subject_code === a.p_subject).map(({ svg, spec, ...d }) => d),
+  app_drill: (a) => DRILLS.find((d) => d.id === a.p_id) || null,
+  app_drill_attempt: (a) => { const d = DRILLS.find((x) => x.id === a.p_drill); const max = d.spec[d.format === 'order' ? 'steps' : 'pins'].length; return { score: max - a.p_missed.length, max, missed: a.p_missed, streak: 4, rewards: [] }; },
+  admin_teachers: () => [{ user_id: 't1', email: 't@x', email_confirmed: true, status: 'pending', full_name: 'Ms Khan', school_id: 7, school_name: 'Lahore Grammar School', school_email: 'k@lgs.edu.pk', subjects: ['9702'], class_limit: null, class_limit_now: 2, pool: 0, letterhead_checked: false, id_checked: false, applied_at: new Date().toISOString(), classes: 0, students: 0, docs: [{ kind: 'id', path: 't1/id-abcdefgh12.pdf', mime: 'application/pdf', size: 2048 }] }],
+  admin_teacher_leftover_docs: () => [],
+  admin_teacher_decide: () => ({ ok: true, delete_paths: ['t1/id-abcdefgh12.pdf'] }),
+  admin_teacher_docs_deleted: (a) => ({ marked: a.p_paths.length, leftover: [] }),
+  admin_vouchers: () => [{ id: 1, code: 'WELCOME10', kind: 'credits', amount: 10, max_uses: 100, per_user: 1, active: true, redeemed: 3, waiting: 0, plan_ids: null }],
+  admin_voucher_save: (a) => ({ id: 2, ...a.p }),
+  admin_drills: () => DRILLS.map((d) => ({ id: d.id, subject_code: d.subject_code, title: d.title, format: d.format, items: d.items, active: true, sort: 0, svg_kb: 0.1, tries: 0, students: 0 })),
+  admin_schools_settings: () => ({ teacher_class_limits: { base: 2, plans: {} }, class_member_cap: 300, teacher_alloc_max: 100, renewal_reminder_days: 3, plans: [{ id: 'monthly', name: 'Monthly plan', kind: 'subscription' }] }),
+  admin_schools_set_setting: () => RPC.admin_schools_settings(),
+};
+sb.rpc = async (name, args = {}) => {
+  rpcCalls.push([name, args]);
+  const f = RPC[name];
+  return f ? { data: f(args), error: null } : { data: null, error: { message: `mock: no rpc ${name}` } };
+};
+sb.auth.getSession = async () => ({ data: { session: { user: { id: '00000000-0000-0000-0000-00000000000b' } } } });
+sb.storage = { from: () => ({
+  upload: async (path) => { schoolsMock.uploads.push(path); return { data: { path }, error: null }; },
+  remove: async (paths) => { schoolsMock.uploads.push(...paths.map((p) => `removed:${p}`)); return { data: [], error: null }; },
+  createSignedUrl: async (path) => ({ data: { signedUrl: `https://example.supabase.co/sign/${path}` }, error: null }),
+}) };
+sb.functions = { invoke: async (name, { body }) => { schoolsMock.invokes.push([name, body]); return { data: { url: 'https://billing.stripe.com/p/session/x' }, error: null }; } };
+>>>>>>> feat/schools

@@ -19,6 +19,7 @@ const TABS = [
   { id: 'quiz', label: 'Quiz and reports' },
   { id: 'settings', label: 'Settings' },
   { id: 'arena', label: 'Arena and bots' },
+  { id: 'schools', label: 'Schools and drills' },
 ];
 
 const when = (t) => (t ? new Date(t).toLocaleString() : '—');
@@ -52,8 +53,21 @@ export function Admin({ me }) {
       {tab === 'quiz' && <AdminQuiz />}
       {tab === 'settings' && <AppSettings />}
       {tab === 'arena' && <AdminArena />}
+      {tab === 'schools' && <LazySchools />}
     </div>
   );
+}
+
+// Loaded only when the tab opens, so the rest of Admin stays small.
+let SchoolsComp = null;
+function LazySchools() {
+  const [, force] = useState(0);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    if (!SchoolsComp) import('./AdminSchools.jsx').then((m) => { SchoolsComp = m.AdminSchools; force((n) => n + 1); }).catch(setError);
+  }, []);
+  if (error) return <ErrorBox error={new Error('This section could not load. Reload the app.')} />;
+  return SchoolsComp ? <SchoolsComp /> : <Spinner />;
 }
 
 function Overview() {
