@@ -7,7 +7,8 @@ import { aiCheck, aiRecheck, attachAiCheck } from '../api.js';
 let checks = {};          // past_question_id -> { state, id, result, error, code, recheck, refused, message, cost }
 let queue = [];
 let running = false;
-let session = null;       // { id, pids:Set } once the quiz is saved
+let gen = 0;               // bumps on every new quiz, so a check from the last quiz never shows in this one
+const sessionFor = new Map(); // past_question_id -> { sid, gen } of the saved quiz, kept after a new quiz starts
 let creditsCb = null;
 const listeners = new Set();
 
@@ -21,14 +22,14 @@ export function aiSetCredits(fn) { creditsCb = fn; }
 export const aiPending = () => Object.values(checks).filter((c) => c && (c.state === 'queued' || c.state === 'running')).length;
 
 /** New quiz: forget the last quiz's checks. A resumed quiz keeps nothing either (photos are never stored). */
-export function aiReset() { checks = {}; queue = []; session = null; emit(); }
+export function aiReset() { checks = {}; queue = []; gen++; emit(); }
 
 /** Queue an AI check. body = { past_question_id, answer_text, photos }. */
 export function aiQueue(pid, body) {
   const cur = checks[pid];
   if (cur && (cur.state === 'queued' || cur.state === 'running')) return;
   put(pid, { state: 'queued', error: null, code: null, result: null, id: null, refused: false });
-  queue.push({ pid, body, tries: 0 });
+  queue.push({ pid, body, tries: 0, gen });
   pump();
 }
 
@@ -41,10 +42,12 @@ async function pump() {
   try {
     const r = await aiCheck(job.body);
     if (r.credits != null) creditsCb?.(r.credits);
-    if (r.refused) put(job.pid, { state: 'refused', message: r.message, result: r.result || null, refunded: r.refunded });
+    if (job.gen !== gen) { if (!r.refused) await attachId(job.pid, r.check_id, job.gen); }
+    else if (r.refused) put(job.pid, { state: 'refused', message: r.message, result: r.result || null, refunded: r.refunded });
     else { put(job.pid, { state: 'done', id: r.check_id, result: r.result }); await attach(job.pid); }
   } catch (e) {
     if (e.credits != null) creditsCb?.(e.credits);
+    if (job.gen !== gen) { running = false; pump(); return; }
     if (e.code === 'ai_busy' && job.tries < 2) {
       job.tries++;
       put(job.pid, { state: 'queued' });
@@ -79,18 +82,26 @@ export async function aiRecheckFor(pid) {
  * the check ids that were already saved with the quiz. Checks that finished in between are attached now.
  */
 export function aiBindSession(sessionId, pids, sent = {}) {
-  session = { id: sessionId, pids: new Set(pids) };
+  pids.forEach((pid) => sessionFor.set(pid, { sid: sessionId, gen }));
   pids.forEach((pid) => { const c = checks[pid]; if (c?.state === 'done' && c.id && sent[pid] !== c.id) attach(pid); });
 }
 
 async function attach(pid) {
-  if (!session || !session.id || !session.pids.has(pid)) return;
   const c = checks[pid];
-  if (!c?.id) return;
+  const sf = sessionFor.get(pid);
+  if (!c?.id || !sf || sf.gen !== gen) return;
+  const g = gen;
   try {
-    const r = await attachAiCheck(session.id, pid, c.id);
-    put(pid, { attached: r });
+    const r = await attachAiCheck(sf.sid, pid, c.id);
+    if (g === gen) put(pid, { attached: r });
   } catch (e) {
-    put(pid, { attachError: e.message });
+    if (g === gen) put(pid, { attachError: e.message });
   }
+}
+
+/** A check from an earlier quiz that finished after the student moved on: attach it quietly. */
+async function attachId(pid, checkId, jobGen) {
+  const sf = sessionFor.get(pid);
+  if (!checkId || !sf || sf.gen !== jobGen) return;
+  try { await attachAiCheck(sf.sid, pid, checkId); } catch (_) { /* the quiz may be too old; nothing to show */ }
 }
