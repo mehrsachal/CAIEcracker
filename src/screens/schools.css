@@ -1,0 +1,43 @@
+/* Group E screens: teacher area, classes, vouchers, renewal notice, drills, admin. Design-system tokens with
+   fallbacks to today's theme, so the UX restyle can take over by defining the tokens. */
+.sc-screen { --sc-brand: var(--brand, #D4213D); --sc-soft: var(--brand-soft, #FDECEF); --sc-earned: var(--earned, #15803D);
+  --sc-partial: var(--partial, #B45309); --sc-missed: var(--missed, #5D6483); --sc-surface2: var(--surface-2, #EEF0F6); }
+.sc-row { display: flex; align-items: center; gap: 12px; min-height: 56px; }
+.sc-row > .grow { flex: 1; min-width: 0; }
+.sc-list { list-style: none; margin: 0; padding: 0; }
+.sc-list > li { border-top: 1px solid var(--line); padding: 10px 0; }
+.sc-list > li:first-child { border-top: 0; }
+.sc-tag { display: inline-block; font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 8px; background: var(--sc-surface2); }
+.sc-tag.ok { background: var(--earned-soft, #E7F6EC); color: var(--sc-earned); }
+.sc-tag.wait { background: var(--partial-soft, #FDF3E3); color: var(--sc-partial); }
+.sc-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.15rem; font-weight: 800; letter-spacing: .12em; }
+.sc-input-code { text-transform: uppercase; letter-spacing: .14em; font-weight: 800; }
+.sc-num { font-variant-numeric: tabular-nums; font-weight: 900; font-size: 1.6rem; }
+.sc-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sc-renew { background: var(--partial-soft, #FDF3E3); border-color: transparent; }
+.sc-check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.sc-check input { width: 22px; height: 22px; }
+/* drills */
+.drill-pic { position: relative; width: 100%; max-width: 560px; margin: 0 auto; touch-action: manipulation; user-select: none; }
+.drill-pic img { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); background: #fff; }
+.drill-pin { position: absolute; transform: translate(-50%, -50%); min-width: 34px; height: 34px; border-radius: 999px; border: 2px solid #fff;
+  background: var(--ink, #1B2145); color: #fff; font: inherit; font-weight: 900; font-size: 15px; cursor: pointer; box-shadow: 0 2px 6px rgba(27,33,69,.25); padding: 0 6px; }
+.drill-pin.chosen { background: var(--sc-brand); }
+.drill-pin.right { background: var(--sc-earned); }
+.drill-pin.missed { background: var(--sc-missed); border-style: dashed; }
+.drill-tap { position: absolute; width: 18px; height: 18px; border-radius: 999px; transform: translate(-50%, -50%); border: 3px solid var(--sc-brand); pointer-events: none; }
+.drill-ring { position: absolute; transform: translate(-50%, -50%); border-radius: 999px; border: 3px dashed var(--sc-earned); pointer-events: none; }
+.drill-ring.missed { border-color: var(--sc-missed); }
+.drill-steps { list-style: none; margin: 0; padding: 0; }
+.drill-steps li { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 14px; padding: 8px 10px; margin: 8px 0; background: var(--card); min-height: 56px; }
+.drill-steps li.right { border-color: var(--sc-earned); }
+.drill-steps li.missed { border-style: dashed; }
+.drill-steps .n { font-weight: 900; width: 22px; text-align: center; }
+.drill-steps .grow { flex: 1; }
+.drill-steps .mv { width: 44px; height: 44px; border-radius: 999px; border: 0; background: var(--sc-surface2); font: inherit; font-weight: 900; cursor: pointer; }
+.drill-why { font-size: 14px; color: var(--muted); margin: 2px 0 0; }
+.drill-card-pic { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: #fff; border-radius: 12px; border: 1px solid var(--line); }
+.drill-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.drill-cards button { text-align: left; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 10px; cursor: pointer; }
+.drill-cards .placeholder { display: flex; align-items: center; justify-content: center; font-weight: 900; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .drill-pin { transition: none; } }

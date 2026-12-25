@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from 'preact/hooks';
 import './styles.css';
 import { applyMySubjects, claimInvite, deviceTimeZone, loadSubjects, setSubjects, loadMe, loadPaper, loadQuestions, loadReadyCounts, loadStats, loadTopics, saveProfile, sb, withTimeout, resetDevice } from './api.js';
 import { ErrorBox, Spinner } from './ui.jsx';
+import { renewalInfo } from './api/schools.js';
+import { RenewalNotice } from './screens/Billing.jsx';
 import { Auth, NewPassword } from './screens/Auth.jsx';
 import { Learn, Ribbon, TopBar } from './screens/Learn.jsx';
 import { Dashboard } from './screens/Dashboard.jsx';
@@ -39,6 +41,9 @@ function lazyScreen(loader, name) {
 }
 const Admin = lazyScreen(() => import('./screens/Admin.jsx'), 'Admin');
 const Store = lazyScreen(() => import('./screens/Store.jsx'), 'Store');
+const Teacher = lazyScreen(() => import('./screens/Teacher.jsx'), 'Teacher');
+const Classes = lazyScreen(() => import('./screens/Classes.jsx'), 'Classes');
+const Drills = lazyScreen(() => import('./screens/Drills.jsx'), 'Drills');
 
 document.documentElement.dataset.theme = localStorage.getItem('cc.theme') || 'light';
 
@@ -59,7 +64,7 @@ function useHashRoute() {
     return () => window.removeEventListener('hashchange', f);
   }, []);
   const go = useCallback((r) => { window.location.hash = `/${r}`; }, []);
-  const known = TABS.some((t) => t.id === route) || ['store', 'admin', 'terms', 'privacy', 'refunds', 'contact'].includes(route);
+  const known = TABS.some((t) => t.id === route) || ['store', 'admin', 'terms', 'privacy', 'refunds', 'contact', 'teacher', 'classes', 'drills'].includes(route);
   return [known ? route : 'home', go];
 }
 
@@ -257,6 +262,7 @@ function Home({ user }) {
             </section>
           </div>
         )}
+        {!locked && route === 'home' && renewalInfo(me)?.due && <RenewalNotice me={me} />}
         {!locked && route === 'home' && <Dashboard me={me} profile={profile} stats={stats} ready={ready} topics={topics} onStart={start} setSubject={setSubject}
           openSubject={(c) => { setSubject(c); go('learn'); }} />}
         {!locked && route === 'learn' && <Learn subject={subject} topics={topics} ready={ready} stats={stats} profile={profile} onStart={start} go={go} />}
@@ -265,12 +271,15 @@ function Home({ user }) {
         {route === 'profile' && <Profile user={user} profile={profile} setProfile={setProfile} me={me} go={go} />}
         {route === 'store' && <Store me={me} refreshMe={refreshMe} />}
         {route === 'admin' && <Admin me={me} />}
+        {route === 'teacher' && <Teacher me={me} go={go} />}
+        {route === 'classes' && <Classes go={go} />}
+        {route === 'drills' && <Drills go={go} />}
         {LEGAL_PAGES.some((p) => p.id === route) && <Legal page={route} onBack={() => go('profile')} />}
       </main>
       <nav class="tabs" aria-label="Main">
         <div class="side-brand"><img src="./icon.svg" alt="" width="34" height="34" /><b>CAIE Cracker</b></div>
         {TABS.map((t) => (
-          <button class={`tab ${route === t.id || (t.id === 'profile' && (route === 'store' || route === 'admin')) ? 'on' : ''}`} onClick={() => go(t.id)} aria-current={route === t.id ? 'page' : undefined}>
+          <button class={`tab ${route === t.id || (t.id === 'profile' && ['store', 'admin', 'teacher', 'classes'].includes(route)) || (t.id === 'learn' && route === 'drills') ? 'on' : ''}`} onClick={() => go(t.id)} aria-current={route === t.id ? 'page' : undefined}>
             <span class="tab-icon">{t.icon}</span><span>{t.label}</span>
           </button>
         ))}

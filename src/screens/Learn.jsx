@@ -285,6 +285,8 @@ export function Learn({ subject, topics, ready, stats, onStart, go }) {
         </Btn>
       </div>
 
+      {['9702', '9701', '9700'].includes(subject) && go && <button class="menu-row card" onClick={() => go('drills?subject=' + subject)}><span>Practical drills: quick 1 minute practice for Paper 3</span><b>›</b></button>}
+
       {units.length === 0 && (
         <>
           <h3 class="section-title">Practise by paper</h3>
