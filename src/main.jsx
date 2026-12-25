@@ -1,6 +1,5 @@
 import { render } from 'preact';
 import { useCallback, useEffect, useState } from 'preact/hooks';
-import 'katex/dist/katex.min.css';
 import './styles.css';
 import { applyMySubjects, deviceTimeZone, loadSubjects, setSubjects, loadMe, loadPaper, loadQuestions, loadReadyCounts, loadStats, loadTopics, saveProfile, sb } from './api.js';
 import { ErrorBox, Spinner } from './ui.jsx';
@@ -12,9 +11,22 @@ import { Player, Results, clearResume, loadResume } from './screens/Player.jsx';
 import { Onboarding } from './screens/Onboarding.jsx';
 import { Profile } from './screens/Profile.jsx';
 import { Progress } from './screens/Progress.jsx';
-import { Store } from './screens/Store.jsx';
-import { Admin } from './screens/Admin.jsx';
 import { ComingSoon } from './screens/ComingSoon.jsx';
+
+// Screens most students rarely open load on first visit, so the first page arrives sooner.
+function lazyScreen(loader, name) {
+  let Comp = null;
+  let p = null;
+  return function LazyScreen(props) {
+    const [, force] = useState(0);
+    if (Comp) return <Comp {...props} />;
+    if (!p) p = loader().then((m) => { Comp = m[name]; });
+    p.then(() => force((n) => n + 1));
+    return <Spinner />;
+  };
+}
+const Admin = lazyScreen(() => import('./screens/Admin.jsx'), 'Admin');
+const Store = lazyScreen(() => import('./screens/Store.jsx'), 'Store');
 
 document.documentElement.dataset.theme = localStorage.getItem('cc.theme') || 'light';
 
@@ -89,18 +101,32 @@ function Home({ user }) {
     } catch (e) { setError(e); }
   }, [user]);
 
+  // Start-up: one round of calls in parallel. The last result is kept on this device, so a return visit
+  // shows the home screen at once and then refreshes it quietly.
+  const bootKey = `cc.boot.${user?.id || ''}`;
+  const applyBoot = (t, r, subs, m, s) => {
+    const list = setSubjects(subs, m?.profile?.subjects);
+    setAvailable(subs || []);
+    setSubjectList([...list]);
+    if (list.length && !list.some((x) => x.code === subject)) setSubject(list[0].code);
+    setTopics(t); setReady(r || []);
+    if (m) { setMe(m); setProfile(m.profile); }
+    if (s) setStats(s);
+  };
   const boot = useCallback(async () => {
     setError(null);
     try {
-      const [t, r, subs, m] = await Promise.all([loadTopics(), loadReadyCounts(), loadSubjects(), loadMe()]);
-      const list = setSubjects(subs, m?.profile?.subjects);
-      setAvailable(subs || []);
-      setSubjectList([...list]);
-      if (list.length && !list.some((x) => x.code === subject)) setSubject(list[0].code);
-      setTopics(t); setReady(r || []);
-      await refresh();
+      const c = JSON.parse(localStorage.getItem(bootKey) || 'null');
+      if (c && c.v === 1 && Date.now() - c.at < 7 * 86400e3) applyBoot(c.t, c.r, c.subs, c.m, c.s);
+    } catch (_) { /* no cache */ }
+    try {
+      const [t, r, subs, m, s] = await Promise.all([loadTopics(), loadReadyCounts(), loadSubjects(), loadMe(), loadStats(null)]);
+      applyBoot(t, r, subs, m, s);
+      try { localStorage.setItem(bootKey, JSON.stringify({ v: 1, at: Date.now(), t, r, subs, m, s })); } catch (_) { /* storage full */ }
+      const tz = deviceTimeZone();
+      if (tz && m?.profile && m.profile.timezone !== tz) saveProfile(user, { timezone: tz }).then(setProfile).catch(() => {});
     } catch (e) { setError(e); }
-  }, [refresh]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { boot(); }, [boot]);
 
@@ -205,3 +231,7 @@ function Home({ user }) {
 }
 
 render(<App />, document.getElementById('app'));
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}

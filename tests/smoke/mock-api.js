@@ -56,3 +56,4 @@ export const admin = {
   setSubjectClosed: async (c, v) => { accessCalls.push(['closed', c, v]); },
   setSetting: async () => ({ settings: {}, secrets: {} }), setSecret: async () => ({ settings: {}, secrets: {} }), savePlan: async () => ({}), deletePlan: async () => ({}),
 };
+export function prefetchImages() {}

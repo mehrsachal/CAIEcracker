@@ -1,11 +1,35 @@
 import { marked } from 'marked';
-import katex from 'katex';
-import 'katex/contrib/mhchem';
 import DOMPurify from 'dompurify';
+
+// KaTeX (about 300 KB) loads only when a page first shows maths. Until then maths shows as plain text
+// in a placeholder, which upgradeMath() swaps for typeset maths as soon as KaTeX arrives.
+let katex = null;
+let katexLoading = null;
+function loadKatex() {
+  if (!katexLoading) {
+    katexLoading = Promise.all([import('katex'), import('katex/dist/katex.min.css')])
+      .then(async ([k]) => { await import('katex/contrib/mhchem'); katex = k.default || k; upgradeMath(document); })
+      .catch(() => { katexLoading = null; });
+  }
+  return katexLoading;
+}
+export function upgradeMath(root) {
+  if (!katex || !root) return;
+  root.querySelectorAll('span.tex-wait').forEach((el) => {
+    const out = tex(el.getAttribute('data-tex') || '', el.getAttribute('data-d') === '1');
+    const tpl = document.createElement('template');
+    tpl.innerHTML = DOMPurify.sanitize(out);
+    el.replaceWith(tpl.content);
+  });
+}
 
 marked.setOptions({ gfm: true, breaks: false });
 
 function tex(src, display) {
+  if (!katex) {
+    loadKatex();
+    return `<span class="tex-wait" data-d="${display ? 1 : 0}" data-tex="${escapeHtml(src)}">${escapeHtml(src)}</span>`;
+  }
   try {
     return katex.renderToString(src, { displayMode: display, throwOnError: false, strict: 'ignore' });
   } catch (_) {

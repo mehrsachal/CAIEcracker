@@ -244,6 +244,19 @@ export function loadAsset({ bucket, path, asset }) {
   return assetCache.get(key);
 }
 
+// Warms the image cache for questions shown next (signed in one batch, then downloaded by the browser).
+export function prefetchImages(questions) {
+  const specs = [];
+  const walk = (v) => {
+    if (!v || typeof v !== 'object') return;
+    if (Array.isArray(v)) { v.forEach(walk); return; }
+    if ((v.type === 'image' || v.type === 'figure' || v.kind === 'image') && (v.path || v.asset)) specs.push({ bucket: v.bucket, path: v.path, asset: v.asset });
+    Object.values(v).forEach(walk);
+  };
+  (questions || []).forEach((q) => walk(q?.stem_blocks));
+  specs.slice(0, 12).forEach((spec) => loadAsset(spec).then((u) => { if (u && !u.startsWith('data:')) { const im = new Image(); im.decoding = 'async'; im.src = u; } }).catch(() => {}));
+}
+
 export async function loadMySessions(offset = 0) {
   return check(await sb.rpc('app_my_sessions', { p_limit: 30, p_offset: offset })) || [];
 }

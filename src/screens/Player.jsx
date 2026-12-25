@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { aiCheck, completeSession, loadAsset, paperShort } from '../api.js';
+import { aiCheck, completeSession, loadAsset, paperShort, prefetchImages } from '../api.js';
 import { answerText, autoMark, isAuto, msPoints } from '../marking.js';
 import { Blocks, Btn, Md, Nib, Sheet, diffLabel } from '../ui.jsx';
 
@@ -349,6 +349,8 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resu
   }, [i]);
 
   const q = questions[i];
+  // Fetch the next two questions' pictures while this one is being read.
+  useEffect(() => { prefetchImages(questions.slice(i + 1, i + 3)); }, [i, questions]);
   const pid = q?.past_question_id;
   const answer = answers[pid];
   const result = checked[pid];

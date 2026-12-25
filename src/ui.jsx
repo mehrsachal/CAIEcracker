@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
-import { blocksHtml, md, splitBlocks } from './render.js';
+import { blocksHtml, md, splitBlocks, upgradeMath } from './render.js';
 import { loadAsset } from './api.js';
 
 function hydrate(el) {
+  upgradeMath(el);
   el.querySelectorAll('figure[data-img]').forEach(async (fig) => {
     if (fig.dataset.loaded) return;
     fig.dataset.loaded = '1';
@@ -92,7 +93,10 @@ export function openViewer(src, alt, startScale = 1) {
 }
 
 export function Md({ text, inline }) {
-  return <span dangerouslySetInnerHTML={{ __html: md(text, inline) }} />;
+  const ref = useRef(null);
+  const html = md(text, inline);
+  useEffect(() => { upgradeMath(ref.current); }, [html]);
+  return <span ref={ref} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
 export function Btn({ kind = 'primary', children, class: cls = '', ...rest }) {
