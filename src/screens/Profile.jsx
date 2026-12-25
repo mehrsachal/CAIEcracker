@@ -40,6 +40,9 @@ export function Profile({ user, profile, setProfile, me, go }) {
         {msg && <p class="form-ok">{msg}</p>}
       </section>
       <section class="card menu">
+        <button class="menu-row" onClick={() => go('friends')}><span>👥 Friends</span><b>›</b></button>
+        <button class="menu-row" onClick={() => go('me')}><span>🪪 My profile</span><b>›</b></button>
+        <button class="menu-row" onClick={() => go('settings')}><span>🔒 Profile and privacy</span><b>›</b></button>
         <button class="menu-row" onClick={() => go('store')}><span>✨ Credits and plan</span><b>{me?.credits ?? 0} ›</b></button>
         {me?.is_admin && <button class="menu-row" onClick={() => go('admin')}><span>🛠 Admin dashboard</span><b>›</b></button>}
       </section>

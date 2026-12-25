@@ -39,6 +39,14 @@ function lazyScreen(loader, name) {
 }
 const Admin = lazyScreen(() => import('./screens/Admin.jsx'), 'Admin');
 const Store = lazyScreen(() => import('./screens/Store.jsx'), 'Store');
+// Social screens (Friends tab, Me profile, privacy settings, school pages, profiles): each its own lazy chunk.
+const Friends = lazyScreen(() => import('./screens/social/Friends.jsx'), 'Friends');
+const MeSocial = lazyScreen(() => import('./screens/social/Me.jsx'), 'MeSocial');
+const ProfileView = lazyScreen(() => import('./screens/social/Me.jsx'), 'ProfileView');
+const PublicProfile = lazyScreen(() => import('./screens/social/Me.jsx'), 'PublicProfile');
+const SocialSettings = lazyScreen(() => import('./screens/social/Settings.jsx'), 'SocialSettings');
+const SchoolPage = lazyScreen(() => import('./screens/social/SchoolPage.jsx'), 'SchoolPage');
+const SOCIAL_ROUTE = /^(friends|me|settings|school\/\d{1,12}|u\/[a-z0-9_.]{3,20})$/;
 
 document.documentElement.dataset.theme = localStorage.getItem('cc.theme') || 'light';
 
@@ -59,7 +67,7 @@ function useHashRoute() {
     return () => window.removeEventListener('hashchange', f);
   }, []);
   const go = useCallback((r) => { window.location.hash = `/${r}`; }, []);
-  const known = TABS.some((t) => t.id === route) || ['store', 'admin', 'terms', 'privacy', 'refunds', 'contact'].includes(route);
+  const known = TABS.some((t) => t.id === route) || ['store', 'admin', 'terms', 'privacy', 'refunds', 'contact'].includes(route) || SOCIAL_ROUTE.test(route);
   return [known ? route : 'home', go];
 }
 
@@ -90,6 +98,8 @@ function App() {
   const [legal, setLegal] = useState(legalPage());
   useEffect(() => { const f = () => setLegal(legalPage()); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
   if (legal && !session) return <Legal page={legal} onBack={() => { location.hash = '#/home'; }} />;
+  const pub = !session && (location.hash || '').match(/^#\/u\/([a-z0-9_.]{3,20})$/);
+  if (pub && session === null) return <PublicProfile username={pub[1]} />;
   if (session === undefined) return <Spinner label="Loading…" />;
   if (session === 'stuck') return <Stuck />;
   if (recovery && session) return <NewPassword onDone={() => setRecovery(false)} />;
@@ -238,7 +248,7 @@ function Home({ user }) {
   const practice = ['home', 'learn', 'papers', 'progress'].includes(route);
   return (
     <div class="app">
-      {!locked && !['home', 'profile', 'store', 'admin'].includes(route)
+      {!locked && !['home', 'profile', 'store', 'admin'].includes(route) && !SOCIAL_ROUTE.test(route)
         ? <TopBar subject={subject} setSubject={setSubject} profile={profile} stats={stats} onAddSubject={addSubject} credits={me?.credits ?? 0} />
         : <Ribbon profile={profile} credits={me?.credits ?? 0} />}
       <main>
@@ -265,6 +275,11 @@ function Home({ user }) {
         {route === 'profile' && <Profile user={user} profile={profile} setProfile={setProfile} me={me} go={go} />}
         {route === 'store' && <Store me={me} refreshMe={refreshMe} />}
         {route === 'admin' && <Admin me={me} />}
+        {route === 'friends' && <Friends go={go} />}
+        {route === 'me' && <MeSocial go={go} />}
+        {route === 'settings' && <SocialSettings go={go} />}
+        {route.startsWith('school/') && <SchoolPage id={route.slice(7)} go={go} />}
+        {route.startsWith('u/') && <ProfileView username={route.slice(2)} go={go} />}
         {LEGAL_PAGES.some((p) => p.id === route) && <Legal page={route} onBack={() => go('profile')} />}
       </main>
       <nav class="tabs" aria-label="Main">

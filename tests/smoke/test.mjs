@@ -273,5 +273,146 @@ render(null, root); await tick();
 render(h(Admin, { me: { is_admin: true } }), root); await tick(30);
 await click($$('button').find((b) => b.textContent.trim() === 'Credits')); await tick(60);
 ok(root.textContent.includes('Most free credits per user a month') && root.textContent.includes('Friend invited') && root.textContent.includes('A friend you invited joined'), 'admin credits rules and ledger');
+
+// ---------- Social core ----------
+{
+  const { Friends, MeSocial, ProfileView, SocialSettings, SchoolPage, SchoolPicker, FlagRow, AdminSocial, socialCalls, socialState, parseSchoolCsv, suggestCountry, dropCache, drawCard, TEMPLATES, feedLine, paperLabel } = m;
+  const called = (n) => socialCalls.filter((c) => c[0] === n);
+  dropCache('');
+  // Feed: fixed template lines, five reactions, none on my own item, no text inputs at all
+  localStorage.setItem('cc.friends.seg', 'feed');
+  render(null, root); await tick();
+  render(h(Friends, { go() {} }), root); await tick(60);
+  ok(root.textContent.includes('finished Physics Paper 2 · 2024 May/June · 44/60'), 'feed paper template line');
+  ok(root.textContent.includes('earned Week warrior'), 'feed badge template line');
+  const items = $$('.feed-item');
+  ok(items[0].querySelectorAll('.reacts button').length === 5 && !items[1].querySelector('.reacts'), 'five reactions, none on own item');
+  ok(!$('textarea') && !$('input'), 'no text field in the feed');
+  await click(items[0].querySelectorAll('.reacts button')[2]); await tick(30);
+  ok(called('app_kudos').some((c) => c[1].p_feed === 10 && c[1].p_reaction === 2) && $$('.feed-item')[0].querySelectorAll('.reacts button')[2].classList.contains('on'), 'one-tap reaction sent and shown');
+  // Compete: friends and school boards only, verified note, own row pinned
+  await click(btn('compete')); await tick(60);
+  ok(!btn('region') && btn('friends') && btn('school'), 'only friends and school boards');
+  ok(root.textContent.includes('Counts auto-marked and AI-checked marks only') && $('.board-row.me'), 'board note and my row pinned');
+  ok(root.textContent.includes('AE'), 'flag shows on board when shown');
+  // People: search, add, requests, suggestions with dismiss, friends with study time and mini grid
+  await click(btn('people')); await tick(60);
+  const inputs = $$('input');
+  ok(inputs.length === 1 && inputs[0].placeholder === 'Search by username', 'People has only the username search box');
+  await type(inputs[0], 'ham'); await tick(350);
+  ok(root.textContent.includes('@hamza'), 'username search shows result');
+  await click(btn('add')); await tick(30);
+  ok(called('app_friend_request').length === 1 && root.textContent.includes('Asked'), 'friend request sent');
+  ok(root.textContent.includes('1 friend request') && root.textContent.includes('From your school') && root.textContent.includes('Bilal'), 'requests row and school suggestion');
+  ok(root.textContent.includes('3 h 20 min this week') && $('.grid35.mini'), 'friend study time and 5-week mini grid');
+  await click($$('button').find((b) => b.getAttribute('aria-label') === 'Hide this suggestion')); await tick();
+  ok(!root.textContent.includes('Bilal'), 'suggestion dismissed');
+  await click($$('button').find((b) => (b.getAttribute('aria-label') || '').startsWith('More for'))); await tick();
+  ok([...document.querySelectorAll('.sheet button')].some((b) => b.textContent.includes('Block')) && [...document.querySelectorAll('.sheet button')].some((b) => b.textContent.includes('Report')), 'friend menu has block and report');
+  await click([...document.querySelectorAll('.sheet button')].find((b) => b.textContent === 'Report')); await tick();
+  ok([...document.querySelectorAll('.sheet button')].some((b) => b.textContent === 'Rude or unkind name') && !document.querySelector('.sheet textarea, .sheet input'), 'report uses fixed reasons only');
+  await click([...document.querySelectorAll('.sheet button')].find((b) => b.textContent === 'Spam')); await tick(30);
+  ok(called('app_report').some((c) => c[1].p_reason === 'spam' && c[1].p_user === 'u-ali'), 'report sent');
+  document.querySelectorAll('.sheet-backdrop').forEach((el) => el.click()); await tick();
+
+  // Me: header, week, grid, badges
+  render(null, root); await tick();
+  render(h(MeSocial, { go() {} }), root); await tick(60);
+  ok(root.textContent.includes('@sara_k') && root.textContent.includes('Lahore Grammar School') && root.textContent.includes('Week warrior') && $('.grid35'), 'Me shows header, school, badge and grid');
+  ok(!/\bXP\b/.test(root.textContent), 'no XP on Me');
+  // Someone else: private and visible
+  render(null, root); await tick();
+  render(h(ProfileView, { username: 'hidden_one', go() {} }), root); await tick(60);
+  ok(root.textContent.includes('This profile is private.'), 'private profile message');
+
+  // Settings: minor cannot pick Everyone; no Near you for minors; Discord asked once
+  render(null, root); await tick();
+  render(h(SocialSettings, { go() {} }), root); await tick(60);
+  ok(!root.textContent.includes('Everyone with the link') && root.textContent.includes('Friends and my school'), 'under 16: Everyone not offered');
+  ok(!root.textContent.includes('Near you'), 'under 16: Near you not offered');
+  const discord = $$('input').find((i) => i.maxLength === 32);
+  await type(discord, 'sara.k'); discord.dispatchEvent(new dom.window.Event('focusout', { bubbles: true })); await tick(60);
+ok(document.body.textContent.includes('Show your Discord name?'), 'Discord asked once after adding');
+  await click([...document.querySelectorAll('.sheet button')].find((b) => b.textContent.includes('Keep it hidden'))); await tick(30);
+  ok(called('app_social_save').some((c) => c[1].p_patch.show_discord === false) && !document.body.textContent.includes('Show your Discord name?'), 'Discord kept hidden');
+  socialState.me = { ...socialState.me, minor: false, near_you: true };
+  dropCache('');
+  render(null, root); await tick();
+  render(h(SocialSettings, { go() {} }), root); await tick(60);
+  ok(root.textContent.includes('Everyone with the link') && root.textContent.includes('Near you'), '16+: Everyone and Near you offered');
+  socialState.me = { ...socialState.me, minor: true, near_you: false };
+
+  // School page: member sees board and wins; outsider sees no names; removed state
+  render(null, root); await tick();
+  render(h(SchoolPage, { id: '7', go() {} }), root); await tick(60);
+  ok(root.textContent.includes('20+ students') && root.textContent.includes('#3') && root.textContent.includes('Ali') && root.textContent.includes('reached a 7 day streak'), 'member school page');
+  dropCache('');
+  render(null, root); await tick();
+  render(h(SchoolPage, { id: '8', go() {} }), root); await tick(60);
+  ok(root.textContent.includes('Members see the school board.') && !root.textContent.includes('Ali') && btn('set as my school'), 'outsider school page shows no students');
+  render(null, root); await tick();
+  render(h(SchoolPage, { id: '404', go() {} }), root); await tick(60);
+  ok(root.textContent.includes('This school page was removed'), 'removed school state');
+
+  // School picker: search then add a missing school
+  render(null, root); await tick();
+  let picked = null;
+  render(h(SchoolPicker, { open: true, onClose() {}, onPick: (x) => { picked = x; }, country: 'PK' }), root); await tick();
+  const sIn = document.querySelector('.sheet input[type=search]');
+  sIn.value = 'Roots Gulberg'; sIn.dispatchEvent(new dom.window.Event('input', { bubbles: true })); await tick(320);
+  ok(document.body.textContent.includes('© OpenStreetMap contributors'), 'OSM credit shown');
+  await click([...document.querySelectorAll('.sheet button')].find((b) => b.textContent.startsWith('Add "'))); await tick();
+  const cityIn = [...document.querySelectorAll('.sheet input')][1];
+  cityIn.value = 'Lahore'; cityIn.dispatchEvent(new dom.window.Event('input', { bubbles: true })); await tick();
+  await click([...document.querySelectorAll('.sheet button')].find((b) => b.textContent === 'Add school')); await tick(30);
+  ok(picked && picked.id === 99 && called('app_school_add').some((c) => c[1].p_name === 'Roots Gulberg' && c[1].p_city === 'Lahore'), 'student adds a school');
+  render(null, root); await tick();
+  document.querySelectorAll('.sheet-backdrop').forEach((el) => el.remove());
+
+  // Flag row: minor starts hidden; suggestion from time zone
+  let fv = null;
+  render(h(FlagRow, { value: null, minor: true, suggested: 'PK', onChange: (v) => { fv = v; } }), root); await tick();
+  ok(root.textContent.includes('hidden') && btn('show'), 'flag hidden by default for Years 9 to 11');
+  ok(suggestCountry('Asia/Karachi') === 'PK' && suggestCountry('Asia/Dubai') === 'AE' && suggestCountry('Mars/Base') === null, 'flag suggested from time zone');
+
+  // Admin moderation and CSV import
+  render(null, root); await tick();
+  render(h(AdminSocial, {}), root); await tick(60);
+  ok(root.textContent.includes('Roots Millenium') && root.textContent.includes('Merge into Roots Millennium Schools') && root.textContent.includes('Rude name'), 'admin queue lists school and report');
+  const rows = parseSchoolCsv('osm_id,name,city,country\nn1,"Beaconhouse, Gulberg",Lahore,pk\nw2,City School,,AE\n,bad,,XXX');
+  ok(rows.length === 2 && rows[0].name === 'Beaconhouse, Gulberg' && rows[0].country === 'PK', 'CSV parser handles quotes and skips bad rows');
+
+  // Share cards: all seven templates draw in both sizes; never real name or city; school/flag only when on
+  const drawn = [];
+  const ctx = new Proxy({ measureText: (t) => ({ width: String(t).length * 20 }), fillText: (t) => drawn.push(String(t)) }, { get: (o, k) => (k in o ? o[k] : () => {}), set: () => true });
+  const canvas = { getContext: () => ctx, width: 0, height: 0 };
+  const base = { username: 'sara_k', school: 'Lahore Grammar School', flagName: 'Pakistan', city: 'Lahore', name: 'Sara Khan', domain: 'caiecracker.com' };
+  const data = { result: { score: 34, max: 40, subject: 'Physics' }, paper: { score: 44, max: 60, grade: 'A', subject: 'Physics' }, streak: { days: 30, grid: days35() },
+    grid: { grid: days35(), minutes: 200, streak: 6 }, subject_grid: { subject: 'A Level Physics', cells: ['earned', 'partial', 'untouched'], mastered: 41, total: 92 },
+    duel: { me: 8, them: 7, subject: 'Physics', opponent: null }, badge: { name: 'Week warrior', rule: '7 days in a row', icon: '★' } };
+  function days35() { return Array.from({ length: 35 }, (_, i) => i); }
+  let allOk = true;
+  for (const t of TEMPLATES) for (const size of ['story', 'square']) {
+    drawn.length = 0;
+    try { drawCard(canvas, { ...base, ...data[t], template: t, size }); } catch (e) { allOk = false; console.log(t, e.message); }
+    if (drawn.some((x) => x.includes('Lahore') || x.includes('Sara Khan') || x.includes('Pakistan'))) allOk = false;
+    if ((size === 'story' ? canvas.height !== 1920 : canvas.height !== 1080) || canvas.width !== 1080) allOk = false;
+  }
+  ok(allOk, 'seven share templates draw in both sizes without school, flag, city or real name');
+  drawn.length = 0;
+  drawCard(canvas, { ...base, ...data.grid, template: 'grid', size: 'story', showSchool: true, showFlag: true });
+  ok(drawn.some((x) => x.includes('Lahore Grammar School') && x.includes('Pakistan')), 'school and flag drawn only when switched on');
+  drawn.length = 0;
+  drawCard(canvas, { ...base, ...data.duel, template: 'duel', size: 'square' });
+  ok(drawn.some((x) => x.includes('vs a friend')), 'duel card hides opponent unless allowed');
+  let botThrew = false; try { drawCard(canvas, { ...base, ...data.duel, bot: true, template: 'duel', size: 'square' }); } catch (_) { botThrew = true; }
+  ok(botThrew, 'no card for bot matches');
+  drawn.length = 0;
+  drawCard(canvas, { ...base, ...data.result, selfMarked: true, segmentLine: 'better than 72%', template: 'result', size: 'story' });
+  ok(drawn.includes('self-marked') && !drawn.some((x) => x.includes('72%')), 'self-marked card says so and has no percentile');
+  ok(paperLabel('9702_w23_qp_41') === 'Paper 4 · 2023 Oct/Nov' && feedLine({ kind: 'streak', data: { days: 7 } }) === 'reached a 7 day streak', 'feed template helpers');
+  render(null, root); await tick();
+}
+
 console.log(errors.length ? `ERRORS: ${errors.map(String).join(' | ')}` : 'ALL GOOD');
 process.exit(errors.length ? 1 : 0);

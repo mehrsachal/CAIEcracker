@@ -1,0 +1,86 @@
+// Share sheet (spec 07): live preview, story/square, "Show my school" and "Show my flag" (off each time;
+// school not offered under 16), then Share (system sheet with the image), Save image, Copy link.
+import { render } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { countryName, profileLink, socialMe } from '../../api/social.js';
+import { cardBlob, drawCard } from '../../share.js';
+import { Btn, Sheet, Toggle } from '../../ui.jsx';
+import './social.css';
+
+// Maps what a screen has to a card. 'profile' (from Me) uses the progress grid card.
+function toCard(input, me) {
+  const t = input.template === 'profile' ? 'grid' : input.template;
+  const p = input.profile || {};
+  return {
+    ...input, template: t,
+    grid: input.grid || p.grid, minutes: input.minutes ?? p.week?.study_minutes, streak: input.streak ?? p.streak,
+    username: me?.username || p.username || null,
+    school: me?.school?.name || null, flagName: me?.flag_country ? countryName(me.flag_country) : null,
+    domain: location.host || 'caiecracker.com',
+  };
+}
+
+function ShareUI({ input, onClose }) {
+  const [me, setMe] = useState(null);
+  const [size, setSize] = useState('story');
+  const [showSchool, setShowSchool] = useState(false);
+  const [showFlag, setShowFlag] = useState(false);
+  const [url, setUrl] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const canvas = useRef(null);
+  useEffect(() => { socialMe().then(setMe).catch(() => setMe({})); }, []);
+  const card = toCard({ ...input, size, showSchool, showFlag }, me);
+  useEffect(() => {
+    if (!me) return;
+    try {
+      const c = canvas.current || document.createElement('canvas'); canvas.current = c;
+      drawCard(c, card);
+      setUrl(c.toDataURL('image/png'));
+    } catch (e) { setMsg(e.message); }
+  }, [me, size, showSchool, showFlag]);
+  const file = async () => { const b = await cardBlob(card); return new File([b], `caie-cracker-${card.template}.${b.type === 'image/png' ? 'png' : 'jpg'}`, { type: b.type }); };
+  async function share() {
+    try {
+      const f = await file();
+      if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }); setMsg('Shared'); return; }
+      download(f);
+    } catch (e) { if (e?.name !== 'AbortError') setMsg('Could not share. Try Save image.'); }
+  }
+  function download(f) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000); setMsg('Saved');
+  }
+  async function copy() {
+    const link = input.link || (card.username ? profileLink(card.username) : location.origin + location.pathname);
+    try { await navigator.clipboard.writeText(link); setMsg('Link copied'); } catch (_) { setMsg(link); }
+  }
+  return (
+    <Sheet open onClose={onClose} title="Share">
+      <div class="soc share-sheet">
+        {url ? <img class="share-preview" src={url} alt="Preview of your share card" /> : <div class="skel" style={{ height: '300px' }} />}
+        <div class="share-sizes">
+          <Btn kind={size === 'story' ? 'primary' : 'secondary'} onClick={() => setSize('story')}>Story</Btn>
+          <Btn kind={size === 'square' ? 'primary' : 'secondary'} onClick={() => setSize('square')}>Square</Btn>
+        </div>
+        {me && !me.minor && me.school && <Toggle on={showSchool} label="Show my school" onChange={setShowSchool} />}
+        {me && me.flag_country && <Toggle on={showFlag} label="Show my flag" onChange={setShowFlag} />}
+        <Btn class="block" onClick={share} disabled={!url}>Share</Btn>
+        <div class="row-btns" style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
+          <Btn kind="secondary" onClick={async () => download(await file())} disabled={!url}>Save image</Btn>
+          <Btn kind="secondary" onClick={copy}>Copy link</Btn>
+        </div>
+        {msg && <p class="form-ok" role="status">{msg}</p>}
+      </div>
+    </Sheet>
+  );
+}
+
+// openShare({ template, ...fields }) mounts the sheet; bot matches never get a card.
+export function openShare(input) {
+  if (input?.bot) return;
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const close = () => { render(null, host); host.remove(); };
+  render(<ShareUI input={input} onClose={close} />, host);
+  return close;
+}
