@@ -1,7 +1,7 @@
 // CAIE Cracker service worker: keeps the app's own files on the device so return visits open fast.
 // Pages always try the network first, so a new publish shows up on the next open. Question data,
 // sign-in and images from Supabase are never cached here.
-const CACHE = 'cc-static-v1';
+const CACHE = 'cc-static-v2';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
@@ -16,7 +16,8 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== self.location.origin) return;
   if (req.mode === 'navigate') {
     e.respondWith(fetch(req).then((res) => {
-      const copy = res.clone(); caches.open(CACHE).then((c) => c.put('./', copy)); return res;
+      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put('./', copy)); }
+      return res;
     }).catch(() => caches.match('./')));
     return;
   }

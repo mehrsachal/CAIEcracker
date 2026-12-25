@@ -71,3 +71,6 @@ export const inPakistan = (p) => (p?.timezone) === 'Asia/Karachi';
 admin.setSafepayEnv = async () => ({ settings: {}, secrets: {} });
 export async function loadBusinessInfo() { return { business_name: 'Test Co', contact_email: 'help@example.com', legal_updated: '2026-12-25' }; }
 admin.setBusinessInfo = async () => ({ settings: {}, secrets: {} });
+export function dropAsset() {}
+export function withTimeout(p) { return p; }
+export async function resetDevice() {}

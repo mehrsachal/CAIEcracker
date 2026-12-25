@@ -126,9 +126,24 @@ function AnswerInput({ q, value, onChange, locked, paper }) {
   );
 }
 
-function QuestionCard({ q, value, onChange, locked, paper }) {
+// Earlier parts of the same question (for example Q5(a) and (b) above Q5(c)), so a part never shows without
+// the information it builds on. Open unless the student has just answered the part before it.
+function EarlierParts({ q, open }) {
+  const blocks = Array.isArray(q.earlier_blocks) ? q.earlier_blocks : [];
+  if (!blocks.length) return null;
+  return (
+    <details class="earlier" open={open}>
+      <summary>Earlier parts of Question {q.question_no || ''}</summary>
+      <div class="paper-sheet earlier-sheet"><Blocks blocks={blocks} class="ctx" /></div>
+    </details>
+  );
+}
+
+function QuestionCard({ q, value, onChange, locked, paper, follows }) {
   const hasCtx = Array.isArray(q.context_blocks) && q.context_blocks.length > 0;
-  const refs = Array.isArray(q.ref_blocks) ? q.ref_blocks : [];
+  const earlierOpen = !follows;
+  const earlierPaths = new Set(earlierOpen ? (q.earlier_blocks || []).map((b) => b && b.path) : []);
+  const refs = (Array.isArray(q.ref_blocks) ? q.ref_blocks : []).filter((b) => !earlierPaths.has(b.path));
   return (
     <div class="qcard">
       <div class="qmeta">
@@ -138,6 +153,7 @@ function QuestionCard({ q, value, onChange, locked, paper }) {
         {q.component && <span class="chip small ghost">{paperShort(q.subject_code, q.component)}</span>}
       </div>
       {q.topic_title && <p class="topic-line">{q.topic_title}</p>}
+      <EarlierParts q={q} open={earlierOpen} />
       <div class="paper-sheet" title="Tap a picture to zoom">
         {hasCtx && <Blocks blocks={q.context_blocks} class="ctx" />}
         {refs.length > 0 && (
@@ -281,7 +297,7 @@ export function AiCheckPanel({ q, me, answer, ai, setAi, onCredits }) {
   if (state === 'refused') {
     return (
       <div class="ai-box">
-        <p><b>Not marked.</b> {ai.message} <span class="muted small">Your credits were refunded.</span></p>
+        <p><b>Not marked.</b> {ai.message} <span class="muted small">{ai.refunded === false ? 'This used a credit: after 5 unmarkable answers a day, they are no longer refunded.' : 'Your credits were refunded.'}</span></p>
         <ReadBack r={ai.result} />
         <Btn kind="secondary" class="block" onClick={() => { setAi({ state: 'idle' }); setOpen(true); }}>Try again</Btn>
       </div>
@@ -425,7 +441,7 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resu
     // Warm up the next question's figures and this question's mark scheme.
     const warm = (blocks) => (blocks || []).forEach((b) => { if (b && b.type === 'image') loadAsset({ bucket: b.bucket, path: b.path, asset: b.asset }); });
     const nq = questions[i + 1];
-    if (nq) { warm(nq.context_blocks); warm(nq.stem_blocks); warm(nq.ref_blocks); }
+    if (nq) { warm(nq.earlier_blocks); warm(nq.context_blocks); warm(nq.stem_blocks); warm(nq.ref_blocks); }
     const cq = questions[i];
     if (cq) warm(cq.mark_scheme_blocks);
   }, [i]);
@@ -569,7 +585,8 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resu
       )}
       <div class={`player-body ${!deferred && result ? 'split' : ''}`}>
         {cfg.title && i === 0 && !result && <p class="lesson-title">{cfg.title}</p>}
-        <QuestionCard q={q} value={answer} onChange={setAnswer} locked={!deferred && !!result} paper={deferred} />
+        <QuestionCard q={q} value={answer} onChange={setAnswer} locked={!deferred && !!result} paper={deferred}
+          follows={i > 0 && questions[i - 1]?.paper_code === q.paper_code && questions[i - 1]?.question_no === q.question_no} />
         {!deferred && result && (
           <div class={`feedback f-${verdict}`} ref={fbRef}>
             <div class="fb-head">

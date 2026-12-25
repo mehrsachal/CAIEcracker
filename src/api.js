@@ -1,11 +1,13 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient, processLock } from '@supabase/supabase-js';
 
 // Public project URL and publishable key (safe in the browser; row-level security protects data).
 export const SUPABASE_URL = 'https://huhzbqlixhhvonslybpn.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_MwwwWHmemGJl9wjeD80RKw_JiFRRert';
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' },
+  // processLock: the default cross-tab browser lock can stay held by a frozen or closed tab, which left
+  // every request waiting and the app stuck on loading until site data was cleared.
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit', lock: processLock },
 });
 
 // Every subject the app knows. Which ones a user sees comes from the server (app_subjects).
@@ -237,26 +239,34 @@ function signed(bucket, path) {
   });
 }
 
+// Signed links last 15 minutes, so a cached one is re-signed after 12. A broken image calls dropAsset and retries once.
+const SIGN_TTL = 12 * 60 * 1000;
+const assetKey = ({ bucket, path, asset }) => `${bucket || ''}|${path || asset || ''}`;
+export function dropAsset(spec) { assetCache.delete(assetKey(spec)); }
 export function loadAsset({ bucket, path, asset }) {
-  const key = `${bucket || ''}|${path || asset || ''}`;
-  if (!assetCache.has(key)) {
-    assetCache.set(key, (async () => {
-      if (path) {
-        const u = await signed(bucket || 'qb-question-images', path);
-        if (u) return u;
-      }
-      if (asset) {
-        const u = await signed('qb-question-images', `pipeline/${asset}`);
-        if (u) return u;
-        try {
-          const { data } = await sb.rpc('app_asset', { p_path: asset });
-          if (data && data.b64) return `data:${data.mime || 'image/webp'};base64,${data.b64}`;
-        } catch (_) { /* no image */ }
-      }
-      return null;
-    })());
-  }
-  return assetCache.get(key);
+  const key = assetKey({ bucket, path, asset });
+  const hit = assetCache.get(key);
+  if (hit && Date.now() - hit.at < SIGN_TTL) return hit.p;
+  const p = (async () => {
+    if (path) {
+      const u = await signed(bucket || 'qb-question-images', path);
+      if (u) return u;
+    }
+    if (asset) {
+      const u = await signed('qb-question-images', `pipeline/${asset}`);
+      if (u) return u;
+      try {
+        const { data } = await sb.rpc('app_asset', { p_path: asset });
+        if (data && data.b64) return `data:${data.mime || 'image/webp'};base64,${data.b64}`;
+      } catch (_) { /* no image */ }
+    }
+    return null;
+  })();
+  const entry = { p, at: Date.now() };
+  assetCache.set(key, entry);
+  // A data: picture never expires; a failed lookup is not kept, so the next view tries again.
+  p.then((u) => { if (!u) assetCache.delete(key); else if (u.startsWith('data:')) entry.at = Infinity; });
+  return p;
 }
 
 // Warms the image cache for questions shown next (signed in one batch, then downloaded by the browser).
@@ -277,4 +287,23 @@ export async function loadMySessions(offset = 0) {
 }
 export async function loadReview(sessionId) {
   return check(await sb.rpc('app_review', { p_session: sessionId }));
+}
+
+// Gives up on a promise that never settles, so a stuck request shows a message instead of a spinner forever.
+export function withTimeout(promise, ms, what = 'Loading') {
+  let t;
+  return Promise.race([
+    promise,
+    new Promise((_, rej) => { t = setTimeout(() => { const e = new Error(`${what} is taking too long. Check your connection and try again.`); e.code = 'timeout'; rej(e); }, ms); }),
+  ]).finally(() => clearTimeout(t));
+}
+
+// Last resort for a device stuck on loading: clears this app's saved data and sign-in, then reloads.
+export async function resetDevice() {
+  try {
+    Object.keys(localStorage).filter((k) => k.startsWith('cc.boot') || k === 'cc.inprogress' || k.startsWith('sb-')).forEach((k) => localStorage.removeItem(k));
+  } catch (_) { /* ignore */ }
+  try { if (window.caches) for (const k of await caches.keys()) await caches.delete(k); } catch (_) { /* ignore */ }
+  try { const regs = await navigator.serviceWorker?.getRegistrations?.(); for (const r of regs || []) await r.unregister(); } catch (_) { /* ignore */ }
+  location.reload();
 }

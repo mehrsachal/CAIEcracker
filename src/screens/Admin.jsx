@@ -275,6 +275,8 @@ function AiSettings() {
         <SettingRow k="ai_cost_large" label="Credits per check on long questions" settings={s.settings} onSaved={setS} />
         <SettingRow k="ai_large_marks" label="A long question is worth at least (marks)" settings={s.settings} onSaved={setS} />
         <SettingRow k="ai_hourly_limit" label="Most checks one user can run per hour" settings={s.settings} onSaved={setS} />
+        <SettingRow k="ai_daily_user_limit" label="Most checks one user can run per day" settings={s.settings} onSaved={setS} />
+        <SettingRow k="ai_daily_refund_limit" label="Unmarkable answers refunded per user per day" settings={s.settings} onSaved={setS} />
       </section>
       <Guardrails />
       <h3 class="section-title">Recent AI checks</h3>
@@ -446,6 +448,7 @@ function Payments() {
   if (error) return <ErrorBox error={error} onRetry={reload} />;
   if (!s) return <Spinner />;
   const ready = s.secrets?.stripe_secret_key && s.secrets?.stripe_webhook_secret;
+  const rate = Number(s.settings?.usd_pkr_rate) || 280;
   return (
     <>
       <section class="card">
@@ -481,19 +484,24 @@ function Payments() {
       </section>
 
       <h3 class="section-title">Plans and credit packs</h3>
+      <SettingRow k="usd_pkr_rate" label="Rupees per US dollar (only for showing prices in both currencies)" settings={s.settings} onSaved={setS} />
+      <h3 class="section-title">Daily question limits</h3>
+      <p class="muted small">How many question parts a student can open each day. A scan can only be downloaded for a question the app has handed to that student, so these limits stop bulk downloading. A plan's own limit, if set, beats the paid default.</p>
+      <SettingRow k="scan_limit_free" label="Free accounts: questions a day" settings={s.settings} onSaved={setS} />
+      <SettingRow k="scan_limit_paid" label="Paid accounts (active plan, or a pack in the last 30 days): questions a day" settings={s.settings} onSaved={setS} />
       {pErr && <ErrorBox error={pErr} onRetry={pReload} />}
       {!plans ? <Spinner /> : (
         <ul class="admin-list">
           {plans.map((p) => (
             <li onClick={() => setEdit(p)}>
-              <div><b>{p.name}</b>{!p.active && <span class="chip small ghost">hidden</span>}<br /><small class="muted">{p.kind === 'subscription' ? 'Monthly plan' : 'Pack'} · {p.credits} credits</small></div>
-              <div class="right"><b>{money(p.price_cents, p.currency)}</b><small class="muted">{p.kind === 'subscription' ? 'per month' : 'once'}</small></div>
+              <div><b>{p.name}</b>{!p.active && <span class="chip small ghost">hidden</span>}<br /><small class="muted">{p.kind === 'subscription' ? 'Monthly plan' : 'Pack'} · {p.credits} credits · {p.provider === 'safepay' ? 'Safepay (Pakistan)' : 'Stripe'}</small></div>
+              <div class="right"><b>{money(p.price_cents, p.currency)}</b><small class="muted">{otherCurrency(p, rate)} · {p.kind === 'subscription' ? 'per month' : 'once'}</small></div>
             </li>
           ))}
         </ul>
       )}
       <Btn kind="soft" class="block" onClick={() => setEdit({ id: '', kind: 'pack', name: '', credits: 10, price_cents: 300, currency: s.settings.currency || 'usd', active: true, sort: 10, _new: true })}>+ Add a plan or pack</Btn>
-      <PlanSheet plan={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); pReload(); }} />
+      <PlanSheet rate={rate} plan={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); pReload(); }} />
 
       <h3 class="section-title">Recent payments</h3>
       {payErr && <ErrorBox error={payErr} onRetry={payReload} />}
@@ -507,8 +515,9 @@ function Payments() {
   );
 }
 
-function PlanSheet({ plan, onClose, onSaved }) {
+function PlanSheet({ plan, onClose, onSaved, rate = 280 }) {
   const [p, setP] = useState(plan);
+  const cur = p?.provider === 'safepay' ? 'pkr' : (p?.currency || 'usd');
   const [err, setErr] = useState(null);
   useEffect(() => { setP(plan); setErr(null); }, [plan]);
   if (!plan || !p) return null;
@@ -523,6 +532,7 @@ function PlanSheet({ plan, onClose, onSaved }) {
         sort: Math.trunc(Number(p.sort) || 0), stripe_price_id: (p.stripe_price_id || '').trim() || null,
         description: (p.description || '').trim() || null, currency: p.provider === 'safepay' ? 'pkr' : (p.currency || 'usd').toLowerCase(),
         provider: p.provider === 'safepay' ? 'safepay' : 'stripe', kind: p.provider === 'safepay' ? 'pack' : p.kind,
+        daily_scan_limit: String(p.daily_scan_limit ?? '').trim() === '' ? null : Math.trunc(Number(p.daily_scan_limit)),
       });
       onSaved();
     } catch (e) { setErr(e); }
@@ -540,17 +550,22 @@ function PlanSheet({ plan, onClose, onSaved }) {
           <option value="safepay">Safepay (students in Pakistan, rupees)</option>
         </select>
       </label>
-      {p.provider === 'safepay' && <p class="muted small">Safepay plans are one-off packs in rupees. Enter the price in paisa (Rs 1,500 = 150000). For a month of access, make a pack and call it a monthly pass: it never renews by itself.</p>}
+      {p.provider === 'safepay' && <p class="muted small">Safepay plans are one-off packs in rupees. For a month of access, make a pack and call it a monthly pass: it never renews by itself.</p>}
       <label>Type
         <select value={p.provider === 'safepay' ? 'pack' : p.kind} onChange={up('kind')} disabled={!p._new || p.provider === 'safepay'}><option value="pack">Credit pack (one payment)</option><option value="subscription">Monthly plan</option></select>
       </label>
       <label>Name<input value={p.name} onInput={up('name')} maxLength={60} /></label>
       <label>Description<input value={p.description || ''} onInput={up('description')} maxLength={200} /></label>
       <label>Credits {p.kind === 'subscription' ? 'every month' : ''}<input type="number" min="1" value={p.credits} onInput={up('credits')} /></label>
-      <label>Price in cents (for example 800 = 8.00)<input type="number" min="50" value={p.price_cents} onInput={up('price_cents')} /></label>
-      <p class="muted small">Shown as {money(Number(p.price_cents) || 0, p.currency || 'usd')}{p.kind === 'subscription' ? ' per month' : ''}.</p>
-      <label>Currency<input value={p.currency} onInput={up('currency')} maxLength={3} /></label>
-      <label>Stripe price id (optional, price_…)<input value={p.stripe_price_id || ''} onInput={up('stripe_price_id')} /></label>
+      {p.provider === 'safepay' ? (
+        <label>Price in rupees (for example 1500)<input type="number" min="1" value={Math.round((Number(p.price_cents) || 0) / 100)} onInput={(e) => setP({ ...p, price_cents: Math.round(Number(e.target.value) * 100), currency: 'pkr' })} /></label>
+      ) : (
+        <label>Price in cents (for example 800 = 8.00)<input type="number" min="50" value={p.price_cents} onInput={up('price_cents')} /></label>
+      )}
+      <p class="muted small">Shown as {money(Number(p.price_cents) || 0, cur)}{p.kind === 'subscription' ? ' per month' : ''} ({otherCurrency({ ...p, currency: cur }, rate)}).</p>
+      {p.provider !== 'safepay' && <label>Currency<input value={p.currency} onInput={up('currency')} maxLength={3} /></label>}
+      {p.provider !== 'safepay' && <label>Stripe price id (optional, price_…)<input value={p.stripe_price_id || ''} onInput={up('stripe_price_id')} /></label>}
+      <label>Questions a student can open each day with this plan (empty = the paid default)<input type="number" min="0" value={p.daily_scan_limit ?? ''} onInput={up('daily_scan_limit')} /></label>
       <label>Order on the page<input type="number" value={p.sort} onInput={up('sort')} /></label>
       <label class="toggle"><input type="checkbox" checked={p.active} onChange={up('active')} /> Show to students</label>
       <p class="muted tiny">Changing the price of a monthly plan only affects new subscribers.</p>
@@ -584,6 +599,15 @@ function BusinessInfo({ s, setS }) {
       {msg?.err && <p class="form-error small">{msg.err}</p>}
     </section>
   );
+}
+
+// The same price in the other currency, using the admin's exchange rate (display only).
+function otherCurrency(p, rate) {
+  const c = String(p.currency || 'usd').toLowerCase();
+  const cents = Number(p.price_cents) || 0;
+  if (c === 'pkr') return `about ${money(Math.round(cents / rate), 'usd')}`;
+  if (c === 'usd') return `about ${money(Math.round(cents * rate), 'pkr')}`;
+  return '';
 }
 
 function AppSettings() {

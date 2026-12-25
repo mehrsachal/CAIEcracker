@@ -642,3 +642,7 @@ h1, h2 { letter-spacing: -.01em; }
 .legal-body h3 { margin: 18px 0 6px; font-size: 1rem; }
 .legal-body p, .legal-body li { line-height: 1.55; }
 .legal-links a { color: var(--muted); }
+/* Earlier parts of the same question */
+details.earlier { margin: 0 0 10px; border: 1px dashed var(--line, #d0d7de); border-radius: 14px; padding: 8px 10px; }
+details.earlier > summary { cursor: pointer; font-weight: 700; font-size: .9rem; color: var(--muted); }
+details.earlier .earlier-sheet { margin-top: 8px; opacity: .92; }

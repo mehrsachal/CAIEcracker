@@ -250,6 +250,16 @@ await click($$('button').find((b) => b.textContent.includes('Not in Pakistan?'))
 ok(!root.textContent.includes('Rs 1,500') && root.textContent.includes('In Pakistan? Pay in rupees'), 'store switches to dollar plans');
 ok(root.textContent.includes('Invite a friend') && root.textContent.includes('Share my invite link'), 'store earn section and invite link');
 
+// Earlier parts of a question show above a later part, open when served alone
+{
+  const qq = { past_question_id: 501, code: 'X Q5(c)', question_no: '5', part: 'c', paper_code: 'P1', marks: 1, subject_code: '9702',
+    stem_blocks: [{ type: 'text', md: 'Part c text' }], earlier_blocks: [{ type: 'text', md: 'Part b stem shown' }] };
+  render(null, root); await tick();
+  render(h(Player, { cfg: { mode: 'lesson', subject: '9702' }, questions: [qq], me, onCredits() {}, onExit() {}, onFinished() {} }), root); await tick(30);
+  const det = root.querySelector('details.earlier');
+  ok(det && det.open && root.textContent.includes('Part b stem shown'), 'earlier parts shown open above the part');
+}
+
 // Legal pages
 for (const pg of ['terms', 'privacy', 'refunds', 'contact']) {
   render(null, root); await tick();

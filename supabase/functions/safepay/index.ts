@@ -18,25 +18,30 @@ async function appUrl() {
   return u.endsWith('/') ? u : u + '/';
 }
 
-/** Asks Safepay whether this tracker was paid. */
-async function confirmWithSafepay(tracker: string): Promise<boolean> {
+/** Asks Safepay whether this tracker was paid, and how much it reports. */
+async function confirmWithSafepay(tracker: string): Promise<{ paid: boolean; amount: number | null }> {
+  const no = { paid: false, amount: null };
   const key = await secret('safepay_secret_key');
-  if (!key) return false;
+  if (!key) return no;
   const e = await env();
   const r = await fetch(`${HOSTS[e].api}/reporter/api/v1/payments/${encodeURIComponent(tracker)}`, {
     headers: { 'X-SFPY-MERCHANT-SECRET': key, Accept: 'application/json' },
   });
-  if (!r.ok) return false;
+  if (!r.ok) return no;
   const d: any = await r.json().catch(() => ({}));
-  const state = d?.data?.tracker?.state || d?.data?.state || '';
-  return state === 'TRACKER_ENDED';
+  const t = d?.data?.tracker || d?.data || {};
+  const state = t?.state || d?.data?.state || '';
+  const raw = t?.amount ?? t?.purchase_totals?.quote_amount?.amount ?? d?.data?.amount ?? null;
+  const amount = raw === null || raw === '' || !Number.isFinite(Number(raw)) ? null : Math.round(Number(raw));
+  return { paid: state === 'TRACKER_ENDED', amount };
 }
 
 async function settle(tracker: string) {
   if (!/^[A-Za-z0-9_-]{6,80}$/.test(tracker)) return { ok: false, reason: 'bad_tracker' };
-  const paid = await confirmWithSafepay(tracker);
-  if (!paid) return { ok: false, reason: 'not_paid' };
-  const { data, error } = await db.rpc('srv_safepay_paid', { p_tracker: tracker, p_amount: null });
+  const chk = await confirmWithSafepay(tracker);
+  if (!chk.paid) return { ok: false, reason: 'not_paid' };
+  // The amount Safepay reports is checked against the order in the database.
+  const { data, error } = await db.rpc('srv_safepay_paid', { p_tracker: tracker, p_amount: chk.amount });
   if (error) return { ok: false, reason: 'record_failed' };
   return data as any;
 }
@@ -74,6 +79,11 @@ Deno.serve(async (req) => {
     const { data: plan } = await db.from('pp_plans').select('*').eq('id', planId).eq('active', true).eq('provider', 'safepay').maybeSingle();
     if (!plan) return fail(req, 404, 'bad_plan', 'That plan is not available.');
     const e = await env();
+    // Sandbox payments use public test cards, so only admins may start one.
+    if (e !== 'production') {
+      const { data: adm } = await db.from('pp_admins').select('user_id').eq('user_id', user.id).maybeSingle();
+      if (!adm) return fail(req, 403, 'sandbox_admin_only', 'Paying in rupees is being tested and opens soon.');
+    }
     const init = await fetch(`${HOSTS[e].api}/order/v1/init`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ client: apiKey, amount: plan.price_cents / 100, currency: String(plan.currency || 'pkr').toUpperCase(), environment: e }),

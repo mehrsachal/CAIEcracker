@@ -56,7 +56,7 @@ export function Store({ me, refreshMe }) {
   }
 
   // Pakistan: rupee plans through Safepay. Elsewhere: Stripe. Students can switch if the guess is wrong.
-  const hasLocal = (plans || []).some((p) => p.provider === 'safepay' && p.active);
+  const hasLocal = !!settings.safepay_ready && (plans || []).some((p) => p.provider === 'safepay' && p.active);
   const [local, setLocal] = useState(null);
   const useLocal = hasLocal && (local ?? inPakistan(me?.profile));
   const provider = useLocal ? 'safepay' : 'stripe';

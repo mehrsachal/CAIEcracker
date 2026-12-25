@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import './styles.css';
-import { applyMySubjects, claimInvite, deviceTimeZone, loadSubjects, setSubjects, loadMe, loadPaper, loadQuestions, loadReadyCounts, loadStats, loadTopics, saveProfile, sb } from './api.js';
+import { applyMySubjects, claimInvite, deviceTimeZone, loadSubjects, setSubjects, loadMe, loadPaper, loadQuestions, loadReadyCounts, loadStats, loadTopics, saveProfile, sb, withTimeout, resetDevice } from './api.js';
 import { ErrorBox, Spinner } from './ui.jsx';
 import { Auth, NewPassword } from './screens/Auth.jsx';
 import { Learn, Ribbon, TopBar } from './screens/Learn.jsx';
@@ -21,8 +21,16 @@ function lazyScreen(loader, name) {
   return function LazyScreen(props) {
     const [, force] = useState(0);
     if (Comp) return <Comp {...props} />;
-    if (!p) p = loader().then((m) => { Comp = m[name]; });
-    p.then(() => force((n) => n + 1));
+    if (!p) {
+      p = loader().then((m) => { Comp = m[name]; }).catch(() => {
+        // After a new version is published, an open tab can ask for a file that no longer exists. Reload once.
+        let tried = false;
+        try { tried = sessionStorage.getItem('cc.chunk-reload') === '1'; sessionStorage.setItem('cc.chunk-reload', '1'); } catch (_) { /* ignore */ }
+        if (!tried) { location.reload(); return; }
+        Comp = () => <div class="screen"><ErrorBox error={new Error('This page could not load. Reload the app to get the latest version.')} onRetry={() => location.reload()} /></div>;
+      });
+    }
+    p.then(() => { try { sessionStorage.removeItem('cc.chunk-reload'); } catch (_) { /* ignore */ } force((n) => n + 1); });
     return <Spinner />;
   };
 }
@@ -67,7 +75,9 @@ function App() {
   const [session, setSession] = useState(undefined);
   const [recovery, setRecovery] = useState(false);
   useEffect(() => {
-    sb.auth.getSession().then(({ data }) => setSession(data.session || null));
+    withTimeout(sb.auth.getSession(), 12000, 'Signing in')
+      .then(({ data }) => setSession(data.session || null))
+      .catch(() => setSession('stuck'));
     const { data } = sb.auth.onAuthStateChange((evt, s) => {
       if (evt === 'PASSWORD_RECOVERY') setRecovery(true);
       setSession(s || null);
@@ -78,12 +88,24 @@ function App() {
   useEffect(() => { const f = () => setLegal(legalPage()); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
   if (legal && !session) return <Legal page={legal} onBack={() => { location.hash = '#/home'; }} />;
   if (session === undefined) return <Spinner label="Loading…" />;
+  if (session === 'stuck') return <Stuck />;
   if (recovery && session) return <NewPassword onDone={() => setRecovery(false)} />;
   if (!session) return <Auth />;
   return <Home user={session.user} />;
 }
 
+// Shown when start-up does not finish: try again first, then a reset that clears this device's saved data.
+function Stuck({ error, onRetry }) {
+  return (
+    <div class="screen">
+      <ErrorBox error={error || new Error('Signing in is taking too long. Check your connection and try again.')} onRetry={onRetry || (() => location.reload())} />
+      <p class="muted small center">Still stuck? <a href="#" onClick={(e) => { e.preventDefault(); resetDevice(); }}>Reset the app on this device</a>. Your progress is kept; you just sign in again.</p>
+    </div>
+  );
+}
+
 function Home({ user }) {
+  const uid = user?.id;
   const [route, go] = useHashRoute();
   const [subject, setSubjectState] = useState(localStorage.getItem('cc.subject') || '9702');
   const [topics, setTopics] = useState(null);
@@ -135,13 +157,13 @@ function Home({ user }) {
       if (c && c.v === 1 && Date.now() - c.at < 7 * 86400e3) applyBoot(c.t, c.r, c.subs, c.m, c.s);
     } catch (_) { /* no cache */ }
     try {
-      const [t, r, subs, m, s] = await Promise.all([loadTopics(), loadReadyCounts(), loadSubjects(), loadMe(), loadStats(null)]);
+      const [t, r, subs, m, s] = await withTimeout(Promise.all([loadTopics(), loadReadyCounts(), loadSubjects(), loadMe(), loadStats(null)]), 15000, 'Loading your course');
       applyBoot(t, r, subs, m, s);
       try { localStorage.setItem(bootKey, JSON.stringify({ v: 1, at: Date.now(), t, r, subs, m, s })); } catch (_) { /* storage full */ }
       const tz = deviceTimeZone();
       if (tz && m?.profile && m.profile.timezone !== tz) saveProfile(user, { timezone: tz }).then(setProfile).catch(() => {});
     } catch (e) { setError(e); }
-  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [uid]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { boot(); }, [boot]);
   useEffect(() => {
@@ -206,7 +228,7 @@ function Home({ user }) {
   if (result) {
     return <Results data={result} onDone={() => { setResult(null); window.scrollTo(0, 0); }} onRetry={() => { const c = result.cfg; setResult(null); start(c); }} />;
   }
-  if (!topics) return error ? <div class="screen"><ErrorBox error={error} onRetry={boot} /></div> : <Spinner label="Loading your course…" />;
+  if (!topics) return error ? <Stuck error={error} onRetry={boot} /> : <Spinner label="Loading your course…" />;
   if (profile && !profile.onboarded_at) return <Onboarding profile={profile} saving={savingOnb} onDone={finishOnboarding} />;
 
   const locked = subjects.length === 0;

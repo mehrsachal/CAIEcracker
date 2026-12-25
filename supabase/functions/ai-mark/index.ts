@@ -158,6 +158,9 @@ async function callModel(m: MarkInput) {
   const content: any[] = [];
   const budget = { images: MAX_IMAGES };
   content.push({ type: 'text', text: `Question ${m.q.code} (${level} ${subject} ${m.q.paper_cie_code || ''}). Maximum marks for this part: ${m.marksMax}.` });
+  // Earlier parts of the same question, as text only, so a part such as (c) that builds on (b) is marked in context.
+  const earlier = visible(m.q.earlier_blocks).map((b: any) => (b.alt || b.md || '').trim()).filter(Boolean).join('\n\n').slice(0, 4000);
+  if (earlier) content.push({ type: 'text', text: `## Earlier parts of this question (context only; award marks only for the part below)\n${earlier}` });
   await addBlocks(content, 'Question (shared context)', visible(m.q.context_blocks), budget);
   await addBlocks(content, 'Figures this part refers to', visible(m.q.ref_blocks), budget);
   await addBlocks(content, 'Question part', visible(m.q.stem_blocks), budget);
@@ -317,7 +320,8 @@ Deno.serve(async (req) => {
       // nothing to mark: refund and show what was read
       const fin = await db.rpc('srv_ai_finish', { p_id: check_id, p_ok: false, p_result: null, p_marks: null, p_model: usedModel, p_in: inTok, p_out: outTok, p_error: `refused:${chk.status}` });
       return json(req, { check_id, refused: true, status: chk.status, message: STATUS_TEXT[chk.status] || 'That answer could not be marked.',
-        result: { transcription: chk.transcription, illegible: chk.illegible }, credits: (fin.data as any)?.credits ?? null });
+        result: { transcription: chk.transcription, illegible: chk.illegible }, credits: (fin.data as any)?.credits ?? null,
+        refunded: (fin.data as any)?.refunded !== false });
     }
     const result = {
       marks_awarded: chk.marks_awarded, marks_max: chk.marks_max, points: chk.points, summary: chk.summary,
@@ -325,6 +329,8 @@ Deno.serve(async (req) => {
       flagged: chk.flags.length > 0,
     };
     const fin = await db.rpc('srv_ai_finish', { p_id: check_id, p_ok: true, p_result: result, p_marks: chk.marks_awarded, p_model: usedModel, p_in: inTok, p_out: outTok, p_error: null });
+    // The check timed out and was refunded while the model was still working: don't hand out a free result.
+    if (fin.error) return fail(req, 409, 'ai_timeout', 'That check took too long and your credits were refunded. Try again.');
     return json(req, { check_id, result, credits: (fin.data as any)?.credits ?? null });
   } catch (e) {
     const msg = String((e as any)?.name === 'AbortError' ? 'timed out' : (e as any)?.message || 'error').slice(0, 300);

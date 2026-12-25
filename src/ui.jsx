@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 import { blocksHtml, md, splitBlocks, upgradeMath } from './render.js';
-import { loadAsset } from './api.js';
+import { dropAsset, loadAsset } from './api.js';
 
 function hydrate(el) {
   upgradeMath(el);
@@ -18,8 +18,13 @@ function hydrate(el) {
       img.alt = alt ? alt.textContent : 'Figure';
       img.decoding = 'async';
       img.addEventListener('load', () => ph.replaceWith(img));
-      img.addEventListener('error', () => { ph.remove(); if (alt) alt.hidden = false; });
-      img.addEventListener('click', () => openViewer(src, img.alt, fig.classList.contains('scan') || fig.classList.contains('ms-scan') ? 2 : 1));
+      let retried = false;
+      img.addEventListener('error', async () => {
+        // An expired link: sign it again once before giving up.
+        if (!retried) { retried = true; dropAsset(spec); const again = await loadAsset(spec); if (again && again !== img.src) { img.src = again; return; } }
+        if (ph.isConnected) ph.remove(); if (alt) alt.hidden = false;
+      });
+      img.addEventListener('click', () => openViewer(img.src, img.alt, fig.classList.contains('scan') || fig.classList.contains('ms-scan') ? 2 : 1));
       img.src = src;
     } else {
       if (ph) ph.remove();
