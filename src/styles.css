@@ -544,7 +544,7 @@ h1, h2 { letter-spacing: -.01em; }
   /* Home: two columns of cards */
   .dashboard { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 22px; align-items: start; }
   .dashboard > .hello, .dashboard > .stat-row, .dashboard > .subject-cards, .dashboard > .brand-bar,
-  .dashboard > .section-title, .dashboard > .row-btns { grid-column: 1 / -1; }
+  .dashboard > .section-title, .dashboard > .row-btns, .dashboard > .nib-card, .dashboard > .weak-list, .dashboard > p { grid-column: 1 / -1; }
   .subject-cards { grid-template-columns: repeat(3, 1fr); }
   .stat-row { grid-template-columns: repeat(4, 1fr); }
 
@@ -567,7 +567,8 @@ h1, h2 { letter-spacing: -.01em; }
   .player-body.split > .lesson-title { grid-column: 1 / -1; }
   .player-body.split .feedback { position: sticky; top: 12px; max-height: calc(100dvh - 120px); overflow: auto; margin: 0; border-radius: var(--radius); }
   .player-body.split .feedback > * { max-width: none; }
-  .footer { max-width: 1320px; margin: 0 auto; }
+  .footer { max-width: 940px; margin: 0 auto; width: 100%; justify-content: center; }
+  .footer .btn.block { max-width: 420px; }
   .kbd-hint { display: block; text-align: center; color: var(--muted); font-size: .78rem; margin: 6px 0 0; }
   .markphase, .results { max-width: 980px; }
 }
