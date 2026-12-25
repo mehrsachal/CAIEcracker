@@ -556,6 +556,7 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resu
         <button class="x" onClick={quit} aria-label="Quit">✕</button>
         <div class="bar big"><div class="bar-fill" style={{ width: `${pct}%` }} /></div>
         {paper ? <span class={`timer ${secs < 300 ? 'low' : ''}`}>⏱ {fmt(secs)}</span> : <span class="count">{i + 1}/{total}</span>}
+        {me && <span class="credit-pill small" title="Your credits">💎 <b>{me.credits ?? 0}</b></span>}
       </div>
       {deferred && (
         <div class="qnav">
@@ -689,7 +690,7 @@ export function Results({ data, onDone, onRetry }) {
         <div class="tile streak"><small>Streak</small><b>🔥 {res.profile?.streak || 1}</b></div>
       </div>
       <p class="marks-line">{Number(res.marks_awarded)} / {Number(res.marks_max)} marks</p>
-      {(res.rewards || []).map((r) => <div class="card reward">🎁 {r.streak}-day streak! You earned {r.credits} free AI credit{r.credits === 1 ? '' : 's'}.</div>)}
+      {(res.rewards || []).map((r) => <div class="card reward">🎁 {r.streak}-day streak! You earned {r.credits} free credit{r.credits === 1 ? '' : 's'}.</div>)}
       {res.saved != null && res.sent != null && res.saved < res.sent && (
         <p class="muted small center">{res.sent - res.saved} question{res.sent - res.saved === 1 ? '' : 's'} had expired and were not counted.</p>
       )}

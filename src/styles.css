@@ -603,3 +603,25 @@ h1, h2 { letter-spacing: -.01em; }
 .readback { margin: 8px 0; background: var(--bg); border-radius: 12px; padding: 8px 12px; }
 .readback summary { cursor: pointer; font-weight: 800; font-size: .85rem; }
 .readback-text { white-space: pre-wrap; font-family: inherit; font-size: .88rem; margin: 6px 0 0; }
+
+/* Credits ribbon */
+.credit-pill { display: inline-flex; align-items: center; gap: 4px; padding: 5px 11px; border-radius: 999px; font-weight: 900; text-decoration: none;
+  color: #1a5fb4; background: linear-gradient(135deg, #e7f3ff, #d6ebff); border: 2px solid #9fcdfb; font-size: .95rem; }
+.credit-pill .gem { font-size: 1rem; }
+.credit-pill.small { font-size: .82rem; padding: 3px 9px; }
+:root[data-theme="dark"] .credit-pill { color: #8cc6ff; background: #13324d; border-color: #24527a; }
+@media (prefers-color-scheme: dark) { :root[data-theme="auto"] .credit-pill { color: #8cc6ff; background: #13324d; border-color: #24527a; } }
+.ribbon-brand { display: flex; align-items: center; gap: 8px; font-weight: 900; }
+.ribbon-brand img { border-radius: 8px; }
+@media (min-width: 1024px) { .ribbon-brand { visibility: hidden; } }
+.earn-list { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 10px; }
+.earn-list li { display: flex; gap: 12px; align-items: flex-start; }
+.earn-list li div { display: flex; flex-direction: column; gap: 2px; }
+.earn-icon { font-size: 1.4rem; width: 34px; text-align: center; }
+.invite-box { border-top: 2px solid var(--line); padding-top: 10px; margin-top: 6px; display: grid; gap: 8px; }
+.invite-link { display: block; font-size: .78rem; background: var(--bg); padding: 8px 10px; border-radius: 10px; word-break: break-all; }
+.rule-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin: 8px 0; }
+.rule-grid label, .rule-row { display: grid; gap: 4px; font-size: .82rem; font-weight: 700; }
+.rule-row { margin-bottom: 12px; }
+.rule-block { border-top: 2px solid var(--line); padding-top: 10px; margin-top: 10px; }
+.admin-list .pos { color: var(--green-d, #46a302); } .admin-list .neg { color: var(--red); }

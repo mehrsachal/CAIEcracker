@@ -25,7 +25,6 @@ export function Dashboard({ me, profile, stats, ready, topics, onStart, openSubj
 
   return (
     <div class="screen dashboard">
-      <div class="brand-bar"><img src="./icon.svg" alt="" width="28" height="28" /><b>CAIE Cracker</b></div>
       <section class="hello">
         <div>
           <p class="muted small">{greeting()}{name ? ',' : ''}</p>
@@ -48,7 +47,7 @@ export function Dashboard({ me, profile, stats, ready, topics, onStart, openSubj
         <div class="stat-tile"><span>🔥</span><b>{profile?.streak || 0}</b><small>day streak</small></div>
         <div class="stat-tile"><span>⚡</span><b>{profile?.xp || 0}</b><small>total XP</small></div>
         <div class="stat-tile"><span>🎯</span><b>{todayXp}/{goal}</b><small>today's XP</small></div>
-        <a class="stat-tile link-tile" href="#/store"><span>✨</span><b>{me?.credits ?? 0}</b><small>AI credits</small></a>
+        <a class="stat-tile link-tile" href="#/store"><span>💎</span><b>{me?.credits ?? 0}</b><small>credits</small></a>
       </div>
 
       {last && (

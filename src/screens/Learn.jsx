@@ -35,7 +35,7 @@ export function unitMaxMarks(stats, unitId) {
   return (stats?.by_topic || []).filter((t) => t.unit_id === unitId).reduce((a, r) => a + Number(r.max || 0), 0);
 }
 
-export function TopBar({ subject, setSubject, profile, stats, onAddSubject }) {
+export function TopBar({ subject, setSubject, profile, stats, onAddSubject, credits = null }) {
   const [pick, setPick] = useState(false);
   const s = SUBJECTS.find((x) => x.code === subject) || SUBJECTS[0];
   const today = (stats?.daily || []).find((d) => d.day === localDate());
@@ -50,9 +50,29 @@ export function TopBar({ subject, setSubject, profile, stats, onAddSubject }) {
         <span class="stat streak" title="Day streak">🔥 {profile?.streak || 0}</span>
         <span class="stat xp" title="Total XP">⚡ {profile?.xp || 0}</span>
         <Ring value={todayXp / goal} size={34} stroke={4} color="#ff9600"><span class="ring-txt">🎯</span></Ring>
+        {credits != null && <CreditPill credits={credits} />}
       </div>
       <SubjectSheet open={pick} subject={subject} onPick={(c) => { setSubject(c); setPick(false); }} onClose={() => setPick(false)}
         onAdd={onAddSubject ? (c) => { onAddSubject(c); setPick(false); } : null} />
+    </header>
+  );
+}
+
+// Credits are the app's one currency: always visible, tap to see how to earn or buy more.
+export function CreditPill({ credits }) {
+  return <a class="credit-pill" href="#/store" title="Your credits" aria-label={`${credits} credits`}><span class="gem">💎</span><b>{credits}</b></a>;
+}
+
+// Top ribbon for screens without a subject picker.
+export function Ribbon({ profile, credits }) {
+  return (
+    <header class="topbar ribbon">
+      <div class="ribbon-brand"><img src="./icon.svg" alt="" width="28" height="28" /><b>CAIE Cracker</b></div>
+      <div class="topbar-stats">
+        <span class="stat streak" title="Day streak">🔥 {profile?.streak || 0}</span>
+        <span class="stat xp" title="Total XP">⚡ {profile?.xp || 0}</span>
+        <CreditPill credits={credits ?? 0} />
+      </div>
     </header>
   );
 }

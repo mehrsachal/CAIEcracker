@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
-import { loadCreditHistory, loadPlans, money, openPortal, startCheckout } from '../api.js';
+import { inviteLink, loadCreditHistory, loadEarnRules, loadMyInvite, loadPlans, money, openPortal, startCheckout } from '../api.js';
 import { Btn, ErrorBox, Nib, Spinner } from '../ui.jsx';
 
 const KIND_LABEL = {
   signup: 'Welcome credits', purchase: 'Credit pack', subscription: 'Monthly plan', admin: 'Added by CAIE Cracker',
-  reward: 'Streak reward', ai_check: 'AI marking check', refund: 'Refund',
+  reward: 'Earned', ai_check: 'AI marking check', refund: 'Refund',
 };
 
 export function Store({ me, refreshMe }) {
@@ -102,10 +102,8 @@ export function Store({ me, refreshMe }) {
         </>
       )}
 
-      <h3 class="section-title">Free credits</h3>
-      <section class="card small">
-        <p>Keep your streak going to earn free AI checks: {Object.entries(settings.streak_rewards || {}).map(([d, n]) => `${n} at ${d} days`).join(', ') || 'coming soon'}.</p>
-      </section>
+      <h3 class="section-title">Earn free credits</h3>
+      <EarnCredits />
 
       {history.length > 0 && (
         <>
@@ -124,5 +122,46 @@ export function Store({ me, refreshMe }) {
         <Btn kind="ghost" class="block" disabled={busy === 'portal'} onClick={manage}>Receipts and billing</Btn>
       ) : null}
     </div>
+  );
+}
+
+function EarnCredits() {
+  const [r, setR] = useState(null);
+  const [inv, setInv] = useState(null);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => { loadEarnRules().then(setR).catch(() => setR({})); loadMyInvite().then(setInv).catch(() => {}); }, []);
+  if (!r) return <Spinner />;
+  const rules = r.rules || {};
+  const n = (x) => Number(x || 0);
+  const rows = [];
+  const streak = Object.entries(r.streak || {}).filter(([, v]) => n(v) > 0).sort((a, b) => n(a[0]) - n(b[0]));
+  if (streak.length) rows.push(['🔥', 'Keep a streak', streak.map(([d, v]) => `${v} at ${d} days`).join(', ')]);
+  if (n(rules.daily_goal?.amount)) rows.push(['🎯', 'Reach your daily goal', `${rules.daily_goal.amount} a day`]);
+  if (n(rules.paper_complete?.amount)) rows.push(['📄', 'Finish a full paper', `${rules.paper_complete.amount} (up to ${rules.paper_complete.daily_cap} a day)`]);
+  if (n(rules.invite?.inviter)) rows.push(['🤝', 'Invite a friend', `${rules.invite.inviter} for you and ${rules.invite.invitee} for them, once they confirm their email and answer ${rules.invite.min_questions} questions`]);
+  if (n(rules.duel_win?.amount)) rows.push(['⚔️', 'Win a duel', `${rules.duel_win.amount} (up to ${rules.duel_win.daily_cap} a day), coming soon`]);
+  const lb = Object.entries(rules.leaderboard || {}).filter(([, v]) => n(v) > 0);
+  if (lb.length) rows.push(['🏆', 'Top the weekly leaderboard', lb.map(([p, v]) => `${v} for top ${p}`).join(', ') + ', coming soon']);
+  const link = inv?.code ? inviteLink(inv.code) : null;
+  async function share() {
+    if (!link) return;
+    const text = `I'm practising O and A Level past papers on CAIE Cracker. Join with my link: ${link}`;
+    try {
+      if (navigator.share) await navigator.share({ title: 'CAIE Cracker', text, url: link });
+      else { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 2000); }
+    } catch (_) { /* cancelled */ }
+  }
+  return (
+    <section class="card earn">
+      <ul class="earn-list">{rows.map(([icon, what, how]) => <li><span class="earn-icon">{icon}</span><div><b>{what}</b><small class="muted">{how}</small></div></li>)}</ul>
+      <p class="muted tiny">You can earn up to {r.monthly_cap} free credits a month. This month: {r.earned_this_month}.</p>
+      {link && (
+        <div class="invite-box">
+          <p class="small"><b>Your invite link</b>{inv.joined ? ` · ${inv.joined} joined, ${inv.rewarded} counted` : ''}</p>
+          <code class="invite-link">{link}</code>
+          <Btn kind="secondary" class="block" onClick={share}>{copied ? 'Link copied' : 'Share my invite link'}</Btn>
+        </div>
+      )}
+    </section>
   );
 }

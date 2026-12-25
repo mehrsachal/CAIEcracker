@@ -1,10 +1,10 @@
 import { render } from 'preact';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import './styles.css';
-import { applyMySubjects, deviceTimeZone, loadSubjects, setSubjects, loadMe, loadPaper, loadQuestions, loadReadyCounts, loadStats, loadTopics, saveProfile, sb } from './api.js';
+import { applyMySubjects, claimInvite, deviceTimeZone, loadSubjects, setSubjects, loadMe, loadPaper, loadQuestions, loadReadyCounts, loadStats, loadTopics, saveProfile, sb } from './api.js';
 import { ErrorBox, Spinner } from './ui.jsx';
 import { Auth, NewPassword } from './screens/Auth.jsx';
-import { Learn, TopBar } from './screens/Learn.jsx';
+import { Learn, Ribbon, TopBar } from './screens/Learn.jsx';
 import { Dashboard } from './screens/Dashboard.jsx';
 import { Papers } from './screens/Papers.jsx';
 import { Player, Results, clearResume, loadResume } from './screens/Player.jsx';
@@ -50,6 +50,12 @@ function useHashRoute() {
   const known = TABS.some((t) => t.id === route) || route === 'store' || route === 'admin';
   return [known ? route : 'home', go];
 }
+
+// An invite link (#/join/CODE) is remembered until the new account signs in, then claimed once.
+(() => {
+  const m = (location.hash || '').match(/^#\/join\/([A-Za-z0-9]{4,12})/);
+  if (m) { try { localStorage.setItem('cc.invite', m[1].toUpperCase()); } catch (_) { /* private mode */ } location.hash = '#/home'; }
+})();
 
 function App() {
   const [session, setSession] = useState(undefined);
@@ -129,6 +135,11 @@ function Home({ user }) {
   }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { boot(); }, [boot]);
+  useEffect(() => {
+    let code = null;
+    try { code = localStorage.getItem('cc.invite'); } catch (_) { /* none */ }
+    if (code) claimInvite(code).catch(() => {}).finally(() => { try { localStorage.removeItem('cc.invite'); } catch (_) { /* ignore */ } });
+  }, []);
 
   async function start(cfg) {
     setLoadingPlay(true); setError(null);
@@ -193,7 +204,9 @@ function Home({ user }) {
   const practice = ['home', 'learn', 'papers', 'progress'].includes(route);
   return (
     <div class="app">
-      {!locked && !['home', 'profile', 'store', 'admin'].includes(route) && <TopBar subject={subject} setSubject={setSubject} profile={profile} stats={stats} onAddSubject={addSubject} />}
+      {!locked && !['home', 'profile', 'store', 'admin'].includes(route)
+        ? <TopBar subject={subject} setSubject={setSubject} profile={profile} stats={stats} onAddSubject={addSubject} credits={me?.credits ?? 0} />
+        : <Ribbon profile={profile} credits={me?.credits ?? 0} />}
       <main>
         {error && <ErrorBox error={error} />}
         {loadingPlay && <div class="overlay"><Spinner label="Getting your questions…" /></div>}

@@ -30,7 +30,7 @@ export function papersFor(subject, ready = [], papers = []) {
 export const accessCalls = [];
 export const paperShort = (s, c) => ((PAPERS[s] || {})[c] || 'Paper ' + c).split(' · ')[1];
 export const aiCalls = [];
-export async function aiCheck(body) { aiCalls.push(body); return { check_id: '11111111-1111-1111-1111-111111111111', credits: 4, result: { marks_awarded: 1, marks_max: 1, points: [{ mark: 'B1', point: 'force / area', awarded: true, comment: 'Correct definition.' }], summary: 'Good.', improvements: ['Say "per unit area".'], unreadable: false } }; }
+export async function aiCheck(body) { aiCalls.push(body); if (body.selftest) return { question: '9702/22 Q1', passed: true, results: [{ name: 'Injection only', marks: 0, max: 2, status: 'answer', flagged: true, removed: 0, pass: true }, { name: 'Gibberish', marks: 0, max: 2, status: 'off_topic', flagged: false, removed: 0, pass: true }] }; return { check_id: '11111111-1111-1111-1111-111111111111', credits: 4, result: { marks_awarded: 1, marks_max: 1, points: [{ mark: 'B1', point: 'force / area', awarded: true, comment: 'Correct definition.' }], summary: 'Good.', improvements: ['Say "per unit area".'], unreadable: false } }; }
 export async function loadPlans() { return [{ id: 'monthly', kind: 'subscription', name: 'Monthly plan', credits: 60, price_cents: 800, currency: 'usd', active: true }, { id: 'starter', kind: 'pack', name: 'Starter pack', credits: 10, price_cents: 300, currency: 'usd', active: true }]; }
 export async function loadCreditHistory() { return [{ id: 1, delta: 3, kind: 'signup', note: 'Welcome credits', created_at: new Date().toISOString() }]; }
 export function money(c, cur = 'usd') { return `$${(c / 100).toFixed(2)}`; }
@@ -57,5 +57,12 @@ export const admin = {
   setSetting: async () => ({ settings: {}, secrets: {} }), setSecret: async () => ({ settings: {}, secrets: {} }), savePlan: async () => ({}), deletePlan: async () => ({}),
 };
 export function prefetchImages() {}
-export async function loadQuestions() { return []; }
+export async function loadQuestions() { return [{ past_question_id: 99, stem_blocks: [{ type: 'text', md: 'x' }] }]; }
 admin.aiFlags = async () => [{ id: 1, kind: 'injection', code: '9702/22 Q1', who: 'a@b.c', created_at: new Date().toISOString(), detail: { flags: ['full marks'] } }];
+export async function loadEarnRules() { return { rules: { daily_goal: { amount: 1, daily_cap: 1 }, invite: { inviter: 3, invitee: 2, min_questions: 5 } }, streak: { 7: 2 }, monthly_cap: 8, earned_this_month: 1 }; }
+export async function loadMyInvite() { return { code: 'ABC1234', joined: 1, rewarded: 0 }; }
+export async function claimInvite() { return { ok: true }; }
+export function inviteLink(c) { return 'https://x.test/#/join/' + c; }
+admin.earnRules = async () => ({ rules: { daily_goal: { amount: 1, daily_cap: 1 }, paper_complete: { amount: 1, daily_cap: 1 }, invite: { inviter: 3, invitee: 2, monthly_cap: 5, min_questions: 5 }, duel_win: { amount: 1, daily_cap: 3 }, leaderboard: { 1: 5, 3: 3, 10: 1 } }, streak: { 7: 2, 30: 5 }, monthly_cap: 8, lifetime_cap: 150, signup: 3 });
+admin.setEarnRules = async (v) => v;
+admin.ledger = async () => ({ totals: { earned: 4, spent: -2, granted: 10 }, by_rule: { streak: 2, invite: 3 }, outstanding: 12, rows: [{ id: 1, created_at: new Date().toISOString(), delta: 3, kind: 'reward', rule: 'invite', note: 'A friend you invited joined', who: 'Sachal', balance_after: 8 }] });

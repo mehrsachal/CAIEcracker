@@ -249,7 +249,7 @@ Deno.serve(async (req) => {
   const photos = readPhotos(body);
   if (!Number.isInteger(pq) || pq <= 0) return fail(req, 400, 'bad_request', 'Missing question.');
   if (photos === null) return fail(req, 400, 'bad_photo', `Use up to ${MAX_PHOTOS} photos (JPEG, PNG or WebP), each under 2.5 MB.`);
-  if (!answer && !photos.length) return fail(req, 400, 'no_answer', 'Type your answer or add a photo of your working first.');
+  if (!answer && !photos.length && body.selftest !== true) return fail(req, 400, 'no_answer', 'Type your answer or add a photo of your working first.');
 
   const apiKey = await secret('openrouter_api_key');
   if (!apiKey) return fail(req, 503, 'ai_not_configured', 'AI marking is not set up yet.');
