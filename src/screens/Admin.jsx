@@ -5,6 +5,7 @@ import { Btn, ErrorBox, Sheet, Spinner } from '../ui.jsx';
 import { Analytics } from './Analytics.jsx';
 import { AdminEngine } from '../engine/lazy.jsx';
 import { AdminSocial } from './AdminSocial.jsx';
+import { AdminArena } from './AdminArena.jsx';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -15,6 +16,7 @@ const TABS = [
   { id: 'engine', label: 'Engine' },
   { id: 'moderation', label: 'Moderation' },
   { id: 'settings', label: 'Settings' },
+  { id: 'arena', label: 'Arena and bots' },
 ];
 
 const when = (t) => (t ? new Date(t).toLocaleString() : '—');
@@ -46,6 +48,7 @@ export function Admin({ me }) {
       {tab === 'engine' && <AdminEngine />}
       {tab === 'moderation' && <AdminSocial />}
       {tab === 'settings' && <AppSettings />}
+      {tab === 'arena' && <AdminArena />}
     </div>
   );
 }

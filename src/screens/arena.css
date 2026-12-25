@@ -1,0 +1,42 @@
+/* Arena, duels, boss question and challenges. Plain layout on the design tokens; the UX thread restyles. */
+.bot-tag { display: inline-block; background: var(--pencil, #FFC93C); color: var(--ink, #1B2145); font-size: 12px; font-weight: 800;
+  line-height: 16px; padding: 2px 8px; border-radius: 999px; letter-spacing: .02em; white-space: nowrap; }
+.arena-top { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.arena-top .x { font: inherit; width: 44px; height: 44px; border-radius: 50%; border: none; background: var(--surface-2, var(--line)); color: var(--ink); font-size: 1.2rem; cursor: pointer; }
+.lobby-count { text-align: center; margin: 24px 0 8px; }
+.lobby-count b { display: block; font-size: 48px; line-height: 52px; font-weight: 900; }
+.match-ring { text-align: center; margin: 16px 0; }
+.vs { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; margin: 16px 0; }
+.vs .vs-mid { font-weight: 900; color: var(--muted); }
+.pcard { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--card, var(--surface, #fff)); }
+.pcard .pav { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-size: 28px; font-weight: 900; background: var(--brand-soft, var(--soft)); }
+.pcard.empty { opacity: .6; }
+.ppip { margin: 6px 0; }
+.ppip-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 4px; }
+.ppip-bar > div { height: 100%; background: var(--brand, var(--blue)); transition: width .2s; }
+.timer { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+.timer-bar { flex: 1; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.timer-bar > div { height: 100%; background: var(--ink); transition: width .25s linear; }
+.timer.low .timer-bar > div { background: var(--brand, var(--red)); }
+.timer-num { min-width: 28px; text-align: right; font-variant-numeric: tabular-nums; }
+.duel-q .paper-sheet { background: var(--card, #fff); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+.duel-q .earlier { margin-bottom: 8px; }
+.reveal { text-align: center; padding: 12px; border-radius: 14px; background: var(--surface-2, var(--soft)); margin: 10px 0; }
+.reveal .ok { color: var(--earned, var(--green-d)); font-weight: 900; }
+.reacts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 10px 0; }
+.reacts .chip { min-height: 36px; }
+.toast-react { position: fixed; left: 50%; top: 72px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 999px; font-weight: 800; z-index: 60; }
+.strip { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; margin: 8px 0; }
+.strip span { width: 26px; height: 26px; border-radius: 6px; display: grid; place-items: center; font-weight: 900; font-size: 13px; border: 1px solid var(--line); }
+.strip span.y { color: var(--earned, var(--green-d)); }
+.strip span.n { color: var(--muted); border-style: dashed; }
+.list-row { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.list-row:last-child { border-bottom: none; }
+.list-row .grow { flex: 1; min-width: 0; }
+.list-row button { flex: none; }
+.big-score { font-size: 48px; line-height: 52px; font-weight: 900; text-align: center; margin: 8px 0; }
+.admin-arena table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.admin-arena td, .admin-arena th { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.hours { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+.hours .chip { padding: 4px 0; text-align: center; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

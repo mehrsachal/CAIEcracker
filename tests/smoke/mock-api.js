@@ -62,12 +62,22 @@ const SOC = {
   admin_import_schools: ({ p_rows }) => ({ added: p_rows.length, updated: 0, skipped: 0 }),
   app_my_invite: () => ({ code: 'ABC1234' }),
 };
-export const sb = { auth: { signOut() {} }, async rpc(name, args) {
-  socialCalls.push([name, args]);
-  const f = SOC[name];
-  if (!f) return { data: null, error: { message: 'no mock for ' + name } };
-  try { return { data: f(args || {}), error: null }; } catch (e) { return { data: null, error: { message: e.message } }; }
-} };
+// RPC calls go to handlers that a test registers (rpcMocks[name] = (args) => data), then to the social fixtures; unknown names fail.
+export const rpcMocks = {};
+export const rpcCalls = [];
+export const sb = {
+  auth: { signOut() {} },
+  async rpc(name, args) {
+    socialCalls.push([name, args]);
+    rpcCalls.push([name, args]);
+    const f = rpcMocks[name] || SOC[name];
+    if (!f) return { data: null, error: { message: `no mock for ${name}` } };
+    try { return { data: await f(args || {}), error: null }; } catch (e) { return { data: null, error: { message: e.message, hint: e.hint } }; }
+  },
+  channels: [],
+  channel(topic) { const ch = { topic, handlers: [], on(t, f, cb) { this.handlers.push(cb); return this; }, subscribe(cb) { cb && cb('SUBSCRIBED'); return this; } }; sb.channels.push(ch); return ch; },
+  removeChannel(ch) { sb.channels = sb.channels.filter((c) => c !== ch); },
+};
 export async function loadPapers() { return [{ paper_code: '9702_s23_qp_22', cie_code: '9702/22/M/J/23', year: 2023, session_label: 'M/J', component: 2, parts: 37, ready_parts: 37, total_marks: 60 }, { paper_code: 'x', cie_code: '9702/21/M/J/23', year: 2023, session_label: 'M/J', component: 2, parts: 30, ready_parts: 0, total_marks: 60 }]; }
 export async function saveProfile(u, p) { return p; }
 
