@@ -1,10 +1,11 @@
 // First five minutes (spec 08): three setup screens, then the first quiz starts straight away.
-// 1 level and school year, 2 subjects and next exam, 3 "Almost done" (school, target grade, flag; all optional).
+// 1 level, school year and age range, 2 subjects and next exam, 3 "Almost done" (username, required; school, target grade, flag optional).
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { LEVEL_NAME, SUBJECT_META, deviceTimeZone } from '../api.js';
 import { Btn, Nib, SubjectTile } from '../ui.jsx';
 import { loadFirstQuiz, logEvent, nextSeries } from '../api/engine.js';
-import { saveSetupSocial } from '../api/social.js';
+import { saveSetupSocial, setAgeRange, setUsername } from '../api/social.js';
+import { AgeChips, UsernameField, youngAge } from '../screens/social/UsernameField.jsx';
 import { FlagRow, SchoolPicker } from '../screens/social/pickers.jsx';
 import './engine.css';
 
@@ -16,13 +17,17 @@ export const COUNTRIES = [['PK', 'Pakistan', 'Asia/Karachi'], ['AE', 'United Ara
   ['EG', 'Egypt', 'Africa/Cairo'], ['MY', 'Malaysia', 'Asia/Kuala_Lumpur'], ['LK', 'Sri Lanka', 'Asia/Colombo'], ['BD', 'Bangladesh', 'Asia/Dhaka'],
   ['IN', 'India', 'Asia/Kolkata'], ['GB', 'United Kingdom', 'Europe/London'], ['NG', 'Nigeria', 'Africa/Lagos'], ['KE', 'Kenya', 'Africa/Nairobi']];
 export const suggestCountry = (tz = deviceTimeZone()) => (COUNTRIES.find((c) => c[2] === tz) || [null])[0];
-// Same rule as pp_profiles.under16: only Years 12 and 13 are 16+; unknown, Other and O Level are under 16.
-export const isUnder16 = (year, level = null) => year == null || ![12, 13].includes(year) || level === 'O' || level === 'both';
+// Same rule as pp_profiles.under16: only Years 12 and 13, with an age range of 16 or over, are 16+ (the stricter wins).
+export const isUnder16 = (year, level = null, age = '16_17') => year == null || ![12, 13].includes(year) || level === 'O' || level === 'both' || youngAge(age);
 
 export function Setup({ profile, onDone, saving = false }) {
   const [step, setStep] = useState(0);
   const [level, setLevel] = useState(profile?.level || null);
   const [year, setYear] = useState(profile?.school_year ?? null);
+  const [age, setAge] = useState(profile?.age_range ?? null);
+  const [uname, setUname] = useState('');
+  const [unameOk, setUnameOk] = useState(false);
+  const [saveErr, setSaveErr] = useState(null);
   const [subjects, setSubjects] = useState(profile?.subjects || []);
   const [exam, setExam] = useState(profile?.exam_series ? { series: profile.exam_series, year: profile.exam_year } : null);
   const [examUnsure, setExamUnsure] = useState(false);
@@ -38,11 +43,14 @@ export function Setup({ profile, onDone, saving = false }) {
   useEffect(() => {
     if (step === 2 && subjects.length && !prefetch.current) prefetch.current = loadFirstQuiz(subjects[0]).catch(() => []);
   }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
-  const minor = isUnder16(year, level);
+  const minor = isUnder16(year, level, age);
   const flagNow = flag || { country: suggestCountry(), hidden: minor };
-  const canNext = [!!level && year !== null, subjects.length > 0 && (!!exam || examUnsure), true][step];
+  const canNext = [!!level && year !== null && !!age, subjects.length > 0 && (!!exam || examUnsure), unameOk][step];
 
   async function finish() {
+    // The username is required (ledger 63); a name taken at the last second keeps them here with the reason.
+    setSaveErr(null);
+    try { await setUsername(uname); if (age) await setAgeRange(age); } catch (e) { setSaveErr(e.message || 'That username could not be saved.'); setUnameOk(false); return; }
     const patch = { level, subjects, school_year: year, onboarded_at: new Date().toISOString(),
       exam_series: exam?.series || null, exam_year: exam?.year || null,
       ...(target ? { target_grades: Object.fromEntries(subjects.map((c) => [c, target])) } : {}) };
@@ -62,7 +70,7 @@ export function Setup({ profile, onDone, saving = false }) {
       </div>
       {step === 0 && (
         <>
-          <Nib size={56} mood="happy" say="Hi, I'm Nib. Three quick taps and we start." />
+          <Nib size={56} mood="happy" say="Hi, I'm Nib. Three quick screens and we start." />
           <h2>What are you studying?</h2>
           <div class="choice-grid">
             {[['O', 'O Level'], ['A', 'AS & A Level']].map(([id, label]) => (
@@ -72,6 +80,9 @@ export function Setup({ profile, onDone, saving = false }) {
           <button class={`link-btn ${level === 'both' ? 'on' : ''}`} onClick={() => setLevel('both')}>{level === 'both' ? 'Both picked' : 'Both'}</button>
           <p class="label">School year</p>
           <div class="eng-setup-chips">{YEARS.map(([v, l]) => <button class={`chip ${year === v ? 'on' : ''}`} onClick={() => setYear(v)}>{l}</button>)}</div>
+          <p class="label">Age</p>
+          <AgeChips value={age} onChange={setAge} />
+          {(age === 'u13' || age === '13_15') && <p class="notice small">Under 16? Check with a parent before you sign up, and don't share your real name or school.</p>}
         </>
       )}
       {step === 1 && (
@@ -100,6 +111,8 @@ export function Setup({ profile, onDone, saving = false }) {
       {step === 2 && (
         <>
           <h2>Almost done</h2>
+          <UsernameField value={uname} onChange={(v, ok) => { setUname(v); setUnameOk(ok); }} />
+          {saveErr && <p class="small form-err" role="alert">{saveErr}</p>}
           <div class="setup-school">
             <p class="label">Your school (optional)</p>
             {school
@@ -115,7 +128,7 @@ export function Setup({ profile, onDone, saving = false }) {
       <div class="footer">
         {step < 2
           ? <Btn class="block" disabled={!canNext} onClick={() => setStep(step + 1)}>Continue</Btn>
-          : <Btn class="block" disabled={saving} onClick={finish}>{saving ? 'Starting…' : 'Start my first quiz'}</Btn>}
+          : <Btn class="block" disabled={saving || !unameOk} onClick={finish}>{saving ? 'Starting…' : 'Start my first quiz'}</Btn>}
       </div>
     </div>
   );

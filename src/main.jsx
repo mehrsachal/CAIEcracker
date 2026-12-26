@@ -26,6 +26,7 @@ const Player = lazyScreen(() => import('./screens/Player.jsx'), 'Player', 'list'
 const Results = lazyScreen(() => import('./screens/Player.jsx'), 'Results', 'list');
 // Setup (spec 08): three screens, then the first quiz starts straight away.
 const Setup = lazyScreen(() => import('./engine/setup.jsx'), 'Setup', 'list');
+const Basics = lazyScreen(() => import('./screens/social/Basics.jsx'), 'default', 'list');
 // Pages that open without signing in: a parent's weekly report link and a public student profile.
 const ParentReportPage = lazyScreen(() => import('./engine/parent.jsx'), 'ParentReportPage', 'list');
 const PublicProfile = lazyScreen(() => import('./screens/social/Me.jsx'), 'PublicProfile', 'list');
@@ -156,6 +157,8 @@ function Signed({ user }) {
   const [me, setMe] = useState(null);
   const [stats, setStats] = useState(null);
   const [error, setError] = useState(null);
+  // Students who joined before usernames and age ranges were asked at set-up answer them once (ledger 63).
+  const [basics, setBasics] = useState(null);
   const [play, setPlay] = useState(null); // {cfg, questions}
   const [loadingPlay, setLoadingPlay] = useState(false);
   const [result, setResult] = useState(null);
@@ -221,6 +224,10 @@ function Signed({ user }) {
   }, [uid]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { boot(); }, [boot]);
+  useEffect(() => {
+    if (!uid || !profile?.onboarded_at) return;
+    import('./api/social.js').then((m) => m.basicsNeeded()).then(setBasics).catch(() => {});
+  }, [uid, !!profile?.onboarded_at]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let code = null;
     try { code = localStorage.getItem('cc.invite'); } catch (_) { /* none */ }
@@ -341,6 +348,7 @@ function Signed({ user }) {
   }
   if (!topics) return error ? <Stuck error={error} onRetry={boot} /> : <BootFrame />;
   if (profile && !profile.onboarded_at) return <Setup profile={profile} saving={savingOnb} onDone={finishOnboarding} />;
+  if (basics && (basics.username || basics.age_range)) return <Basics need={basics} onDone={() => setBasics(null)} />;
 
   const { tab, sub } = route;
   const locked = subjects.length === 0;

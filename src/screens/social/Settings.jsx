@@ -10,6 +10,7 @@ export function SocialSettings({ go }) {
   const [err, setErr] = useState(null);
   const [msg, setMsg] = useState(null);
   const [uname, setUname] = useState('');
+  const [unameAsk, setUnameAsk] = useState(false);
   const [discord, setDiscord] = useState('');
   const [city, setCity] = useState('');
   // Text fields save when you leave them (preact/compat turns onChange into onInput, which would save on every key).
@@ -33,8 +34,17 @@ export function SocialSettings({ go }) {
         <label>Username
           <input class="s-input" value={uname} maxLength={20} autoCapitalize="none" autoComplete="off" onInput={(e) => setUname(e.target.value.toLowerCase())} />
         </label>
-        <p class="small muted">3 to 20 letters, numbers, dots or underscores. You can change it once every 30 days.</p>
-        {uname !== (me.username || '') && <Btn class="block" disabled={!me.username_can_change} onClick={() => run(() => setUsername(uname))}>Save username</Btn>}
+        {/* First change free, then a price set in Admin, at most once a day (ledger 63). The price shows before they confirm. */}
+        <p class="small muted">3 to 20 letters, numbers, dots or underscores. {me.username_price > 0 ? `A change costs ${me.username_price} credits, once a day at most.` : 'Your next change is free.'} Don't use your real name.</p>
+        {!me.username_can_change && me.username_next_change_at && <p class="small muted">You can change it again after {new Date(me.username_next_change_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.</p>}
+        {uname !== (me.username || '') && !unameAsk && <Btn class="block" disabled={!me.username_can_change} onClick={() => setUnameAsk(true)}>Save username</Btn>}
+        {uname !== (me.username || '') && unameAsk && (
+          <div class="confirm">
+            <p class="small">{me.username_price > 0 ? `Change to @${uname} for ${me.username_price} credits?` : `Change to @${uname}?${me.username ? " This uses your free change." : ""}`}</p>
+            <Btn class="block" onClick={() => { setUnameAsk(false); run(() => setUsername(uname, me.username_price > 0 ? me.username_price : null)); }}>{me.username_price > 0 ? `Change for ${me.username_price} credits` : 'Change it'}</Btn>
+            <Btn kind="ghost" class="block" onClick={() => setUnameAsk(false)}>Cancel</Btn>
+          </div>
+        )}
         <div class="row">
           <div class="grow"><b>Flag</b><small>{me.flag_country ? <><Flag cc={me.flag_country} /> {countryName(me.flag_country)}{me.flag_hidden ? ' · hidden' : ''}</> : 'Not picked yet'}</small></div>
           {me.flag_can_change && <Btn kind="ghost" onClick={() => setFlagOpen(true)}>{me.flag_country ? 'Change' : 'Pick'}</Btn>}

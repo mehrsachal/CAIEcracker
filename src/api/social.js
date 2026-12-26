@@ -33,7 +33,11 @@ export function dropCache(prefix = '') { [...cache.keys()].forEach((k) => { if (
 // ---------- me and privacy ----------
 export const socialMe = (fresh = false) => { if (fresh) dropCache('me'); return keep('me', 60000, () => rpc('app_social_me')); };
 export async function saveSocial(patch) { const r = await rpc('app_social_save', { p_patch: patch }); dropCache(''); cache.set('me', { at: Date.now(), p: Promise.resolve(r), value: r }); return r; }
-export async function setUsername(username) { const r = await rpc('app_set_username', { p_username: username }); dropCache(''); return r; }
+// A paid change sends the price the student saw; the server refuses if it changed (ledger 63).
+export async function setUsername(username, price = null) { const r = await rpc('app_set_username', { p_username: username, p_price: price }); dropCache(''); return r; }
+export const checkUsername = (username) => rpc('app_username_check', { p_username: username });
+export async function setAgeRange(range) { const r = await rpc('app_set_age_range', { p_range: range }); dropCache(''); return r; }
+export const basicsNeeded = () => rpc('app_basics_needed');
 export async function setFlag(country, hidden = null) { const r = await rpc('app_set_flag', { p_country: country, p_hidden: hidden }); dropCache(''); return r; }
 
 // ---------- schools ----------

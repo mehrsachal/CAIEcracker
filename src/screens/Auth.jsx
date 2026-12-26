@@ -8,6 +8,38 @@ let typed = null;
 export function setTyped(t) { typed = t; }
 function takeTyped() { const t = typed || {}; typed = null; return t; }
 
+// Referral code on sign-up (ledger 65): closed unless they came from an invite link, which fills it in. It never
+// blocks the sign-up; the code is saved on the device and claimed after the email is confirmed or Google signs them in.
+const REF_WHY = {
+  bad_code: "We couldn't find that code. Check it with your friend, or carry on without it.",
+  voucher: "That's a voucher code. Add it in Credits once you're signed in.",
+  class: "That's a class code for joining a class, not a referral code.",
+  slow: 'Too many tries from here. You can add a code in Credits later.',
+};
+const savedInvite = () => { try { return localStorage.getItem('cc.invite') || ''; } catch (_) { return ''; } };
+export function keepReferral(code) {
+  const c = String(code || '').trim().toUpperCase();
+  try { if (c) localStorage.setItem('cc.invite', c); else localStorage.removeItem('cc.invite'); } catch (_) { /* private mode */ }
+}
+function Referral({ code, setCode }) {
+  const [open, setOpen] = useState(!!code);
+  const [info, setInfo] = useState(null);
+  useEffect(() => {
+    const c = code.trim().toUpperCase();
+    if (c.length < 4) { setInfo(null); return undefined; }
+    const t = setTimeout(() => { sb.rpc('app_invite_preview', { p_code: c }).then(({ data }) => setInfo(data || null)).catch(() => setInfo(null)); }, 500);
+    return () => clearTimeout(t);
+  }, [code]);
+  if (!open) return <button type="button" class="link-btn small" onClick={() => setOpen(true)}>Have a referral code?</button>;
+  return (
+    <div class="referral">
+      <label>Referral code (optional)<input value={code} maxLength={24} autoCapitalize="characters" autocomplete="off" onInput={(e) => setCode(e.target.value)} /></label>
+      {info?.ok && <p class="small form-ok">Invited by {info.by ? `@${info.by}` : 'a friend'}. You both get {info.credits} free credits once you confirm your email and practise.</p>}
+      {info && !info.ok && REF_WHY[info.reason] && <p class="small muted">{REF_WHY[info.reason]}</p>}
+    </div>
+  );
+}
+
 const redirect = () => window.location.origin + window.location.pathname;
 
 export function Auth() {
@@ -24,6 +56,7 @@ export function Auth() {
   const [email, setEmail] = useState(first.email || '');
   const [password, setPassword] = useState(first.password || '');
   const [name, setName] = useState('');
+  const [ref, setRef] = useState(savedInvite);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const [err, setErr] = useState(null);
@@ -45,6 +78,7 @@ export function Auth() {
 
   async function withGoogle() {
     setBusy(true); setErr(null); setMsg(null);
+    if (mode === 'signup') keepReferral(ref);
     try {
       const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: redirect() } });
       if (error) throw error;
@@ -57,6 +91,7 @@ export function Auth() {
   async function submit(e) {
     e.preventDefault();
     setBusy(true); setErr(null); setMsg(null);
+    if (mode === 'signup') keepReferral(ref);
     try {
       if (needCaptcha && !captcha && !(mode === 'phone' && codeSent)) throw new Error('Please finish the quick check above the button first.');
       if (mode === 'phone') {
@@ -111,6 +146,7 @@ export function Auth() {
       <form class="card auth-card" onSubmit={submit}>
         <h2>{titles[mode]}</h2>
         {invite && mode === 'signup' && <p class="small muted">A friend invited you. The invite counts once you confirm your email and answer a few questions.</p>}
+        {mode === 'signup' && <Referral code={ref} setCode={setRef} />}
         {google && (mode === 'signin' || mode === 'signup') && (
           <>
             <Btn type="button" class="block google-btn" disabled={busy} onClick={withGoogle}>Continue with Google</Btn>

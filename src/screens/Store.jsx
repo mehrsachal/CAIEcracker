@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { inPakistan, inviteLink, loadCreditHistory, loadEarnRules, loadMyInvite, loadPlans, money, openPortal, safepayCheckout, startCheckout } from '../api.js';
+import { claimInvite, inPakistan, inviteLink, loadCreditHistory, loadEarnRules, loadMyInvite, loadPlans, money, openPortal, safepayCheckout, sb, startCheckout } from '../api.js';
 import { Btn, ErrorBox, Nib, Spinner } from '../ui.jsx';
 import { Icon } from '../icons-more.jsx';
 import { rupeeHint } from '../api/schools.js';
@@ -17,6 +17,7 @@ const KIND_LABEL = {
   signup: 'Welcome credits', purchase: 'Credit pack', subscription: 'Monthly plan', admin: 'Added by CAIE Cracker',
   reward: 'Earned', ai_check: 'AI marking check', refund: 'Refund',
   teacher: 'From your teacher', teacher_pool: 'Moved to your class pool', voucher: 'Voucher',
+  username: 'Username change', bonus: 'Bonus', reversal: 'Taken back',
 };
 
 export function Store({ me, refreshMe }) {
@@ -163,6 +164,36 @@ export function Store({ me, refreshMe }) {
   );
 }
 
+// A missed referral code can be added in the first 7 days, before any invite reward (ledger 65).
+const REF_MSG = { bad_code: "We couldn't find that code. Check it with your friend.", own: "That's your own code. Send it to friends instead.",
+  already: 'You already joined with a code.', too_late: 'Codes can be added in your first 7 days only.',
+  voucher: "That's a voucher code. Use the voucher box on this page.", class: "That's a class code for joining a class, not a referral code." };
+function AddReferral() {
+  const [can, setCan] = useState(false);
+  const [code, setCode] = useState('');
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { sb.rpc('app_referral_status').then(({ data }) => setCan(!!data?.can_add)).catch(() => {}); }, []);
+  if (!can) return msg ? <p class="small form-ok" role="status">{msg}</p> : null;
+  async function add(e) {
+    e.preventDefault(); setBusy(true); setMsg(null);
+    try {
+      const r = await claimInvite(code.trim().toUpperCase());
+      if (r?.ok) { setCan(false); setMsg(`Added. You joined with ${r.by ? `@${r.by}` : 'a friend'}'s code; you both get credits once you've practised.`); }
+      else setMsg(REF_MSG[r?.reason] || REF_MSG.bad_code);
+    } catch (e2) { setMsg(e2.message); }
+    setBusy(false);
+  }
+  return (
+    <form class="invite-box" onSubmit={add}>
+      <p class="small"><b>Joined with a friend's code?</b> You can add it in your first 7 days.</p>
+      <input value={code} maxLength={24} autoCapitalize="characters" placeholder="Their code" onInput={(e) => setCode(e.currentTarget.value)} />
+      {msg && <p class="small muted" role="status">{msg}</p>}
+      <Btn type="submit" kind="secondary" class="block" loading={busy} disabled={busy || code.trim().length < 4}>Add code</Btn>
+    </form>
+  );
+}
+
 function EarnCredits() {
   const [r, setR] = useState(null);
   const [inv, setInv] = useState(null);
@@ -201,6 +232,7 @@ function EarnCredits() {
           <Btn kind="secondary" class="block" onClick={share}>{copied ? 'Link copied' : 'Share my invite link'}</Btn>
         </div>
       )}
+      <AddReferral />
     </section>
   );
 }

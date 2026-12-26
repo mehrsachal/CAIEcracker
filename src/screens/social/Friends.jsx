@@ -80,9 +80,10 @@ function Feed({ onFindFriends }) {
   );
 }
 
-// ---------- Compete: boards (friends and school, weekly, checked marks only) ----------
+// ---------- Compete: boards (weekly group, friends and school; checked marks only) ----------
+// The weekly group (ledger 64) has about 30 places: real students first, then practice bots, always marked, while it fills.
 function Compete({ top, go }) {
-  const [scope, setScope] = useState('friends');
+  const [scope, setScope] = useState('league');
   const [subject, setSubject] = useState(null);
   const [board, setBoard] = useState(null);
   const [err, setErr] = useState(null);
@@ -93,7 +94,7 @@ function Compete({ top, go }) {
       {top}
       <div class="s-card">
         <h3>This week</h3>
-        <div class="seg">{[['friends', 'Friends'], ['school', 'School']].map(([id, l]) => <button class={scope === id ? 'on' : ''} onClick={() => setScope(id)}>{l}</button>)}</div>
+        <div class="seg">{[['league', 'My group'], ['friends', 'Friends'], ['school', 'School']].map(([id, l]) => <button class={scope === id ? 'on' : ''} onClick={() => setScope(id)}>{l}</button>)}</div>
         <select class="s-input" aria-label="Subject" value={subject || ''} onChange={(e) => setSubject(e.target.value || null)} style={{ marginBottom: '8px' }}>
           <option value="">All subjects</option>
           {SUBJECTS.map((s) => <option value={s.code}>{s.name}{s.level === 'O' ? ' (O Level)' : ''}</option>)}
@@ -101,6 +102,7 @@ function Compete({ top, go }) {
         {err && <ErrorBox error={err} onRetry={load} />}
         {!board && !err && <Skeleton rows={5} />}
         {board && <Board board={board} onNeedSchool={() => go && go('settings')} />}
+        {board?.note && <p class="small muted">{board.note}</p>}
         <p class="small muted">Counts auto-marked and AI-checked marks only. Resets every Monday.</p>
       </div>
     </div>
