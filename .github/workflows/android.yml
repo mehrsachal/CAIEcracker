@@ -2,25 +2,27 @@
 # reaches the app by itself, because the app opens the live site. The signed file goes onto main, then staging, then live.
 name: Build the Android app
 on:
+  push: { branches: ["hosting-*"], paths: ["android/**", ".github/workflows/android.yml"] }   # builds only, never signs
   workflow_dispatch:
     inputs:
       must_update: { description: "Older apps stop working, so ask students to update", type: boolean, default: false }
 permissions: { contents: read }
 concurrency: { group: android }
+# The key is used only in the sign job, which runs no build tools or outside code: just GitHub's own checkout and
+# download steps, pinned, and Android's signer. Nothing here runs for pull requests.
 jobs:
   build:
+    name: Build (no key)
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    outputs: { signed: "${{ steps.apk.outputs.signed }}" }
+    outputs: { code: "${{ steps.v.outputs.code }}" }
     defaults: { run: { working-directory: android } }
     steps:
-      - uses: actions/checkout@v4
-      - working-directory: .
-        run: echo "CODE=$((100 + ${{ github.run_number }}))" >> "$GITHUB_ENV"   # above every number the old address used
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: 17
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - id: v
+        run: echo "code=$((100 + ${{ github.run_number }}))" >> "$GITHUB_OUTPUT"   # above every number the old address used
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with: { distribution: temurin, java-version: 17 }
       - name: Android platform 36
         run: |
           echo "::notice::Java ready, ANDROID_HOME=$ANDROID_HOME"
@@ -28,69 +30,64 @@ jobs:
           test -x "$SDKM" || { echo "::error::sdkmanager not found at $SDKM"; ls "$ANDROID_HOME" | sed 's/^/::error::/'; exit 1; }
           (yes || true) | "$SDKM" --licenses > /dev/null 2>&1 || true
           "$SDKM" "platforms;android-36" "build-tools;36.0.0" > "$RUNNER_TEMP/sdk.log" 2>&1 || { tail -n 15 "$RUNNER_TEMP/sdk.log" | sed 's/^/::error::/'; exit 1; }
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.14.3"
-      - run: echo "::notice::Gradle ready"
-      - name: Upload key from repository secrets, if set
-        env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+        with: { gradle-version: "8.14.3" }
+      - name: Build
+        env: { ANDROID_VERSION_CODE: "${{ steps.v.outputs.code }}", ANDROID_VERSION_NAME: "1.1.${{ steps.v.outputs.code }}" }
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
-            echo "Signing with the upload key"
-          else
-            echo "::notice::No ANDROID_KEYSTORE_B64 secret yet, so the Play bundle is unsigned. The test APK is still built."
-          fi
-      - name: Build the Play bundle and a test APK
+          gradle --no-daemon assembleRelease > "$RUNNER_TEMP/gradle.log" 2>&1 || {
+            grep -E "What went wrong|Could not|error:|> |FAILURE|not found|Exception" "$RUNNER_TEMP/gradle.log" | head -n 25 | sed 's/^/::error::/'; exit 1; }
+          test -f app/build/outputs/apk/release/app-release-unsigned.apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: unsigned-apk, path: android/app/build/outputs/apk/release/app-release-unsigned.apk, retention-days: 1 }
+
+  sign:
+    name: Sign
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs: { signed: "${{ steps.apk.outputs.signed }}" }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: unsigned-apk, path: unsigned }
+      - id: apk
         env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          ANDROID_VERSION_CODE: ${{ env.CODE }}
-          ANDROID_VERSION_NAME: 1.1.${{ env.CODE }}
-        run: |
-          gradle --no-daemon bundleRelease assembleRelease assembleDebug > "$RUNNER_TEMP/gradle.log" 2>&1 || {
-            grep -E "What went wrong|Could not|error:|> |FAILURE|not found|Exception" "$RUNNER_TEMP/gradle.log" | head -n 25 | sed 's/^/::error::/'
-            exit 1; }
-          tail -n 5 "$RUNNER_TEMP/gradle.log"
-      - name: Signed APK for the website (only with the pinned signing certificate)
-        id: apk
-        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          CODE: ${{ needs.build.outputs.code }}
           MUST: ${{ inputs.must_update }}
         run: |
-          f=app/build/outputs/apk/release/app-release.apk
-          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          set +x
           no() { echo "signed=false" >> "$GITHUB_OUTPUT"; exit 0; }
-          if [ -z "$ANDROID_KEYSTORE_PATH" ] || [ ! -f "$f" ] || ! "$signer" verify "$f" >/dev/null 2>&1; then
-            echo "::notice::No signing key yet, so the website keeps the Android button hidden"; no
-          fi
-          cert=$("$signer" verify --print-certs "$f" 2>/dev/null | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr -d ' :' | tr 'A-F' 'a-f')
-          pin=$( (grep -v '^#' release-cert.sha256 2>/dev/null || true) | tr -d ' :\n' | tr 'A-F' 'a-f')
-          if [ -z "$pin" ]; then
-            echo "::warning::APK not published: no pinned certificate yet. Its SHA-256 is $cert. Check it matches your key, then put it in android/release-cert.sha256."; no
-          fi
-          if [ "$cert" != "$pin" ]; then
-            echo "::error::APK not published: it is signed with $cert, not the pinned certificate $pin."; no
-          fi
-          mkdir -p site-apk && cp "$f" site-apk/caie-cracker.apk
-          (cd site-apk && sha256sum caie-cracker.apk | cut -d' ' -f1 > caie-cracker.apk.sha256)
-          min=$(jq -r '.min_version // 0' ../public/app/apk-info.json 2>/dev/null || echo 0)
-          [ "$MUST" = "true" ] && min=$CODE
-          jq -n --arg s "$(cat site-apk/caie-cracker.apk.sha256)" --arg c "$cert" --argjson v "$CODE" --argjson m "$min" '{channel:"final",sha256:$s,cert_sha256:$c,version:$v,min_version:$m}' > site-apk/apk-info.json
+          [ -n "$KS_B64" ] || { echo "::notice::No signing key saved yet, so nothing was signed"; no; }
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          ks="$RUNNER_TEMP/k.jks"; trap 'rm -f "$ks"' EXIT
+          echo "$KS_B64" | base64 -d > "$ks"
+          mkdir -p site-apk
+          "${bt}zipalign" -f -p 4 unsigned/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          "${bt}apksigner" sign --ks "$ks" --ks-pass env:KS_PASS --ks-key-alias "$KS_ALIAS" --key-pass env:KEY_PASS --out site-apk/caie-cracker.apk "$RUNNER_TEMP/aligned.apk"
+          rm -f "$ks" site-apk/*.idsig
+          cert=$("${bt}apksigner" verify --print-certs site-apk/caie-cracker.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr -d ' :' | tr 'A-F' 'a-f')
+          pin=$( (grep -v '^#' android/release-cert.sha256 || true) | tr -d ' :\n' | tr 'A-F' 'a-f')
+          if [ -z "$pin" ]; then echo "::warning::Not published: no pinned certificate yet. Its SHA-256 is $cert. Check it matches your key, then put it in android/release-cert.sha256."; no; fi
+          [ "$cert" = "$pin" ] || { echo "::error::Not published: signed with $cert, not the pinned certificate."; no; }
+          sum=$(sha256sum site-apk/caie-cracker.apk | cut -d' ' -f1); echo "$sum" > site-apk/caie-cracker.apk.sha256
+          min=$(jq -r '.min_version // 0' public/app/apk-info.json 2>/dev/null || echo 0); [ "$MUST" = "true" ] && min=$CODE
+          jq -n --arg s "$sum" --arg c "$cert" --argjson v "$CODE" --argjson m "$min" '{channel:"final",sha256:$s,cert_sha256:$c,version:$v,min_version:$m}' > site-apk/apk-info.json
           echo "signed=true" >> "$GITHUB_OUTPUT"
-          echo "::notice::Signed APK ready for the website (certificate $cert, file $(cat site-apk/caie-cracker.apk.sha256))"
-      - name: Clean up the key
-        if: always()
-        run: rm -f "$RUNNER_TEMP/upload.jks"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: steps.apk.outputs.signed == 'true'
-        with: { name: site-apk, path: android/site-apk, retention-days: 7 }
+        with: { name: site-apk, path: site-apk, retention-days: 7 }
+
   save:
     name: Put the signed app on main
-    needs: build
-    if: needs.build.outputs.signed == 'true' && github.ref == 'refs/heads/main'
+    needs: sign
+    if: needs.sign.outputs.signed == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions: { contents: write, actions: write }
     steps:
