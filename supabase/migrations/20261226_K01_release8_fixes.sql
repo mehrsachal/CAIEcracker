@@ -148,13 +148,27 @@ end $$;
 
 -- Account deletion from Me (tester P5). The student asks here; an admin deletes the account in Admin > Users
 -- within 30 days, as Privacy says (payment records the law asks us to keep stay).
+-- Security (release 8): the row, with its email, goes when the account is deleted, and any row over 60 days old
+-- is purged nightly.
 create table if not exists public.pp_deletion_requests (
-  user_id uuid primary key,
+  user_id uuid primary key references auth.users(id) on delete cascade,
   email text,
   requested_at timestamptz not null default now()
 );
 alter table public.pp_deletion_requests enable row level security;
 revoke all on public.pp_deletion_requests from anon, authenticated;
+create or replace function public.pp__deletion_requests_purge() returns void
+language sql security definer set search_path = public as $$
+  delete from pp_deletion_requests where requested_at < now() - interval '60 days'
+$$;
+revoke execute on function public.pp__deletion_requests_purge() from public, anon, authenticated;
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    if exists (select 1 from cron.job where jobname = 'pp-deletion-purge') then perform cron.unschedule('pp-deletion-purge'); end if;
+    perform cron.schedule('pp-deletion-purge', '40 21 * * *', 'select public.pp__deletion_requests_purge()');
+  end if;
+exception when others then null;
+end $$;
 
 create or replace function public.app_request_account_deletion()
 returns jsonb language plpgsql security definer set search_path = public as $$

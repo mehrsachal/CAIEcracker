@@ -685,6 +685,9 @@ details.earlier .earlier-sheet { margin-top: 8px; opacity: .92; }
 .ms-crop { position: relative; overflow: hidden; flex: 0 0 auto; background: #fff; border-radius: 4px; }
 .ms-crop img { position: absolute; max-width: none; user-select: none; }
 .ms-chip .ms-crop { background: transparent; mix-blend-mode: multiply; }
+/* Design (release 8): the mark codes are cut from the white page, so their chip stays paper-light in dark mode too. */
+:root[data-theme="dark"] .ms-chip { background: #e8eef2; }
+@media (prefers-color-scheme: dark) { :root[data-theme="auto"] .ms-chip { background: #e8eef2; } }
 .ms-guide { margin: 8px 0 0 12px; padding-left: 9px; border-left: 3px solid var(--line); }
 .ms-total { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 6px 10px; }
 .ms-total-label { font-weight: 600; color: var(--muted); }
