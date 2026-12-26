@@ -1,15 +1,11 @@
-name: Test and deploy
+# It has no signing key: the Android app is built only by android.yml. The test APK comes from public/app.
+# The old github.io address. Delete this file once students use the new address (hosting/GUIDE.md).
+name: Old address (github.io)
 
 on:
   push:
-    branches: [claude/serene-sagan-93c9hc, main]
-  pull_request:
+    branches: [claude/serene-sagan-93c9hc]
   workflow_dispatch:
-    inputs:
-      temp_apk:
-        description: Build a test APK signed with a throwaway key (used once, then the key is deleted with the runner)
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -51,21 +47,14 @@ jobs:
 
   site:
     name: Site with the Android app
-    needs: [test, android]
-    # The site goes out even if the Android build fails; it just keeps the APK button hidden.
-    if: always() && github.event_name != 'pull_request' && needs.test.result == 'success' && (github.ref == 'refs/heads/claude/serene-sagan-93c9hc' || github.ref == 'refs/heads/main')
+    needs: test
+    if: always() && github.event_name != 'pull_request' && needs.test.result == 'success' && github.ref == 'refs/heads/claude/serene-sagan-93c9hc'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: site-dist
           path: dist
-      - name: Signed APK, when there is one
-        if: needs.android.outputs.signed == 'true'
-        uses: actions/download-artifact@v4
-        with:
-          name: site-apk
-          path: dist/app
       - name: Check
         run: |
           test -f dist/index.html
@@ -77,7 +66,7 @@ jobs:
   deploy:
     name: Deploy to GitHub Pages
     needs: site
-    if: always() && github.event_name != 'pull_request' && needs.site.result == 'success' && (github.ref == 'refs/heads/claude/serene-sagan-93c9hc' || github.ref == 'refs/heads/main')
+    if: always() && github.event_name != 'pull_request' && needs.site.result == 'success' && github.ref == 'refs/heads/claude/serene-sagan-93c9hc'
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -91,155 +80,3 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
-
-  android:
-    name: Android app (Trusted Web Activity)
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    outputs:
-      signed: ${{ steps.apk.outputs.signed }}
-    defaults:
-      run:
-        working-directory: android
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: 17
-      - name: Android platform 36
-        run: |
-          echo "::notice::Java ready, ANDROID_HOME=$ANDROID_HOME"
-          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          test -x "$SDKM" || { echo "::error::sdkmanager not found at $SDKM"; ls "$ANDROID_HOME" | sed 's/^/::error::/'; exit 1; }
-          (yes || true) | "$SDKM" --licenses > /dev/null 2>&1 || true
-          "$SDKM" "platforms;android-36" "build-tools;36.0.0" > "$RUNNER_TEMP/sdk.log" 2>&1 || { tail -n 15 "$RUNNER_TEMP/sdk.log" | sed 's/^/::error::/'; exit 1; }
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.14.3"
-      - run: echo "::notice::Gradle ready"
-      - name: Upload key from repository secrets, if set
-        env:
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-        run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
-            echo "Signing with the upload key"
-          else
-            echo "::notice::No ANDROID_KEYSTORE_B64 secret yet, so the Play bundle is unsigned. The test APK is still built."
-          fi
-      - name: Build the Play bundle and a test APK
-        env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          ANDROID_VERSION_CODE: ${{ github.run_number }}
-          ANDROID_VERSION_NAME: 1.0.${{ github.run_number }}
-        run: |
-          gradle --no-daemon bundleRelease assembleRelease assembleDebug > "$RUNNER_TEMP/gradle.log" 2>&1 || {
-            grep -E "What went wrong|Could not|error:|> |FAILURE|not found|Exception" "$RUNNER_TEMP/gradle.log" | head -n 25 | sed 's/^/::error::/'
-            exit 1; }
-          tail -n 5 "$RUNNER_TEMP/gradle.log"
-      - name: Signed APK for the website (only with the pinned signing certificate)
-        id: apk
-        run: |
-          f=app/build/outputs/apk/release/app-release.apk
-          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
-          no() { echo "signed=false" >> "$GITHUB_OUTPUT"; exit 0; }
-          if [ -z "$ANDROID_KEYSTORE_PATH" ] || [ ! -f "$f" ] || ! "$signer" verify "$f" >/dev/null 2>&1; then
-            echo "::notice::No signing key yet, so the website keeps the Android button hidden"; no
-          fi
-          cert=$("$signer" verify --print-certs "$f" 2>/dev/null | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr -d ' :' | tr 'A-F' 'a-f')
-          pin=$( (grep -v '^#' release-cert.sha256 2>/dev/null || true) | tr -d ' :\n' | tr 'A-F' 'a-f')
-          if [ -z "$pin" ]; then
-            echo "::warning::APK not published: no pinned certificate yet. Its SHA-256 is $cert. Check it matches your key, then put it in android/release-cert.sha256."; no
-          fi
-          if [ "$cert" != "$pin" ]; then
-            echo "::error::APK not published: it is signed with $cert, not the pinned certificate $pin."; no
-          fi
-          mkdir -p site-apk && cp "$f" site-apk/caie-cracker.apk
-          (cd site-apk && sha256sum caie-cracker.apk | cut -d' ' -f1 > caie-cracker.apk.sha256)
-          printf '{"channel":"final","sha256":"%s","cert_sha256":"%s"}\n' "$(cat site-apk/caie-cracker.apk.sha256)" "$cert" > site-apk/apk-info.json
-          echo "signed=true" >> "$GITHUB_OUTPUT"
-          echo "::notice::Signed APK ready for the website (certificate $cert, file $(cat site-apk/caie-cracker.apk.sha256))"
-      - uses: actions/upload-artifact@v4
-        if: steps.apk.outputs.signed == 'true' && github.event_name != 'pull_request'
-        with:
-          name: site-apk
-          path: |
-            android/site-apk/caie-cracker.apk
-            android/site-apk/caie-cracker.apk.sha256
-            android/site-apk/apk-info.json
-          retention-days: 1
-      # Sachal, 26 Dec: "Add APK regardless of signing, will update it again once signed". Run by hand (workflow_dispatch,
-      # temp_apk) while there is no upload key: signs the release APK with a key made on this runner and never saved,
-      # logged or uploaded. The signed APK is committed to public/app/ and served until the final key replaces it.
-      - name: Test APK with a throwaway key (manual runs only)
-        id: temp
-        if: github.event_name == 'workflow_dispatch' && inputs.temp_apk && steps.apk.outputs.signed != 'true'
-        env:
-          HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_B64 != '' }}
-        run: |
-          set +x
-          # Security review batch 5: never make a throwaway-signed APK once the real signing key exists.
-          if [ "$HAS_KEY" = "true" ]; then echo "::error::The signing key exists: no test APK. Delete public/app/caie-cracker.apk and apk-info.json instead."; exit 1; fi
-          bt="$ANDROID_HOME/build-tools/36.0.0"
-          src=app/build/outputs/apk/release/app-release-unsigned.apk
-          [ -f "$src" ] || src=app/build/outputs/apk/release/app-release.apk
-          pw=$(openssl rand -hex 24); echo "::add-mask::$pw"
-          ks="$RUNNER_TEMP/throwaway.jks"
-          keytool -genkeypair -keystore "$ks" -storepass "$pw" -keypass "$pw" -alias test -keyalg RSA -keysize 3072 -validity 400 \
-            -dname "CN=CAIE Cracker test build" >/dev/null 2>&1
-          mkdir -p temp-apk
-          "$bt/zipalign" -f -p 4 "$src" temp-apk/aligned.apk
-          "$bt/apksigner" sign --ks "$ks" --ks-pass "pass:$pw" --ks-key-alias test --out temp-apk/caie-cracker.apk temp-apk/aligned.apk
-          rm -f "$ks" temp-apk/aligned.apk temp-apk/*.idsig; unset pw
-          "$bt/apksigner" verify --verbose temp-apk/caie-cracker.apk | grep -E "^Verified using v[23]" 
-          cert=$("$bt/apksigner" verify --print-certs temp-apk/caie-cracker.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr -d ' :')
-          sum=$(sha256sum temp-apk/caie-cracker.apk | cut -d' ' -f1)
-          printf '{"channel":"test","sha256":"%s","cert_sha256":"%s","built":"%s"}\n' "$sum" "$cert" "$(date -u +%Y-%m-%dT%H:%MZ)" > temp-apk/apk-info.json
-          echo "::notice::Test APK signed with a throwaway key (certificate $cert, file $sum)"
-      - uses: actions/upload-artifact@v4
-        if: steps.temp.outcome == 'success'
-        with:
-          name: temp-apk
-          path: |
-            android/temp-apk/caie-cracker.apk
-            android/temp-apk/apk-info.json
-          retention-days: 3
-      - name: Clean up the key
-        if: always()
-        run: rm -f "$RUNNER_TEMP/upload.jks"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: caie-cracker-android-${{ github.run_number }}
-          path: |
-            android/app/build/outputs/bundle/release/*.aab
-            android/app/build/outputs/apk/debug/*.apk
-          retention-days: 30
-
-  # Manual test-APK runs only: put the throwaway-signed APK into public/app/ on the branch the run was started on,
-  # so later site builds serve the same file. Write access is limited to this job.
-  temp-apk-commit:
-    name: Save the test APK to the branch
-    needs: android
-    if: github.event_name == 'workflow_dispatch' && inputs.temp_apk && github.ref != 'refs/heads/claude/serene-sagan-93c9hc' && github.ref != 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0, pinned: this job can push
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0, pinned
-        with:
-          name: temp-apk
-          path: public/app
-      - name: Commit
-        run: |
-          test -f public/app/caie-cracker.apk && test -f public/app/apk-info.json
-          grep -q '"channel":"test"' public/app/apk-info.json
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/app/caie-cracker.apk public/app/apk-info.json
-          git commit -m "Test APK (throwaway key) for the website until the final key replaces it"
-          git push
