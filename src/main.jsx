@@ -14,6 +14,9 @@ import { patchHomeFromResult } from './shell/homePatch.js';
 const logEvent = (...a) => { import('./api/engine.js').then((m) => m.logEvent(...a)).catch(() => {}); };
 import { Auth, NewPassword, setTyped } from './screens/Auth.jsx';
 import { Home } from './screens/Home.jsx';
+import { apkNotice, rememberApk, startUpdates } from './update.js';
+
+rememberApk(); // before anything tidies the address
 
 // Everything except the shell, Home and sign-in loads on first use, with a skeleton while it loads.
 const Practice = lazyScreen(() => import('./screens/Practice.jsx'), 'Practice', 'grid');
@@ -286,7 +289,7 @@ function Signed({ user }) {
       qs.splice(0, qs.length, ...okp);
       clearResume();
       setPlay({ cfg: { mode: 'paper', subject, paperCode: p.paper_code, title: p.cie_code, durationMin: p.duration_min || null, ...opts }, questions: qs });
-    } catch (e) { setError(e); } finally { setLoadingPlay(false); }
+    } catch (e) { setError(e); try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) { /* old browser */ } } finally { setLoadingPlay(false); }
   }
 
   const resume = (r) => { setResumable(null); setPlay({ cfg: r.cfg, questions: r.questions, resume: r }); };
@@ -366,3 +369,5 @@ if (focusId) { const el = document.getElementById(focusId); if (el) el.focus(); 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
 }
+startUpdates();
+whenIdle(apkNotice, 6000);

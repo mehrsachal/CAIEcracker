@@ -16,7 +16,7 @@ export async function callOpenRouter(payload: Record<string, unknown>, apiKey: s
   try {
     resp = await fetch(OPENROUTER_URL, {
       method: 'POST', signal: ctl.signal,
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'HTTP-Referer': 'https://mehrsachal.github.io/CAIEcracker/', 'X-Title': 'CAIE Cracker' },
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'HTTP-Referer': 'https://caiecracker.pages.dev/', 'X-Title': 'CAIE Cracker' },
       // data_collection 'deny' is forced on every call: only providers that don't train on or keep prompts.
       body: JSON.stringify(withPrivacy(payload)),
     });

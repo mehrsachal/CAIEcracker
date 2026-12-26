@@ -1,5 +1,5 @@
 // Student support: one message in, one checked reply out. The rules live in policy.ts, the limits, ladder and log
-// in the database (20261227_S01_support.sql). This function can only send a message and save the result: it has
+// in the database (20261226064833_s01_support.sql). This function can only send a message and save the result: it has
 // no way to refund, add credits or change an account.
 import { db, corsHeaders, fail, getUser, json, readJson, secret } from './shared.ts';
 import { callOpenRouter, parseJson } from './openrouter.ts';

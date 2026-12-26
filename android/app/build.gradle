@@ -1,8 +1,9 @@
 // Trusted Web Activity: the app opens the live site, so every publish of the site updates the app.
 plugins { id 'com.android.application' }
 
-def host = 'mehrsachal.github.io'
-def startPath = '/CAIEcracker/'
+// The address comes from the same file as everything else. The site reads ?apk= to know when an old APK must be replaced.
+def host = new groovy.json.JsonSlurper().parse(rootProject.file('../hosting/site.config.json')).live.address
+def startPath = "/?apk=${System.getenv('ANDROID_VERSION_CODE') ?: '1'}"
 def ks = System.getenv('ANDROID_KEYSTORE_PATH')
 
 android {

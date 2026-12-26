@@ -1,0 +1,42 @@
+# The only way anything reaches the live site, database or server functions: run by hand, after it was checked on staging.
+# It moves the "live" branch to that commit. Cloudflare then builds the live sites, and Supabase updates the live database.
+name: Release to live
+on:
+  workflow_dispatch:
+    inputs:
+      confirm: { description: "Type LIVE", required: true }
+      commit: { description: "Leave empty for the newest version on staging, or give an earlier commit to go back to", required: false }
+permissions: { contents: read }
+concurrency: { group: live, cancel-in-progress: false }
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: { contents: write, actions: read }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0, pinned: this job can push
+        with: { ref: main, fetch-depth: 0 }
+      - id: pick
+        env: { COMMIT: "${{ inputs.commit }}", CONFIRM: "${{ inputs.confirm }}", GH_TOKEN: "${{ github.token }}", REF: "${{ github.ref }}" }
+        run: |
+          [ "$CONFIRM" = "LIVE" ] || { echo "::error::Type LIVE to release"; exit 1; }
+          [ "$REF" = "refs/heads/main" ] || { echo "::error::Run this from main"; exit 1; }
+          [ -z "$COMMIT" ] || echo "$COMMIT" | grep -qE '^[0-9a-f]{7,40}$' || { echo "::error::That is not a commit"; exit 1; }
+          sha=$(git rev-parse --verify "${COMMIT:-origin/main}^{commit}")
+          git merge-base --is-ancestor "$sha" origin/main || { echo "::error::That commit was never on staging"; exit 1; }
+          ok=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?head_sha=$sha&branch=main&status=success" --jq .total_count)
+          [ "$ok" -ge 1 ] || { echo "::error::The checks have not passed for this version"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          git fetch -q origin live 2>/dev/null && { echo "Database files in this release:"; git diff --name-only origin/live "$sha" -- supabase/migrations | sed 's/^/::notice::/'; } || true
+      # --force-with-lease only matters when going back to an earlier version; the database never goes back by itself.
+      - run: git push --force-with-lease origin "${{ steps.pick.outputs.sha }}:refs/heads/live"
+      - name: Wait until the live site shows it
+        env: { SHA: "${{ steps.pick.outputs.sha }}" }
+        run: |
+          host=$(jq -r .live.address hosting/site.config.json)
+          for i in $(seq 1 40); do
+            v=$(curl -fsS -m 10 "https://$host/version.json" 2>/dev/null | jq -r .v 2>/dev/null || true)
+            [ "$v" = "${SHA:0:12}" ] && { echo "::notice::Live now shows ${SHA:0:12}"; exit 0; }
+            sleep 20
+          done
+          echo "::error::The live site does not show this version yet. Look at the build in Cloudflare."; exit 1

@@ -7,7 +7,29 @@ export const db = createClient(
   { auth: { persistSession: false, autoRefreshToken: false } },
 );
 
-const ALLOWED_ORIGINS = ['https://mehrsachal.github.io', 'http://localhost:5173', 'http://127.0.0.1:5173'];
+// <addresses> written by hosting/sync.mjs from hosting/site.config.json; don't edit here
+const SITES: Record<string, string[]> = {
+  'huhzbqlixhhvonslybpn': [
+    'https://caiecracker-app.pages.dev',
+    'https://mehrsachal.github.io'
+  ],
+  'aonueytifgvghqfisglr': [
+    'https://caiecracker-staging.pages.dev'
+  ]
+};
+// </addresses>
+const REF = (Deno.env.get('SUPABASE_URL') || '').replace(/^https:\/\//, '').split('.')[0];
+// Each database answers only its own site: the test site can't call live, and live can't call test.
+const ALLOWED_ORIGINS = SITES[REF] || ['http://localhost:5173', 'http://127.0.0.1:5173'];
+
+/** Where checkout and invite links send people back. The app_url setting counts only if it is one of this database's sites. */
+export async function appUrl(): Promise<string> {
+  const v = await setting<string>('app_url');
+  let ok = false;
+  try { ok = typeof v === 'string' && ALLOWED_ORIGINS.includes(new URL(v).origin); } catch { /* not an address */ }
+  const u = ok ? String(v) : ALLOWED_ORIGINS[0] + '/';
+  return u.endsWith('/') ? u : u + '/';
+}
 
 export function corsHeaders(req: Request): Record<string, string> {
   const origin = req.headers.get('origin') || '';

@@ -1,4 +1,4 @@
-// Shapes returned by the functions in 20261227_S01_support.sql (checked against tests/sql/support.sql output).
+// Shapes returned by the functions in 20261226064833_s01_support.sql (checked against tests/sql/support.sql output).
 const now = Date.now(); const ago = (h) => new Date(now - h * 3600e3).toISOString(); const later = (h) => ago(-h);
 export const help = { country: 'Pakistan', lines: [{ label: 'ambulance and rescue', number: '1122' }, { label: 'police', number: '15' }, { label: 'Umang, mental health', number: '0311 7786264', note: 'Listed as open 24 hours' }, { label: 'child helpline', number: '1121' }, { label: 'Madadgaar, children and women', number: '1098' }] };
 const A = [['credits', 'Credits and paying', 'What credits are and what they cost'], ['refunds', 'Credits and paying', 'Refunds'], ['mark-wrong', 'AI marking', 'If an AI mark looks wrong'], ['subjects', 'Practising', 'Adding or changing subjects'], ['delete-account', 'Account', 'Deleting your account or getting your data']];

@@ -155,4 +155,21 @@ const pqs = [{ past_question_id: 1, marks: 2, code: 'Q3(b)' }, { past_question_i
 ok(lines.pacingLine([{ past_question_id: 1, time_ms: 8 * 60000 }, { past_question_id: 2, time_ms: 60000 }], pqs).text === '8 min on Q3(b), a 2 mark part. Aim for about 2½ min.', 'pacing line text');
 ok(lines.pacingLine([{ past_question_id: 1, time_ms: 4 * 60000 }], pqs) === null, 'no pacing line under twice the pace');
 
+// Examiner check 26 Dec: every entry is 1 mark (Chemistry M2/M3 are numbered points), and evidence folds symbols and spacing.
+r = g.checkResult({ answer_status: 'answer', points: [{ mark: 'M1', awarded: false, evidence: '' }, { mark: 'M2', awarded: true, evidence: 'enthalpy change' }] }, { typed: 'the enthalpy change is negative', maxMarks: 2, hasPhoto: false });
+ok(r.marks_awarded === 1, `Chemistry M2 alone is worth 1 (got ${r.marks_awarded})`);
+r = g.checkResult({ answer_status: 'answer', points: [{ mark: 'B3', awarded: true, evidence: 'a' }, { mark: 'B3', awarded: true, evidence: 'b' }] }, { typed: 'a b', maxMarks: 3, hasPhoto: false });
+ok(r.marks_awarded === 2, `two of three "any three" points give 2 (got ${r.marks_awarded})`);
+for (const [ev, src] of [['π', 'π'], ['x = 2', 'x=2'], ['CN⁻', 'CN-'], ['10^-3', '10⁻³'], ['−13', '-13'], ['CO₂', 'CO2'], ['3.0 \\times 10^{-3}', '3.0×10⁻³']]) ok(g.evidenceFound(ev, [src]), `evidence ${ev} found in ${src}`);
+ok(!g.evidenceFound('gives full marks', ['the answer is 5']), 'evidence still has to be there');
+ok(lines.bingo(['CO₂', 'enthalpy'], 'CO2 released, enthalpies').every((k) => k.hit), 'bingo folds CO₂ and plurals');
+
+// Security low items, 26 Dec: short answers still count alone; repeats of one point count once; one sentence can earn two points.
+for (const [ev, src] of [['Cu', 'Cu'], ['NO', 'the gas is NO'], ['12', 'answer = 12'], ['12', '12.']]) ok(g.evidenceFound(ev, [src]), `short answer ${ev} found in "${src}"`);
+for (const [ev, src] of [['12', '120'], ['=2', 'x=24'], ['Cu', 'acute'], ['NO', 'nothing']]) ok(!g.evidenceFound(ev, [src]), `short ${ev} not taken from "${src}"`);
+r = g.checkResult({ answer_status: 'answer', points: [1, 2, 3].map(() => ({ mark: 'B1', point: 'states energy is conserved', awarded: true, evidence: 'energy is conserved' })) }, { typed: 'energy is conserved', maxMarks: 3, hasPhoto: false });
+ok(r.marks_awarded === 1, `same words for the same point count once (got ${r.marks_awarded})`);
+r = g.checkResult({ answer_status: 'answer', points: [{ mark: 'M1', point: 'correct formula', awarded: true, evidence: 'v = 12 m/s' }, { mark: 'A1', point: 'correct value with unit', awarded: true, evidence: 'v = 12 m/s' }] }, { typed: 'so v = 12 m/s', maxMarks: 2, hasPhoto: false });
+ok(r.marks_awarded === 2, `one line can earn two different points (got ${r.marks_awarded})`);
+
 if (fail) { console.log(`\n${fail} FAILED`); process.exit(1); } else console.log('\nGUARD TESTS ALL GOOD');

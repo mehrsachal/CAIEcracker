@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Blocks } from '../ui.jsx';
 import { Icon } from '../icons-more.jsx';
-import { subjectMeta } from '../api.js';
+import { resetTime, subjectMeta } from '../api.js';
 import './arena.css';
 
 // The permanent tag on every bot a student can see. Only the admin demo preview may hide it.
@@ -104,7 +104,7 @@ export function useInterval(fn, ms, active = true) {
 
 export function errText(e) {
   if (!e) return '';
-  if (e.hint === 'scan_daily_limit') return 'You have used today\'s questions for your plan. More open at midnight UTC.';
+  if (e.hint === 'scan_daily_limit') return 'You have used today\'s questions for your plan. More open at ' + resetTime() + ' your time.';
   if (e.hint === 'subject_closed') return 'This subject is not open for your account yet.';
   return String(e.message || e);
 }

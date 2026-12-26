@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { forTarget, siteTarget } from './hosting/vite-target.mjs';
 
 const sha = (t) => `sha256-${createHash('sha256').update(t, 'utf8').digest('base64')}`;
 
@@ -23,7 +24,7 @@ function inlineMainCss() {
       });
       // The boot script goes inline too (one round trip less before first paint), and the CSP hashes are written
       // for the host: dist/csp-hashes.json. tests/guard/csp-check.mjs fails the build on any other inline script.
-      const boot = readFileSync(new URL('./boot/boot.js', import.meta.url), 'utf8').trim();
+      const boot = forTarget(readFileSync(new URL('./boot/boot.js', import.meta.url), 'utf8').trim());
       src = src.replace('<!--BOOT-->', `<script>${boot}</script>`);
       const scripts = [...src.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => sha(m[1]));
       const styles = [...src.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => sha(m[1]));
@@ -42,5 +43,5 @@ export default defineConfig({
     // The main stylesheet is already inside index.html, so no lazy screen should wait to preload it again.
     modulePreload: { resolveDependencies: (_file, deps) => deps.filter((d) => !/(^|\/)assets\/index-[^/]+\.css$|^\.?\/?index-[^/]+\.css$/.test(d)) },
   },
-  plugins: [inlineMainCss()],
+  plugins: [siteTarget(), inlineMainCss()],
 });

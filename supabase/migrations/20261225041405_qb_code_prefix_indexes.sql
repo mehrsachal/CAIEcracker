@@ -1,0 +1,2 @@
+create index if not exists qb_past_questions_code_pattern_idx on public.qb_past_questions (code text_pattern_ops);
+create index if not exists qb_question_content_code_pattern_idx on public.qb_question_content (code text_pattern_ops) where owner_id is null;

@@ -1,0 +1,60 @@
+# Every change to main: checks, both builds, and a full replay of the database files on a throwaway database.
+# Cloudflare puts main on the test site and Supabase runs its new database files on the test database by themselves.
+name: Check
+on:
+  push: { branches: [main, "hosting-*"] }
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "check-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run host:staging
+      - run: npm run host:live
+      - run: npm run host:main
+      - name: No secret keys in the published files
+        run: |
+          ! grep -rIlE "sk_(live|test)_[A-Za-z0-9]{12,}|whsec_[A-Za-z0-9]{12,}|sb_secret_[A-Za-z0-9_-]{12,}|sk-or-v1-[A-Za-z0-9]|\"role\":\"service_role\"" dist dist-main
+  changed:
+    runs-on: ubuntu-latest
+    outputs: { db: "${{ steps.d.outputs.db }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 50 }
+      - id: d
+        env: { BEFORE: "${{ github.event.before }}" }
+        run: |
+          base=$BEFORE; git cat-file -e "$base^{commit}" 2>/dev/null || base=""
+          if [ -n "$base" ] && git diff --quiet "$base" HEAD -- supabase hosting/db; then echo "db=no" >> "$GITHUB_OUTPUT"; else echo "db=yes" >> "$GITHUB_OUTPUT"; fi
+  database:
+    needs: changed
+    if: needs.changed.outputs.db == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with: { version: 3.8.0 }
+      - name: Files are named so Supabase runs them in order
+        run: |
+          cd supabase/migrations
+          bad=$(ls | grep -vE '^[0-9]{14}_[a-z0-9_]+\.sql$' || true); [ -z "$bad" ] || { echo "::error::Name these like 20270101120000_what_it_does.sql: $bad"; exit 1; }
+          dup=$(ls | cut -c1-14 | sort | uniq -d); [ -z "$dup" ] || { echo "::error::Two files share the time $dup"; exit 1; }
+      - name: Replay every database file from nothing
+        run: |
+          supabase db start > "$RUNNER_TEMP/db.log" 2>&1 || { grep -vE "NOTICE|Applying|Pull|Download" "$RUNNER_TEMP/db.log" | tail -n 25 | sed 's/^/::error::/'; exit 1; }
+          n=$(psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -Atc "select count(*) from supabase_migrations.schema_migrations")
+          jobs=$(psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -Atc "select count(*) from cron.job")
+          echo "::notice::Replayed $n database files, $jobs nightly jobs"
+      - name: Test students and questions load
+        run: |
+          psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -q -f hosting/db/staging-seed.sql > "$RUNNER_TEMP/seed.log" 2>&1 || { tail -n 15 "$RUNNER_TEMP/seed.log" | sed 's/^/::error::/'; exit 1; }
+          echo "::notice::Test data loads"

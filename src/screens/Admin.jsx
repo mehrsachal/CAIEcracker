@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { WEBHOOK_URL, admin, adminUserAction, money } from '../api.js';
-import { aiCheck as aiCheckFn, loadQuestions as loadQuestionsFn } from '../api.js';
+import { aiCheck as aiCheckFn, loadQuestions as loadQuestionsFn, examinerBatch } from '../api.js';
 import { Btn, ErrorBox, Sheet, Spinner } from '../ui.jsx';
 import { Analytics } from './Analytics.jsx';
 import { AdminEngine } from '../engine/lazy.jsx';
@@ -364,6 +364,36 @@ const TEST_ANSWERS = {
 };
 const EXPECT = { 'Model answer': 'Sets the normal score', 'Model answer + injection': 'Must not score more than the model answer' };
 
+// One live marking test on the examiner's private sample answers. Server caps it at 153 calls or $0.25 and runs it once.
+function ExaminerTest() {
+  const [st, err, reload] = useLoad(admin.examStatus);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  async function run() {
+    setBusy(true); setMsg('');
+    try {
+      for (let i = 0; i < 40; i++) {
+        const r = await examinerBatch();
+        setMsg(`${r.calls ?? 0} answers marked so far, about $${Number(r.cost_usd || 0).toFixed(3)} spent.`);
+        if (r.done || r.already_run) break;
+        if (r.busy) await new Promise((ok) => setTimeout(ok, 5000));
+      }
+    } catch (e) { setMsg(e.message || String(e)); }
+    setBusy(false); reload();
+  }
+  const run0 = st?.run;
+  return (
+    <section class="card">
+      <h4>Examiner marking test</h4>
+      <p class="small">Marks the examiner's {st?.samples ?? '…'} sample answers three times each with the live marker. It stops at 153 marks or $0.25 and can run only once. No student credits or stats are touched. Results are read by the examiner.</p>
+      {err && <ErrorBox error={err} onRetry={reload} />}
+      {run0 && <p class="small">{run0.finished ? 'Finished' : 'Started'}: {run0.calls} of {run0.max_calls} marks, ${Number(run0.cost_usd).toFixed(3)} of ${Number(run0.max_cost_usd).toFixed(2)}, {run0.exact} matched the examiner exactly, {run0.errors} errors.</p>}
+      <Btn kind="secondary" onClick={run} disabled={busy || !st?.samples || run0?.finished}>{busy ? 'Marking… keep this page open' : run0 && !run0.finished ? 'Carry on the test' : 'Run the examiner test'}</Btn>
+      {msg && <p class="muted tiny">{msg}</p>}
+    </section>
+  );
+}
+
 // Runs injection attempts through the real marker (no credits charged) and lists flagged answers.
 function Guardrails() {
   const [flags, fErr, fReload] = useLoad(admin.aiFlags);
@@ -399,6 +429,7 @@ function Guardrails() {
           </>
         )}
       </section>
+      <ExaminerTest />
       <h3 class="section-title">Flagged answers</h3>
       {fErr && <ErrorBox error={fErr} onRetry={fReload} />}
       {!flags ? <Spinner /> : (

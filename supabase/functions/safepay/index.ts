@@ -1,7 +1,7 @@
 // Safepay checkout for students in Pakistan (rupee credit packs).
 // Credits are added only after this function asks Safepay itself whether the payment went through,
 // so a forged return link or form post cannot add credits.
-import { db, corsHeaders, fail, getUser, json, readJson, secret, setting } from './shared.ts';
+import { appUrl, db, corsHeaders, fail, getUser, json, readJson, secret, setting } from './shared.ts';
 
 const HOSTS = {
   sandbox: { api: 'https://sandbox.api.getsafepay.com', checkout: 'https://sandbox.api.getsafepay.com/components' },
@@ -12,10 +12,6 @@ const FN_URL = `${Deno.env.get('SUPABASE_URL')}/functions/v1/safepay`;
 async function env() {
   const e = String((await setting('safepay_env')) || 'sandbox');
   return e === 'production' ? 'production' : 'sandbox';
-}
-async function appUrl() {
-  const u = String((await setting('app_url')) || 'https://mehrsachal.github.io/CAIEcracker/');
-  return u.endsWith('/') ? u : u + '/';
 }
 
 /** Asks Safepay whether this tracker was paid, and how much it reports. */

@@ -12,8 +12,8 @@ update pp_profiles set school_year = 12, level = 'O', subjects = '{9702}', onboa
 insert into qb_subjects(code, name, access) values ('9702', 'Physics', 'all') on conflict (code) do nothing;
 insert into qb_topics(id, subject_code, code, parent_id, title, sort) values
  (9001,'9702','1',null,'Physical quantities',1),(9002,'9702','1.1',9001,'SI units',1),(9003,'9702','1.2',9001,'Errors',2);
-insert into qb_papers(id, subject_code, component, variant, session, year, paper_code, cie_code, total_marks) values
- (9001,'9702',1,2,'s',2024,'9702_s24_qp_12','9702/12/M/J/24',40);
+insert into qb_papers(id, subject_code, component, variant, session, year, paper_code, total_marks) values
+ (9001,'9702',1,2,'s',2024,'9702_s24_qp_12',40);
 insert into qb_past_questions(id, paper_id, question_no, marks, topic_id, difficulty, subject_code, session, year, component, variant, code)
 select 90000 + g, 9001, g::text, 1, case when g % 2 = 0 then 9002 else 9003 end, 1 + g % 3, '9702','s',2024,1,2,'P'||g from generate_series(1,20) g;
 insert into qb_question_content(past_question_id, code, answer_type, stem_blocks, correct_answer, marks)
@@ -222,3 +222,31 @@ select pg_temp.ok((srv_reverse_payment('pi_smoke_founder', null, 1, 'refund:smok
 select pg_temp.ok((select balance from pp_wallets where user_id = 'aaaaaaaa-0000-0000-0000-0000000000a1') = (select v::int from r where k = 'bal_before') - 80, 'Refund: credits and bonus both reversed');
 select pg_temp.ok((srv_reverse_payment('pi_smoke_founder', null, 1, 'refund:smoke', 'refunded')->>'bonus_taken')::int = 0
   or (select balance from pp_wallets where user_id = 'aaaaaaaa-0000-0000-0000-0000000000a1') = (select v::int from r where k = 'bal_before') - 80, 'Refund: a repeated webhook takes nothing twice');
+-- Examiner test (J01): admin only, one run, counted before spending, hard stop, private tables.
+insert into pp_examiner_samples(past_question_id, code, max_marks, answer_no, kind, answer_text, expect)
+select 1, 'smoke', 2, g, 'full', 'answer ' || g, 1 from generate_series(1, 4) g;
+select pg_temp.fails($q$select srv_exam_batch('aaaaaaaa-0000-0000-0000-0000000000a1', 5)$q$, 'Only admins', 'Examiner: a student can''t start the test');
+insert into r values ('ex_admin', to_jsonb((select user_id::text from pp_admins limit 1)));
+select pg_temp.ok(jsonb_array_length(srv_exam_batch((select (v#>>'{}')::uuid from r where k = 'ex_admin'), 5)->'items') = 2, 'Examiner: batches hold at most 2');
+update pp_examiner_runs set max_calls = 3, locked_until = null;
+select pg_temp.ok(srv_exam_reserve((select max(id) from pp_examiner_runs), s.id, 1), 'Examiner: reserve ' || s.answer_no) from pp_examiner_samples s where s.answer_no <= 3;
+select pg_temp.ok((select calls from pp_examiner_runs order by id desc limit 1) = 3 and (select cost_usd from pp_examiner_runs order by id desc limit 1) = 0.03, 'Examiner: calls and estimate counted before spending');
+select pg_temp.ok(not srv_exam_reserve((select max(id) from pp_examiner_runs), (select id from pp_examiner_samples where answer_no = 4), 1), 'Examiner: no reserve past the call cap');
+select srv_exam_save((select max(id) from pp_examiner_runs), (select id from pp_examiner_samples where answer_no = 1), 1, '{"marks_awarded":1,"cost_usd":0.002}');
+select srv_exam_save((select max(id) from pp_examiner_runs), (select id from pp_examiner_samples where answer_no = 2), 1, '{"marks_awarded":1,"input_tokens":1000,"output_tokens":1000}');
+select srv_exam_save((select max(id) from pp_examiner_runs), (select id from pp_examiner_samples where answer_no = 3), 1, '{"error":"timeout"}');
+select pg_temp.ok((select cost_usd from pp_examiner_runs order by id desc limit 1) = 0.002 + 0.0012 + 0.01, 'Examiner: real cost, token price doubled, estimate kept on error');
+select srv_exam_save((select max(id) from pp_examiner_runs), (select id from pp_examiner_samples where answer_no = 1), 1, '{"marks_awarded":1,"cost_usd":0.5}');
+select pg_temp.ok((select cost_usd from pp_examiner_runs order by id desc limit 1) = 0.0132, 'Examiner: a repeated save changes nothing');
+update pp_examiner_runs set locked_until = null;
+select pg_temp.ok((srv_exam_batch((select (v#>>'{}')::uuid from r where k = 'ex_admin'), 5)->>'done')::boolean, 'Examiner: finished run can''t start again');
+update pp_examiner_runs set finished_at = null, max_calls = 153, max_cost_usd = 0.02, locked_until = null;
+select pg_temp.ok(not srv_exam_reserve((select max(id) from pp_examiner_runs), (select id from pp_examiner_samples where answer_no = 4), 1), 'Examiner: no reserve past the dollar cap');
+set role authenticated;
+select pg_temp.fails($q$select srv_exam_reserve(1, 1, 1)$q$, '', 'Examiner: students can''t reserve calls');
+select pg_temp.fails($q$select * from pp_examiner_samples$q$, '', 'Examiner: sample answers are private');
+select pg_temp.fails($q$select admin_exam_status()$q$, '', 'Examiner: status is admin only');
+reset role;
+-- J02: free daily limit is 100, and the quota says when it resets.
+select pg_temp.ok(pp__setting_int('scan_limit_free', 0) = 100, 'Limit: free students get 100 questions a day');
+select pg_temp.ok(pp__scan_limit('aaaaaaaa-0000-0000-0000-0000000000a1') >= 100, 'Limit: a free student''s limit is 100');

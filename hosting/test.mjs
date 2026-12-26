@@ -1,0 +1,24 @@
+// Checks for the hosting parts: the staging lock, safe update moments and the Android version prompt.
+import { JSDOM } from 'jsdom';
+import gate from './staging/gate.js';
+let fails = 0; const ok = (c, n) => { if (c) console.log('ok', n); else { fails++; console.log('FAIL', n); } };
+const env = { STAGING_PASSWORD: 'a-long-test-word', ASSETS: { fetch: async () => new Response('app') } };
+const get = (path, cookie, e = env) => gate.fetch(new Request(`https://s.test${path}`, { headers: cookie ? { Cookie: cookie } : {} }), e);
+const post = (p, e = env) => { const body = new URLSearchParams({ p }).toString(); return gate.fetch(new Request('https://s.test/__gate', { method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': String(body.length) } }), e); };
+ok((await get('/')).status === 401 && (await get('/assets/x.js')).status === 401, 'staging asks for the password on every path');
+ok((await get('/', '', { ...env, STAGING_PASSWORD: '' })).status === 401 && (await post('', { ...env, STAGING_PASSWORD: '' })).status === 401, 'no password set means nobody gets in');
+ok((await post('wrong')).status === 401, 'wrong password refused');
+const r = await post('a-long-test-word'); const c = (r.headers.get('set-cookie') || '').split(';')[0];
+ok(r.status === 303 && /HttpOnly; Secure; SameSite=Lax/.test(r.headers.get('set-cookie')), 'right password sets a safe cookie');
+ok(await (await get('/', c)).text() === 'app', 'the cookie opens the site');
+ok((await get('/', c.replace(/=(\d)/, (_, d) => `=${(+d + 1) % 10}`))).status === 401 && (await get('/', c, { ...env, STAGING_PASSWORD: 'another-long-word' })).status === 401, 'a changed cookie or a new password locks it again');
+const { safeToReload, apkTooOld, rememberApk } = await import('../src/update.js');
+const d = (h) => new JSDOM(`<div class="app"><main>${h}</main></div>`).window.document;
+ok(safeToReload(d('<p>Home</p>'), '#/home') && safeToReload(d(''), ''), 'updates load on a quiet main tab');
+ok(!safeToReload(d('<div class="player"></div>'), '#/home') && !safeToReload(d('<div class="screen drill-player"></div>'), '#/practice') && !safeToReload(d('<div class="duel-q"></div>'), '#/friends'), 'never during a quiz, drill or duel');
+ok(!safeToReload(d(''), '#/store') && !safeToReload(d(''), '#/admin') && !safeToReload(d(''), '#/duel/3'), 'never while paying, in Admin or in a duel link');
+ok(!safeToReload(d('<div role="dialog"></div>'), '#/home') && !safeToReload(new JSDOM('<div class="player"></div>').window.document, '#/home'), 'never over an open sheet or a full-screen quiz');
+const typed = d('<input>'); typed.querySelector('input').value = 'x'; ok(!safeToReload(typed, '#/me'), 'never over something typed');
+ok(apkTooOld(3, { min_version: 5 }) && !apkTooOld(5, { min_version: 5 }) && !apkTooOld(0, { min_version: 5 }) && !apkTooOld(3, {}), 'the app prompt shows only for an APK that must be replaced');
+ok(rememberApk('?apk=12') === 12 && rememberApk('?src=x') === 0, 'the APK version is read from the start address');
+if (fails) { console.error(`${fails} hosting check(s) failed`); process.exit(1); } console.log('HOSTING ALL GOOD');
