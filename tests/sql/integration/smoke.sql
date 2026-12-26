@@ -173,3 +173,28 @@ update pp_settings set value = 'false' where key = 'study_aids_enabled';
 set role authenticated;
 select pg_temp.ok(not coalesce(app_question_extras(array[90001])->'90001' ?| array['keywords', 'hints'], false), 'C10 switching off hides keywords and hints at once');
 reset role;
+
+-- marketing (H01/H02)
+reset role;
+select pg_temp.ok((select value from pp_settings where key = 'reward_monthly_cap') = '30', 'Plan: free cap is 30 a month');
+select pg_temp.ok(exists (select 1 from pp_mk_scheduled where key = 'reward_monthly_cap' and apply_on = date '2027-04-01' and value = '15'), 'Plan: cap drops to 15 on 1 April');
+select pg_temp.ok((select value from pp_settings where key = 'signup_credits') = '3', 'Plan: sign-up credits wait for CAPTCHA');
+select pg_temp.ok(pp__reward_outside_cap('invite:x') and pp__reward_outside_cap('streak:100:2027-01-01') and not pp__reward_outside_cap('streak:30:2027-01-01') and not pp__reward_outside_cap('daily_goal:x'), 'Plan: only invite and 100-day streak rewards sit outside the cap');
+set role anon;
+select pg_temp.ok(jsonb_typeof(app_marketing('landing', 'android')->'banners') = 'array', 'Marketing: anon reads banners');
+select pg_temp.ok(app_marketing('landing', 'android')->>'android_app_source' = 'apk', 'Marketing: APK mode by default');
+select pg_temp.ok(app_marketing('evil', 'android')->'banners' = '[]'::jsonb, 'Marketing: unknown page gets nothing');
+select app_mk_track('[{"kind":"impression","page":"landing","device":"android"},{"kind":"steal","page":"landing","device":"android"},{"kind":"click","page":"landing","device":"android","banner_id":"999999"}]');
+select pg_temp.fails($q$select admin_marketing()$q$, '', 'Marketing: anon can''t open the admin panel');
+select pg_temp.fails($q$select app_mk_attribute(null, 'x')$q$, '', 'Marketing: anon can''t write attribution');
+reset role;
+select pg_temp.ok((select coalesce(sum(n), 0) from pp_mk_daily) = 1, 'Marketing: only the valid event was counted');
+select pg_temp.as_user('cccccccc-0000-0000-0000-0000000000e5');
+set role authenticated;
+select pg_temp.fails($q$select admin_mk_set_setting('android_app_source', '"play"')$q$, 'Google Play link', 'Marketing: Play mode needs a Play link first');
+select pg_temp.fails($q$select admin_mk_set_setting('android_play_url', '"https://evil.example/app.apk"')$q$, 'Google Play link', 'Marketing: only Play Store links');
+select pg_temp.ok(admin_mk_set_setting('android_play_url', '"https://play.google.com/store/apps/details?id=com.caiecracker.app"')->'settings'->>'android_play_url' like 'https://play.google.com/%', 'Marketing: Play link saves');
+select pg_temp.ok(admin_mk_set_setting('android_app_source', '"play"')->'settings'->>'android_app_source' = 'play', 'Marketing: switch to Play');
+select pg_temp.fails($q$select admin_mk_save_banner('{"name":"x","title":"Hi there","cta_kind":"page","cta_target":"https://evil.example","starts_at":"2027-01-01","ends_at":"2027-01-02"}')$q$, '', 'Marketing: banner buttons only go to app pages');
+select pg_temp.ok(jsonb_array_length(admin_mk_analytics(null, null)->'by_banner') >= 1, 'Marketing: analytics answer');
+reset role;
