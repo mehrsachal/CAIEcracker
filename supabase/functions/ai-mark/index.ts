@@ -268,7 +268,8 @@ Deno.serve(async (req) => {
   try {
     const r = await callModel({ q, ms, marksMax: Number(marks_max), model, fallback, effort, answer, photos, apiKey });
     usedModel = r.usedModel; inTok = r.inTok; outTok = r.outTok;
-    if (r.cost != null) console.log('ai-mark cost', check_id, usedModel, r.cost);
+    // Exact cost per check for the Admin planner (OpenRouter's usage reply).
+    if (r.cost != null) await db.rpc('srv_ai_cost', { p_kind: 'check', p_id: check_id, p_cost: r.cost }).then(() => {}, () => {});
     const chk = checkResult(r.parsed, { typed: answer, maxMarks: Number(marks_max), hasPhoto: photos.length > 0 });
     if (chk.flags.length) await logFlag(user.id, pq, check_id, chk.removed ? 'unsupported_marks' : 'injection', { flags: chk.flags, status: chk.status, typed: answer.slice(0, 500), read: chk.transcription.slice(0, 500) });
 
@@ -333,6 +334,7 @@ async function recheck(req: Request, user: { id: string }, body: any): Promise<R
     const fallback = String((await setting('ai_fallback_model')) || '');
     const r = await callModel({ q, ms, marksMax: Number(b.marks_max), model, fallback, effort: String(b.effort || 'high'), answer, photos: [], apiKey });
     usedModel = r.usedModel; inTok = r.inTok; outTok = r.outTok;
+    if (r.cost != null) await db.rpc('srv_ai_cost', { p_kind: 'check', p_id: b.check_id, p_cost: r.cost }).then(() => {}, () => {});
     const chk = checkResult(r.parsed, { typed: answer, maxMarks: Number(b.marks_max), hasPhoto: false });
     if (chk.flags.length) await logFlag(user.id, b.past_question_id, b.check_id, chk.removed ? 'unsupported_marks' : 'injection', { flags: chk.flags, status: chk.status, recheck: true });
     if (chk.refused) {

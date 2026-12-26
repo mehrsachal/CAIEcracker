@@ -91,6 +91,7 @@ export async function handleHelp(req: Request, user: { id: string }, body: any, 
     if (fallback && fallback !== model) payload.models = [model, fallback];
     const r = await callOpenRouter(payload, apiKey, 60_000);
     usedModel = r.usedModel; inTok = r.inTok; outTok = r.outTok;
+    if (r.cost != null) await db.rpc('srv_ai_cost', { p_kind: 'help', p_id: b.log_id, p_cost: r.cost }).then(() => {}, () => {});
     const out = cleanHelp(r.content, { sources: [partText(q)] });
     if (out.flags.length) console.log('ai-help flags', b.log_id, out.flags.join(','));
     const fin = await db.rpc('srv_help_finish', { p_log: b.log_id, p_ok: !!out.text, p_body: out.text || null, p_model: usedModel, p_in: inTok, p_out: outTok, p_error: out.text ? null : out.flags.join(',') });

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { WEBHOOK_URL, admin, adminUserAction, money } from '../api.js';
+import { WEBHOOK_URL, admin, adminUserAction, money, sb } from '../api.js';
 import { aiCheck as aiCheckFn, loadQuestions as loadQuestionsFn, examinerBatch } from '../api.js';
 import { Btn, ErrorBox, Sheet, Spinner } from '../ui.jsx';
 import { Analytics } from './Analytics.jsx';
@@ -22,6 +22,8 @@ const TABS = [
   { id: 'arena', label: 'Arena and bots' },
   { id: 'schools', label: 'Schools and drills' },
   { id: 'marketing', label: 'Marketing' },
+  { id: 'planner', label: 'Planner' },
+  { id: 'system', label: 'System' },
   { id: 'settings', label: 'Settings' },
 ];
 
@@ -49,6 +51,7 @@ export function Admin({ me }) {
         {TABS.map((t) => <button class={`chip ${tab === t.id ? 'on' : ''}`} onClick={() => setTab(t.id)}>{t.label}{t.id === 'support' && supN > 0 ? ` (${supN})` : ''}</button>)}
       </div>
       {tab === 'overview' && (sup?.safety_unseen || sup?.urgent_unseen || sup?.overdue) ? <LazySupport alert counts={sup} onOpen={() => setTab('support')} /> : null}
+      {tab === 'overview' && <AdminWarnings onOpen={setTab} />}
       {tab === 'overview' && <Analytics />}
       {tab === 'support' && <LazySupport counts={sup} onCounts={setSup} />}
       {tab === 'access' && <PapersAccess />}
@@ -63,7 +66,33 @@ export function Admin({ me }) {
       {tab === 'arena' && <AdminArena />}
       {tab === 'schools' && <LazySchools />}
       {tab === 'marketing' && <LazyMarketing />}
+      {tab === 'planner' && <LazyTab load={() => import('./AdminPlanner.jsx')} name="AdminPlanner" />}
+      {tab === 'system' && <LazyTab load={() => import('./AdminSystem.jsx')} name="AdminSystem" />}
     </div>
+  );
+}
+
+// Any Admin section loaded only when its tab opens.
+const lazyMods = {};
+function LazyTab({ load, name, ...props }) {
+  const [, force] = useState(0);
+  const [error, setError] = useState(null);
+  useEffect(() => { if (!lazyMods[name]) load().then((m) => { lazyMods[name] = m[name]; force((n) => n + 1); }).catch(setError); }, [name]);
+  if (error) return <ErrorBox error={new Error('This section could not load. Reload the app.')} />;
+  const C = lazyMods[name];
+  return C ? <C {...props} /> : <Spinner />;
+}
+
+// Limits close to full and other things that need the admin, on the first Admin page (planner warnings).
+function AdminWarnings({ onOpen }) {
+  const [w, setW] = useState(null);
+  useEffect(() => { sb.rpc('admin_warnings').then(({ data }) => setW(data || [])).catch(() => {}); }, []);
+  if (!w?.length) return null;
+  return (
+    <section class="card admin-warnings" role="status">
+      {w.map((x) => <p class={`pl-warn ${x.level}`}>{x.text}</p>)}
+      <Btn kind="secondary" onClick={() => onOpen('planner')}>Open the planner</Btn>
+    </section>
   );
 }
 
