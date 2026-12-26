@@ -246,3 +246,4 @@ sb.functions = { invoke: async (name, { body }) => { schoolsMock.invokes.push([n
 
 admin.signinSettings = async () => ({ google_signin: globalThis.__google === true });
 admin.setSigninSetting = async (k, v) => { signinCalls.push([k, v]); globalThis.__google = v; return { google_signin: v }; };
+export const examinerBatch = async () => ({ done: true, calls: 0, cost_usd: 0 });
