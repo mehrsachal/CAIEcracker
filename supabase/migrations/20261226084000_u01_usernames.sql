@@ -209,7 +209,7 @@ update public.pp_support_articles set body = replace(body,
   'You can change your username once every 30 days and your school 30 days after the last change.',
   'You choose a username when you sign up. Your first change is free. After that, each change costs credits, and you can change it at most once a day. Your school can be changed 30 days after the last change.')
 where slug = 'username';
-update public.pp_support_articles set body = body || ' We ask your age range (not your birth date) at sign-up to set safer defaults for younger students. Only you see it. You can change it once, then again 30 days after the last change.'
+update public.pp_support_articles set body = body || ' We ask your age range (not your birth date) at sign-up to set safer defaults for younger students. Only you see it. You can move to a younger range at any time; a change to an older range can be made once, then again 30 days after the last one.'
 where slug = 'username' and body not like '%age range%';
 
 -- ---------- Age range (Sachal 26 Dec, "Ask age range and school year") ----------
@@ -244,8 +244,9 @@ begin
   perform pp__setup_user(uid, null);
   select * into p from pp_profiles where user_id = uid for update;
   if p.age_range is not distinct from p_range then return jsonb_build_object('ok', true); end if;
-  -- The first answer and one change are free; after that, 30 days between changes (Sachal 26 Dec: keep it simple).
-  if p.age_range is not null then
+  -- The first answer is free. A change to a younger range takes effect at once; a change to an older range is
+  -- allowed once, then 30 days after the last one, so it can't be switched back and forth (security, 26 Dec).
+  if p.age_range is not null and pp__age_rank(p_range) > pp__age_rank(p.age_range) then
     if p.age_range_changed_at > now() - interval '30 days' then
       raise exception 'You can change your age range again 30 days after the last change.';
     end if;
@@ -283,11 +284,13 @@ create table if not exists public.pp_rate_anon (key text primary key, window_sta
 alter table public.pp_rate_anon enable row level security;
 revoke all on public.pp_rate_anon from anon, authenticated;
 
--- Before sign-up: who invited them, by username only. Limited per connection, so codes can't be fished for names.
+-- Before sign-up: who invited them, by username only. Limited per connection (the last forwarded address, which the
+-- proxy adds), so codes can't be fished for names. It says nothing about other kinds of code (security, 26 Dec).
 create or replace function public.app_invite_preview(p_code text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare c text := upper(btrim(coalesce(p_code, ''))); t pp_profiles; n int;
-  k text := 'invite:' || md5(coalesce(split_part(coalesce((current_setting('request.headers', true))::jsonb ->> 'x-forwarded-for', ''), ',', 1), 'none'));
+  xff text := coalesce((current_setting('request.headers', true))::jsonb ->> 'x-forwarded-for', '');
+  k text := 'invite:' || md5(coalesce(nullif(btrim((regexp_split_to_array(xff, ','))[cardinality(regexp_split_to_array(xff, ','))]), ''), 'none'));
 begin
   insert into pp_rate_anon as r (key, window_start, n) values (k, now(), 1)
   on conflict (key) do update set n = case when r.window_start < now() - interval '1 hour' then 1 else r.n + 1 end,
@@ -299,8 +302,6 @@ begin
   if t.user_id is not null then
     return jsonb_build_object('ok', true, 'by', t.username, 'credits', coalesce((pp__rule(array['invite', 'invitee']) #>> '{}')::int, 5));
   end if;
-  if exists (select 1 from pp_vouchers where code = c) then return jsonb_build_object('ok', false, 'reason', 'voucher'); end if;
-  if exists (select 1 from pp_class_codes where code = c) then return jsonb_build_object('ok', false, 'reason', 'class'); end if;
   return jsonb_build_object('ok', false, 'reason', 'bad_code');
 end $$;
 revoke execute on function public.app_invite_preview(text) from public;

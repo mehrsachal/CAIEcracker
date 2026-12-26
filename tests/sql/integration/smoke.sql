@@ -564,7 +564,10 @@ select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e1');
 set role authenticated;
 select app_set_age_range('na');
 select pg_temp.ok((select under16 from pp_profiles where user_id = 'eeeeeeee-0000-0000-0000-0000000000e1'), 'U01 prefer not to say counts as under 16');
-select pg_temp.fails($q$select app_set_age_range('16_17')$q$, '30 days', 'U01 after one free change, 30 days between changes');
+select app_set_age_range('16_17');
+select app_set_age_range('na');
+select pg_temp.ok((select age_range from pp_profiles where user_id = 'eeeeeeee-0000-0000-0000-0000000000e1') = 'na', 'U01 a younger range takes effect at once');
+select pg_temp.fails($q$select app_set_age_range('16_17')$q$, '30 days', 'U01 an older range waits 30 days after the last raise');
 select pg_temp.fails($q$update pp_profiles set age_range = '18_plus' where user_id = 'eeeeeeee-0000-0000-0000-0000000000e1'$q$, '', 'U01 students can''t set the age range directly');
 -- Referral codes
 select pg_temp.ok((app_claim_invite('SHARE42')->>'ok')::boolean and app_claim_invite('SHARE42')->>'reason' = 'already', 'U01 a referral code counts once');
@@ -575,6 +578,10 @@ select pg_temp.ok(app_claim_invite((select invite_code from pp_profiles where us
 set role anon;
 select pg_temp.ok((app_invite_preview('SHARE42')->>'ok')::boolean and app_invite_preview('SHARE42') ? 'by' and not (app_invite_preview('SHARE42') ? 'user_id'), 'U01 before sign-up the code shows only the inviter''s username');
 select pg_temp.ok(app_invite_preview('NOSUCHCODE')->>'reason' = 'bad_code', 'U01 an unknown code gets a kind no');
+reset role;
+insert into pp_vouchers(code, kind, amount) values ('VOUCHER99', 'credits', 5) on conflict do nothing;
+set role anon;
+select pg_temp.ok(app_invite_preview('VOUCHER99')->>'reason' = 'bad_code', 'U01 before sign-up a voucher code looks like any other wrong code');
 select app_invite_preview('X1') from generate_series(1, 20);
 select pg_temp.ok(app_invite_preview('SHARE42')->>'reason' = 'slow', 'U01 guesses are limited per connection');
 reset role;

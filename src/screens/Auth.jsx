@@ -11,9 +11,7 @@ function takeTyped() { const t = typed || {}; typed = null; return t; }
 // Referral code on sign-up (ledger 65): closed unless they came from an invite link, which fills it in. It never
 // blocks the sign-up; the code is saved on the device and claimed after the email is confirmed or Google signs them in.
 const REF_WHY = {
-  bad_code: "We couldn't find that code. Check it with your friend, or carry on without it.",
-  voucher: "That's a voucher code. Add it in Credits once you're signed in.",
-  class: "That's a class code for joining a class, not a referral code.",
+  bad_code: "That isn't an invite code we know. Check it with your friend, or carry on without it. Voucher codes go in Credits once you're signed in.",
   slow: 'Too many tries from here. You can add a code in Credits later.',
 };
 const savedInvite = () => { try { return localStorage.getItem('cc.invite') || ''; } catch (_) { return ''; } };
