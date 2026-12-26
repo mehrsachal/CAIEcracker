@@ -429,3 +429,42 @@ html[data-motion="off"] .tab.on .tab-icon, html[data-motion="off"] .sheet { anim
 .quest .bar i { display: block; height: 100%; border-radius: 999px; background: #F5B800; transition: width .3s ease-out; }
 .quest.done .bar i { background: #22B573; }
 .chest-btn { margin-top: 12px; }
+
+/* ---------- Laptop and tablet (spec 11 section 16) ---------- */
+/* Tablet and small laptop: an icon rail with small words on the left instead of the bottom bar. */
+@media (min-width: 700px) and (max-width: 1023px) {
+  .app { padding-left: 84px; padding-bottom: 0; }
+  .tabs { position: fixed; top: 0; bottom: 0; left: 0; right: auto; width: 84px; height: auto; flex-direction: column; justify-content: flex-start; gap: 6px; padding: 14px 6px; border-top: 0; border-right: 1px solid var(--line); }
+  .tab { flex: none; min-height: 64px; }
+  .tab.centre .tab-icon { width: 56px; height: 30px; margin: 0; border: 0; box-shadow: none; }
+  .two-pane .pane-side { display: none; }
+  .subj-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+/* Two panes: Compete (board on the right), Friends (People on the right), Learn (Today, Quests). */
+@media (min-width: 1024px) {
+  .two-pane { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(320px, 1fr); gap: 0 24px; align-items: start; }
+  .two-pane .pane-side { position: sticky; top: 16px; max-height: calc(100dvh - 32px); overflow: auto; }
+  .pane-title { margin: 6px 0 10px; }
+  .home.learn-wide { grid-template-columns: minmax(0, 6fr) minmax(0, 4fr) minmax(0, 4fr); }
+  .home-quests-col { min-width: 0; }
+  /* Profile: header, actions and numbers on the left; medals, grid and subjects on the right. */
+  .profile2 { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 0 28px; align-items: start; }
+  .profile2 > .p2-head, .profile2 > .p2-bio, .profile2 > .p2-btns, .profile2 > .btn, .profile2 > .icon-row, .profile2 > .p2-nums { grid-column: 1; }
+  .profile2 > .p2-medals, .profile2 > .p2-sec { grid-column: 2; }
+  .profile2 > .p2-medals { grid-row: 1; margin-top: 8px; }
+  .profile2 .subj-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  /* Settings in two columns. */
+  .settings-hub { columns: 2; column-gap: 24px; }
+  .settings-hub .set-group, .settings-hub .set-search { break-inside: avoid; }
+  .settings-hub .set-search { column-span: all; }
+  /* Question screen: the page large on the left, the answers on the right. */
+  .qcard { display: grid; grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr); gap: 0 24px; align-items: start; }
+  .qcard > .qmeta, .qcard > .zoom-hint { grid-column: 1 / -1; }
+  .qcard > .paper-sheet { grid-column: 1; }
+  .qcard > .qanswer { grid-column: 2; position: sticky; top: 12px; }
+  .player-body.split .qcard { display: block; }
+  /* Hover and focus. */
+  .set-row:hover, .quest:hover, .kudo:hover, .icon-tile:hover span, .mode-tile:hover, .story:hover .story-ring { filter: brightness(.97); }
+}
+:focus-visible { outline: 3px solid var(--blue, #2F7CF6); outline-offset: 2px; }
+@media (min-width: 1440px) { .app main { max-width: 1280px; margin: 0 auto; } }

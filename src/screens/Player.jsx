@@ -211,9 +211,11 @@ function QuestionCard({ q, value, onChange, locked, deferred, follows, extras, p
         <Blocks blocks={q.stem_blocks} class="stem" />
       </div>
       {isScan(q) && <p class="zoom-hint">Tap the page to zoom in. Pinch to zoom further.</p>}
-      <AnswerInput q={q} value={value} onChange={onChange} locked={locked} deferred={deferred} />
-      {practice && !locked && isWritten(q) && <KeywordBingo keywords={ex.keywords} text={value?.text} />}
-      {practice && !locked && <HintLadder hints={ex.hints} used={Number(value?.hints) || 0} onUse={(n) => onChange({ ...(value || {}), hints: n })} />}
+      <div class="qanswer">
+        <AnswerInput q={q} value={value} onChange={onChange} locked={locked} deferred={deferred} />
+        {practice && !locked && isWritten(q) && <KeywordBingo keywords={ex.keywords} text={value?.text} />}
+        {practice && !locked && <HintLadder hints={ex.hints} used={Number(value?.hints) || 0} onUse={(n) => onChange({ ...(value || {}), hints: n })} />}
+      </div>
     </div>
   );
 }

@@ -10,6 +10,7 @@ import { track } from '../shell/events.js';
 import { NUDGE_EVENT, StudyPlanBody, TODAY_SET } from '../shell/slots.jsx';
 import { SubTabs, lastSub } from '../shell/SubTabs.jsx';
 import { lazyScreen } from '../shell/lazy.jsx';
+import { useLayout } from '../shell/useLayout.js';
 
 // Learn sub-tabs (spec 11 section 11): Today and Quests; the learning path joins them in the next release.
 const QuestsPane = lazyScreen(() => import('./Quests.jsx'), 'Quests', 'list');
@@ -79,6 +80,7 @@ export function Home({ me, profile, stats, subject, resumable, home, onStart, on
   const [qn, setQn] = useState(null); // quests done today, for the chest on the Today card
   useEffect(() => { import('./Quests.jsx').then((m) => m.loadQuests()).then((q) => setQn({ done: (q.quests || []).filter((x) => x.done).length, n: (q.quests || []).length, claimed: q.claimed })).catch(() => {}); }, [view]);
   const [planOpen, setPlanOpen] = useState(false);
+  const wide = useLayout() === 'laptop';
   const [setError, setSetError] = useState(null);
   const [nudgeGone, setNudgeGone] = useState(false);
   useEffect(() => { track('home_view'); }, []);
@@ -162,10 +164,10 @@ export function Home({ me, profile, stats, subject, resumable, home, onStart, on
       { id: 'quests', label: 'Quests', icon: 'badge', count: qn && !qn.claimed && qn.done === qn.n && qn.n > 0 ? '!' : 0 },
     ]} />
   );
-  if (view === 'quests') return <div class="screen home-quests">{tabs}<QuestsPane refreshMe={refreshMe} /></div>;
+  if (view === 'quests' && !wide) return <div class="screen home-quests">{tabs}<QuestsPane refreshMe={refreshMe} /></div>;
   return (
-    <div class="screen home">
-      {tabs}
+    <div class={`screen home ${wide ? 'learn-wide' : ''}`}>
+      {!wide && tabs}
       <div class="home-main">
         <p class="greet">{greeting()}{name ? `, ${name}` : ''}</p>
         <section class="card today-card">
@@ -212,6 +214,7 @@ export function Home({ me, profile, stats, subject, resumable, home, onStart, on
         )}
       </div>
 
+      {wide && <div class="home-quests-col"><QuestsPane refreshMe={refreshMe} /></div>}
       <div class="home-side">
         {nudge && (
           <NudgeCard text={nudge.text} action={nudge.action} tone={nudge.tone || 'brand'}

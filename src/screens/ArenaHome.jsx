@@ -10,6 +10,7 @@ import { arenaCounts, duelInvites, loadBoss, loadChallenges, myDuels } from '../
 import { leaderboard } from '../api/social.js';
 import { Blot, Edge } from '../mascots.jsx';
 import { SubTabs, lastSub } from '../shell/SubTabs.jsx';
+import { useLayout } from '../shell/useLayout.js';
 import { RematchBox } from './arena-ui.jsx';
 import { DuelCreateSheet } from './Duel.jsx';
 import { BossCard, BossSheet, ChallengeRow, DuelRow } from './Compete.jsx';
@@ -32,6 +33,7 @@ export function ArenaHome({ subject, go, subpage = '' }) {
   const [error, setError] = useState(null);
   const [sheet, setSheet] = useState(null); // 'duel' | 'rematch' | 'bot'
   const [bossOpen, setBossOpen] = useState(null);
+  const wide = useLayout() === 'laptop';
 
   const load = () => {
     setError(null);
@@ -56,12 +58,27 @@ export function ArenaHome({ subject, go, subpage = '' }) {
     { id: 'duels', label: 'Duels', icon: 'zap', count: invites.length || null },
     { id: 'boss', label: 'Boss', icon: 'target', count: bossWaiting ? '!' : null },
   ];
+  const shown = wide && sub === 'board' ? 'arena' : sub;
+  const boardCard = () => (
+        <section class="s-card league-card">
+          <div class="league-h">
+            <svg class="shield" viewBox="0 0 44 48" aria-hidden="true"><path d="M22 2 40 8v14c0 12-8 20-18 24C12 42 4 34 4 22V8Z" fill="var(--pencil, #FFC93C)" /><path d="M22 12l3 7 7 .6-5.4 4.6 1.7 7L22 27.4 15.7 31.2l1.7-7L12 19.6l7-.6Z" fill="#fff" /></svg>
+            <div class="grow"><b>{scope === 'league' ? 'Your group this week' : scope === 'friends' ? 'Friends this week' : 'Your school this week'}</b>
+              <small>{meta ? `${meta.short} · ` : ''}{daysToMonday()} {daysToMonday() === 1 ? 'day' : 'days'} left</small></div>
+          </div>
+          <div class="seg">{[['league', 'My group'], ['friends', 'Friends'], ['school', 'School']].map(([id, l]) => <button class={scope === id ? 'on' : ''} aria-pressed={scope === id} onClick={() => setScope(id)}>{l}</button>)}</div>
+          {!board ? <Spinner /> : <Board board={board} onNeedSchool={() => go('me/settings')} />}
+          {board?.note && <p class="small muted">{board.note}</p>}
+          <p class="small muted">Counts auto-marked and AI-checked marks only. Resets every Monday. Rewards and badges go by rank among real students. Bots are marked.</p>
+        </section>
+  );
   return (
-    <div class="screen arena-home soc">
-      <SubTabs tab="compete" items={items} value={sub} onChange={setSub} label="Compete" />
+    <div class={`screen arena-home soc ${wide ? 'two-pane' : ''}`}>
+      <div class="pane-main">
+      <SubTabs tab="compete" items={wide ? items.filter((i) => i.id !== 'board') : items} value={shown} onChange={setSub} label="Compete" />
       <ErrorBox error={error} onRetry={load} />
 
-      {sub === 'arena' && (
+      {shown === 'arena' && (
         <>
           <section class="arena-hero">
             <Edge size={64} class="hero-mascot" />
@@ -80,21 +97,9 @@ export function ArenaHome({ subject, go, subpage = '' }) {
         </>
       )}
 
-      {sub === 'board' && (
-        <section class="s-card league-card">
-          <div class="league-h">
-            <svg class="shield" viewBox="0 0 44 48" aria-hidden="true"><path d="M22 2 40 8v14c0 12-8 20-18 24C12 42 4 34 4 22V8Z" fill="var(--pencil, #FFC93C)" /><path d="M22 12l3 7 7 .6-5.4 4.6 1.7 7L22 27.4 15.7 31.2l1.7-7L12 19.6l7-.6Z" fill="#fff" /></svg>
-            <div class="grow"><b>{scope === 'league' ? 'Your group this week' : scope === 'friends' ? 'Friends this week' : 'Your school this week'}</b>
-              <small>{meta ? `${meta.short} · ` : ''}{daysToMonday()} {daysToMonday() === 1 ? 'day' : 'days'} left</small></div>
-          </div>
-          <div class="seg">{[['league', 'My group'], ['friends', 'Friends'], ['school', 'School']].map(([id, l]) => <button class={scope === id ? 'on' : ''} aria-pressed={scope === id} onClick={() => setScope(id)}>{l}</button>)}</div>
-          {!board ? <Spinner /> : <Board board={board} onNeedSchool={() => go('me/settings')} />}
-          {board?.note && <p class="small muted">{board.note}</p>}
-          <p class="small muted">Counts auto-marked and AI-checked marks only. Resets every Monday. Rewards and badges go by rank among real students. Bots are marked.</p>
-        </section>
-      )}
+      {(wide ? false : sub === 'board') && boardCard()}
 
-      {sub === 'duels' && (
+      {shown === 'duels' && (
         <>
           <Btn class="block" onClick={() => setSheet('duel')}>New duel</Btn>
           {invites.length > 0 && (
@@ -115,7 +120,7 @@ export function ArenaHome({ subject, go, subpage = '' }) {
         </>
       )}
 
-      {sub === 'boss' && (
+      {shown === 'boss' && (
         <>
           <div class="boss-head"><Blot size={64} /><p class="muted">One hard question a week. One try. Get it right for credits.</p></div>
           {boss === null ? <Spinner /> : boss.length ? boss.map((b) => <BossCard b={b} onTry={() => setBossOpen(b.subject_code)} />) : <p class="muted">No boss question this week yet.</p>}
@@ -125,6 +130,8 @@ export function ArenaHome({ subject, go, subpage = '' }) {
           )}
         </>
       )}
+      </div>
+      {wide && <aside class="pane-side">{boardCard()}</aside>}
 
       <DuelCreateSheet open={sheet === 'duel'} onClose={() => { setSheet(null); myDuels(10).then(setDuels).catch(() => {}); }} subject={subject} />
       <Sheet open={sheet === 'rematch'} onClose={() => setSheet(null)} title={last ? `Rematch ${last.opponent.name}` : 'Rematch'}>
