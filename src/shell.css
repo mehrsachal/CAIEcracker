@@ -279,3 +279,7 @@ main { padding: 0 16px 24px; }
 @media (prefers-reduced-motion: reduce) {
   .ring-fill, .btn, .skel-bar::after, .skel-btn::after { transition: none !important; animation: none !important; }
 }
+
+/* Shown inside the Android app only when an old APK must be replaced (src/update.js). */
+.apk-old { margin: 0; padding: 10px 16px; background: #7a4b00; color: #fff; font-weight: 700; text-align: center; }
+.apk-old a { color: #fff; text-decoration: underline; }

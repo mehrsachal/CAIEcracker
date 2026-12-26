@@ -1,6 +1,6 @@
 // Admin-only user management that needs Supabase's auth admin API:
 // create or invite a user, block or unblock, delete, and send a password reset.
-import { db, corsHeaders, fail, getUser, json, readJson, setting } from './shared.ts';
+import { appUrl, db, corsHeaders, fail, getUser, json, readJson } from './shared.ts';
 
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[A-Za-z]{2,24}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -15,7 +15,7 @@ Deno.serve(async (req) => {
 
   let body: any;
   try { body = await readJson(req, 10_000); } catch { return fail(req, 400, 'bad_request', 'Bad request'); }
-  const appUrl = (await setting<string>('app_url')) || 'https://mehrsachal.github.io/CAIEcracker/';
+  const back = await appUrl();
 
   try {
     switch (body.action) {
@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
           if (error) return fail(req, 400, 'create_failed', error.message);
           userId = data.user.id;
         } else {
-          const { data, error } = await db.auth.admin.inviteUserByEmail(email, { redirectTo: appUrl, data: { display_name: name } });
+          const { data, error } = await db.auth.admin.inviteUserByEmail(email, { redirectTo: back, data: { display_name: name } });
           if (error) return fail(req, 400, 'invite_failed', error.message);
           userId = data.user.id;
         }
@@ -73,7 +73,7 @@ Deno.serve(async (req) => {
         const { data: target } = await db.auth.admin.getUserById(id);
         const email = target?.user?.email;
         if (!email) return fail(req, 404, 'no_user', 'No such user.');
-        const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: appUrl });
+        const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: back });
         if (error) return fail(req, 400, 'reset_failed', error.message);
         return json(req, { ok: true });
       }

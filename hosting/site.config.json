@@ -1,0 +1,17 @@
+{
+  "_": "The one place every web address is written. To move to a bought domain, change the address lines (keep the old one in oldAddresses), then: node hosting/sync.mjs, release, and follow 'Moving to a domain' in hosting/GUIDE.md.",
+  "live": {
+    "address": "caiecracker-app.pages.dev",
+    "oldAddresses": ["mehrsachal.github.io"],
+    "supabaseRef": "huhzbqlixhhvonslybpn",
+    "supabaseKey": "sb_publishable_MwwwWHmemGJl9wjeD80RKw_JiFRRert"
+  },
+  "staging": {
+    "address": "caiecracker-staging.pages.dev",
+    "oldAddresses": [],
+    "supabaseRef": "aonueytifgvghqfisglr",
+    "supabaseKey": "sb_publishable_X9ERpqt2MO59zPecDxx2YA_LLnmO_b4"
+  },
+  "main": { "address": "caiecracker.pages.dev" },
+  "android": { "package": "com.caiecracker.app" }
+}

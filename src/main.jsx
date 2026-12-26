@@ -14,6 +14,9 @@ import { patchHomeFromResult } from './shell/homePatch.js';
 const logEvent = (...a) => { import('./api/engine.js').then((m) => m.logEvent(...a)).catch(() => {}); };
 import { Auth, NewPassword, setTyped } from './screens/Auth.jsx';
 import { Home } from './screens/Home.jsx';
+import { apkNotice, rememberApk, startUpdates } from './update.js';
+
+rememberApk(); // before anything tidies the address
 
 // Everything except the shell, Home and sign-in loads on first use, with a skeleton while it loads.
 const Practice = lazyScreen(() => import('./screens/Practice.jsx'), 'Practice', 'grid');
@@ -356,3 +359,5 @@ if (focusId) { const el = document.getElementById(focusId); if (el) el.focus(); 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
 }
+startUpdates();
+whenIdle(apkNotice, 6000);

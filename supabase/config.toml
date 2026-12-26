@@ -1,0 +1,16 @@
+# Read by Supabase's GitHub link: it runs new files in migrations/ and deploys the functions named here.
+# Settings such as sign-in and API are not taken from this file; they stay in each project's own dashboard.
+project_id = "caiecracker"
+
+[functions.admin-users]
+verify_jwt = false
+[functions.ai-mark]
+verify_jwt = false
+[functions.billing]
+verify_jwt = false
+[functions.proof-cleanup]
+verify_jwt = false
+[functions.safepay]
+verify_jwt = false
+[functions.stripe-webhook]
+verify_jwt = false

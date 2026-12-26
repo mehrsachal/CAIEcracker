@@ -1,9 +1,9 @@
-name: Test and deploy
+# The old github.io address. Delete this file once students use the new address (hosting/GUIDE.md).
+name: Old address (github.io)
 
 on:
   push:
-    branches: [claude/serene-sagan-93c9hc, main]
-  pull_request:
+    branches: [claude/serene-sagan-93c9hc]
   workflow_dispatch:
     inputs:
       temp_apk:

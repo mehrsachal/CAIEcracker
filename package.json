@@ -8,7 +8,11 @@
     "build": "vite build && node tests/guard/csp-check.mjs dist && node tests/guard/deps-check.mjs dist",
     "preview": "vite preview",
     "test": "node tests/smoke/build.mjs && node tests/smoke/test.mjs && node tests/smoke/engine.mjs && node tests/smoke/arena.test.mjs && node tests/smoke/schools.mjs && node tests/smoke/marketing.mjs && node tests/guard/test.mjs && node tests/preview/build.mjs /tmp/cc-preview-check",
-    "check": "npm test && npm run build"
+    "check": "npm test && npm run build",
+    "host:check": "node hosting/sync.mjs --check && node hosting/test.mjs",
+    "host:live": "npm run host:check && CC_ENV=live npm run build && node hosting/make-host-files.mjs live dist",
+    "host:staging": "npm run host:check && CC_ENV=staging npm run build && node hosting/make-host-files.mjs staging dist",
+    "host:main": "node hosting/site/build.mjs dist-main && node hosting/make-host-files.mjs main dist-main"
   },
   "dependencies": {
     "@supabase/auth-js": "^2.121.0",

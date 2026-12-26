@@ -1,18 +1,12 @@
 // Stripe checkout for credit packs and the monthly plan (with a held voucher discount), the billing portal,
 // and one-tap cancel (the portal opened on its cancel page).
 import Stripe from 'npm:stripe@17';
-import { db, corsHeaders, fail, getUser, json, readJson, secret, setting } from './shared.ts';
+import { appUrl, db, corsHeaders, fail, getUser, json, readJson, secret, setting } from './shared.ts';
 
 async function stripeClient(): Promise<Stripe | null> {
   const key = await secret('stripe_secret_key');
   if (!key) return null;
   return new Stripe(key, { httpClient: Stripe.createFetchHttpClient(), maxNetworkRetries: 1 });
-}
-
-async function appUrl(): Promise<string> {
-  const v = await setting<string>('app_url');
-  const url = typeof v === 'string' && /^https:\/\//.test(v) ? v : 'https://mehrsachal.github.io/CAIEcracker/';
-  return url.endsWith('/') ? url : url + '/';
 }
 
 async function customerFor(stripe: Stripe, userId: string, email: string | undefined): Promise<string> {
