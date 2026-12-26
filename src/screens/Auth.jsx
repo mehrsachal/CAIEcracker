@@ -13,7 +13,8 @@ const redirect = () => window.location.origin + window.location.pathname;
 export function Auth() {
   const [first] = useState(takeTyped);
   // First visit on this device opens on Create account; an invite link too (tester P4, P6).
-  const invite = /^#\/join\/[A-Za-z0-9]{4,20}/.test(window.location.hash);
+  // main.jsx saves the code and moves to #/home before this screen opens, so read the saved code too (tester P4 retest).
+  const invite = /^#\/join\/[A-Za-z0-9]{4,20}/.test(window.location.hash) || (() => { try { return !!localStorage.getItem('cc.invite'); } catch (_) { return false; } })();
   const seen = (() => { try { return !!localStorage.getItem('cc.seen'); } catch (_) { return true; } })();
   const [mode, setMode] = useState(invite || !seen ? 'signup' : 'signin'); // signin | signup | magic | reset
   useEffect(() => { try { localStorage.setItem('cc.seen', '1'); } catch (_) { /* private mode */ } }, []);

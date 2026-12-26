@@ -71,6 +71,8 @@ export function resetTime(at) {
   const d = at ? new Date(at) : (() => { const n = new Date(); return new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate() + 1)); })();
   return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
+/** True for the daily question limit, whichever server function refused. */
+export function isDailyLimit(e) { return e?.hint === 'scan_daily_limit' || /the most for your plan|used today's questions/i.test(String(e?.message || '')); }
 export function limitText(msg) { return String(msg).replace(/at midnight UTC/g, `at ${resetTime()} your time`); }
 export async function scanQuota() { return check(await sb.rpc('app_scan_quota')); }
 

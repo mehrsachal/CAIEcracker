@@ -1,10 +1,11 @@
 import { render } from 'preact';
 import { MarketingHost, pageFor } from './marketing/lazy.jsx';
 import { UpgradeHost } from './marketing/upgradeHost.jsx';
+import { closeUpgrade, showUpgrade } from './marketing/pitch.js';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import './styles.css';
 import './shell.css';
-import { SUPABASE_URL, applyMySubjects, claimInvite, friendByInvite, deviceTimeZone, loadSubjects, setSubjects, loadMe, loadPaper, loadQuestions, loadReadyCounts, loadStats, loadTopics, saveProfile, sb, withTimeout, resetDevice } from './api.js';
+import { SUPABASE_URL, applyMySubjects, isDailyLimit, claimInvite, friendByInvite, deviceTimeZone, loadSubjects, setSubjects, loadMe, loadPaper, loadQuestions, loadReadyCounts, loadStats, loadTopics, saveProfile, sb, withTimeout, resetDevice } from './api.js';
 import { ErrorBox, setHelpLink } from './kit.jsx';
 import { clearResume, loadResume } from './resume.js';
 import { lazyScreen, SkeletonFor, whenIdle } from './shell/lazy.jsx';
@@ -143,6 +144,8 @@ function useHomePayload(uid, ctx) {
 function Signed({ user }) {
   const uid = user?.id;
   const [route, go] = useRoute();
+  // An error belongs to the page it happened on; moving to another tab clears it (tester N4).
+  useEffect(() => { setError(null); }, [route.tab]); // eslint-disable-line react-hooks/exhaustive-deps
   const [subject, setSubjectState] = useState(() => { try { return localStorage.getItem('cc.subject') || '9702'; } catch (_) { return '9702'; } });
   const [topics, setTopics] = useState(null);
   const [subjects, setSubjectList] = useState([]);
@@ -265,7 +268,12 @@ function Signed({ user }) {
       setPlay({ cfg, questions: qs });
       return null;
     } catch (e) {
-      if (!cfg.daily) setError(e);
+      if (!cfg.daily) {
+        setError(e);
+        // The message sits at the top of the page, so bring it into view, and offer plans at the limit (tester N3).
+        try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) { /* old browser */ }
+        if (isDailyLimit(e)) showUpgrade('daily_limit', { page: 'practice' });
+      }
       return e;
     } finally { setLoadingPlay(false); }
   }
@@ -313,22 +321,23 @@ function Signed({ user }) {
   const resume = (r) => { setResumable(null); setPlay({ cfg: r.cfg, questions: r.questions, resume: r }); };
 
   if (play) {
-    return <Player cfg={play.cfg} questions={play.questions} resume={play.resume || null} me={me} onCredits={setCredits} onExit={() => { setPlay(null); setResumable(loadResume()); refreshMe(); }}
+    // The upgrade prompt opens over the quiz and the result too (tester N1), and closes when they are left.
+    return <><UpgradeHost /><Player cfg={play.cfg} questions={play.questions} resume={play.resume || null} me={me} onCredits={setCredits} onExit={() => { closeUpgrade(); setPlay(null); setResumable(loadResume()); refreshMe(); }}
       onFinished={(d) => {
-        setPlay(null); setResult({ ...d, streakBefore: profile?.streak ?? null }); if (d.res.profile) setProfile(d.res.profile); if (d.res.credits != null) setCredits(d.res.credits);
+        closeUpgrade(); setPlay(null); setResult({ ...d, streakBefore: profile?.streak ?? null }); if (d.res.profile) setProfile(d.res.profile); if (d.res.credits != null) setCredits(d.res.credits);
         patchHome(patchHomeFromResult(uid, d.res.engine));
         if (play.cfg.firstQuiz) logEvent('first_quiz_done', 'result');
         refresh();
-      }} />;
+      }} /></>;
   }
   if (result) {
     const first = !!result.cfg.firstQuiz;
     const again = (c) => { if (first) logEvent('first_result_action', 'result', { action: 'more' }); setResult(null); start(c); };
-    return <Results data={result} me={me} onCredits={setCredits}
-      onDone={() => { if (first) logEvent('first_result_action', 'result', { action: 'home' }); setResult(null); window.scrollTo(0, 0); }}
+    return <><UpgradeHost /><Results data={result} me={me} onCredits={setCredits}
+      onDone={() => { if (first) logEvent('first_result_action', 'result', { action: 'home' }); closeUpgrade(); setResult(null); window.scrollTo(0, 0); }}
       onRetry={() => again({ ...result.cfg, firstQuiz: false })}
       onNext={(next) => again(next || { ...result.cfg, firstQuiz: false })}
-      onShare={(input) => { import('./screens/social/shareLoader.js').then((m) => m.lazyShare()).then((open) => open(input)).catch(() => {}); }} />;
+      onShare={(input) => { import('./screens/social/shareLoader.js').then((m) => m.lazyShare()).then((open) => open(input)).catch(() => {}); }} /></>;
   }
   if (!topics) return error ? <Stuck error={error} onRetry={boot} /> : <BootFrame />;
   if (profile && !profile.onboarded_at) return <Setup profile={profile} saving={savingOnb} onDone={finishOnboarding} />;
