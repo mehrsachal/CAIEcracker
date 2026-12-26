@@ -209,7 +209,17 @@ function SubjectGrid({ units, subject, wide, onOpen }) {
   );
 }
 
+// Performance report fix 4: while the student picks a quiz, fetch the quiz screen and maths typesetting
+// on idle, so the first question doesn't wait on the network. Once per visit.
+let warmed = false;
+function warmQuiz() {
+  if (warmed) return; warmed = true;
+  const go = () => { import('./Player.jsx').catch(() => {}); import('../render.js').then((m) => m.prefetchMath()).catch(() => {}); };
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(go, { timeout: 5000 }); else setTimeout(go, 2000);
+}
+
 export function Practice({ subject, setSubject, onAddSubject, topics, ready, stats, profile, me, view = 'topics', resumable, onStart, onStartPaper, onResume, go, paperAccess = true, wide = false }) {
+  useEffect(() => { warmQuiz(); }, []);
   const [adding, setAdding] = useState(false);
   const [point, setPoint] = useState(null);
   const [custom, setCustom] = useState(false);

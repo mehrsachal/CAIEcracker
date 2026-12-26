@@ -13,6 +13,9 @@ function loadKatex() {
   }
   return katexLoading;
 }
+// Performance report fix 4: the quiz setup screen calls this while the student picks, so maths is ready by question 1.
+export function prefetchMath() { return loadKatex(); }
+
 export function upgradeMath(root) {
   if (!katex || !root) return;
   root.querySelectorAll('span.tex-wait').forEach((el) => {
@@ -42,7 +45,19 @@ export function escapeHtml(s) {
 }
 
 // Markdown with $inline$ and $$display$$ maths (KaTeX).
+// Performance report fix 3: the same text renders to the same HTML, so keep the last few hundred results
+// (marked + DOMPurify were the biggest CPU cost on a question). Cached separately before and after KaTeX arrives.
+const mdCache = new Map();
 export function md(text, inline = false) {
+  const key = `${katex ? 'k' : 'p'}${inline ? 'i' : 'b'}${text ?? ''}`;
+  const hit = mdCache.get(key);
+  if (hit !== undefined) return hit;
+  const out = mdRender(text, inline);
+  if (mdCache.size >= 400) mdCache.delete(mdCache.keys().next().value);
+  mdCache.set(key, out);
+  return out;
+}
+function mdRender(text, inline) {
   const store = [];
   let s = String(text ?? '');
   s = s.replace(/\$\$([\s\S]+?)\$\$/g, (_, t) => { store.push([t, true]); return `KTXPH${store.length - 1}X`; });

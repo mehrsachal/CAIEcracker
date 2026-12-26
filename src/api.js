@@ -1,13 +1,13 @@
-import { createClient, processLock } from '@supabase/supabase-js';
+import { makeClient } from './api/sbclient.js';
 
 // Public project URL and publishable key (safe in the browser; row-level security protects data).
 export const SUPABASE_URL = 'https://huhzbqlixhhvonslybpn.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_MwwwWHmemGJl9wjeD80RKw_JiFRRert';
 
-export const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
-  // processLock: the default cross-tab browser lock can stay held by a frozen or closed tab, which left
-  // every request waiting and the app stuck on loading until site data was cleared.
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit', lock: processLock },
+// processLock: the default cross-tab browser lock can stay held by a frozen or closed tab, which left
+// every request waiting and the app stuck on loading until site data was cleared.
+export const sb = makeClient(SUPABASE_URL, SUPABASE_KEY, {
+  persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit',
 });
 
 // Every subject the app knows. Which ones a user sees comes from the server (app_subjects).

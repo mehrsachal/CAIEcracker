@@ -76,14 +76,16 @@ export const BOT_AVATARS = ['🤖', '🦊', '🐼', '🦉', '🐯', '🐙', '�
 // which the arena screen calls when the student leaves the lobby or the match. If Realtime fails, the caller
 // keeps polling (onStatus(false)).
 export function listen(topics, onEvent, onStatus = () => {}) {
-  if (!sb.channel) { onStatus(false); return () => {}; }
+  if (!sb.loadRealtime) { onStatus(false); return () => {}; }
   let closed = false;
+  let rt = null;
   const chans = [];
   (async () => {
-    try { if (sb.realtime?.setAuth) await sb.realtime.setAuth(); } catch (_) { /* polling covers it */ }
+    try { rt = await sb.loadRealtime(); } catch (_) { onStatus(false); return; }
+    try { if (rt.setAuth) await rt.setAuth(); } catch (_) { /* polling covers it */ }
     if (closed) return;
     for (const t of topics) {
-      const ch = sb.channel(t, { config: { private: true } });
+      const ch = rt.channel(t, { config: { private: true } });
       ch.on('broadcast', { event: '*' }, (m) => onEvent(t, m.event, m.payload || {}));
       ch.subscribe((status) => {
         if (status === 'SUBSCRIBED') onStatus(true);
@@ -94,7 +96,7 @@ export function listen(topics, onEvent, onStatus = () => {}) {
   })();
   return () => {
     closed = true;
-    chans.forEach((c) => { try { sb.removeChannel(c); } catch (_) { /* ignore */ } });
+    chans.forEach((c) => { try { rt?.removeChannel(c); } catch (_) { /* ignore */ } });
   };
 }
 
