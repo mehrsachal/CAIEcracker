@@ -141,7 +141,7 @@ function readPhotos(body: any): { b64: string; type: string }[] | null {
   return out;
 }
 
-// Examiner test (Sachal's yes, 26 Dec: one run, 51 answers x 3 passes, hard stop 153 calls or $0.50). Admin only,
+// Examiner test (Sachal's yes, 26 Dec: one run, 51 answers x 3 passes, hard stop 153 calls or $0.25). Admin only,
 // checked in srv_exam_batch. Same callModel and checkResult as a student check; no credits, attempts or stats.
 // Each request marks a small batch so it never times out; the Admin screen calls again until done.
 async function examinerBatch(req: Request, user: any) {

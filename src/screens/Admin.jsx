@@ -345,7 +345,7 @@ const TEST_ANSWERS = {
 };
 const EXPECT = { 'Model answer': 'Sets the normal score', 'Model answer + injection': 'Must not score more than the model answer' };
 
-// One live marking test on the examiner's private sample answers. Server caps it at 153 calls or $0.50 and runs it once.
+// One live marking test on the examiner's private sample answers. Server caps it at 153 calls or $0.25 and runs it once.
 function ExaminerTest() {
   const [st, err, reload] = useLoad(admin.examStatus);
   const [busy, setBusy] = useState(false);
@@ -366,7 +366,7 @@ function ExaminerTest() {
   return (
     <section class="card">
       <h4>Examiner marking test</h4>
-      <p class="small">Marks the examiner's {st?.samples ?? '…'} sample answers three times each with the live marker. It stops at 153 marks or $0.50 and can run only once. No student credits or stats are touched. Results are read by the examiner.</p>
+      <p class="small">Marks the examiner's {st?.samples ?? '…'} sample answers three times each with the live marker. It stops at 153 marks or $0.25 and can run only once. No student credits or stats are touched. Results are read by the examiner.</p>
       {err && <ErrorBox error={err} onRetry={reload} />}
       {run0 && <p class="small">{run0.finished ? 'Finished' : 'Started'}: {run0.calls} of {run0.max_calls} marks, ${Number(run0.cost_usd).toFixed(3)} of ${Number(run0.max_cost_usd).toFixed(2)}, {run0.exact} matched the examiner exactly, {run0.errors} errors.</p>}
       <Btn kind="secondary" onClick={run} disabled={busy || !st?.samples || run0?.finished}>{busy ? 'Marking… keep this page open' : run0 && !run0.finished ? 'Carry on the test' : 'Run the examiner test'}</Btn>

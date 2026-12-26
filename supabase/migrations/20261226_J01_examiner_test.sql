@@ -1,7 +1,7 @@
 -- J01: one live AI marking test for the examiner (Sachal's yes, 26 Dec: 51 sample answers, 3 passes, about $0.20).
 -- The sample answers summarise mark schemes, so they live only in this private table (loaded by SQL, not in the repo).
 -- Admin starts it from Admin > AI > Guardrails. It never touches student credits, attempts or stats.
--- Hard stop: 153 calls or $0.50, whichever comes first, checked on the server before and after every call.
+-- Hard stop: 153 calls or $0.25, whichever comes first, checked on the server before and after every call.
 
 create table if not exists public.pp_examiner_samples (
   id int generated always as identity primary key,
@@ -23,7 +23,7 @@ create table if not exists public.pp_examiner_runs (
   cost_usd numeric(10, 6) not null default 0,
   locked_until timestamptz,
   max_calls int not null default 153,
-  max_cost_usd numeric(10, 6) not null default 0.50,
+  max_cost_usd numeric(10, 6) not null default 0.25,
   passes int not null default 3
 );
 create table if not exists public.pp_examiner_results (
