@@ -148,7 +148,6 @@ export function Home({ me, profile, stats, subject, resumable, home, onStart, on
     <div class="screen home">
       <div class="home-main">
         <p class="greet">{greeting()}{name ? `, ${name}` : ''}</p>
-        <MkHomeCard page="home" />
         <section class="card today-card">
           <div class="today-top">
             <Ring value={todayMin / goal} size={120} stroke={10}
@@ -191,6 +190,8 @@ export function Home({ me, profile, stats, subject, resumable, home, onStart, on
             onAction={() => { track('nudge_tap', { id: nudge.id, kind: nudge.kind }); NUDGE_EVENT?.('tap', nudge); setNudgeGone(true); if (nudge.route === 'start') startSet('short'); else if (nudge.cfg) onStart(nudge.cfg); else if (nudge.route) go(nudge.route); }}
             onDismiss={() => { track('nudge_dismiss', { id: nudge.id, kind: nudge.kind }); NUDGE_EVENT?.('dismiss', nudge); restNudge(nudge.kind); setNudgeGone(true); }} />
         )}
+        {/* The nudge or a marketing card on a given day, never both (UX review batch 3). */}
+        <MkHomeCard page="home" blocked={!home || !!home.nudge} />
         <div class="half-tiles">{countdownTile}{badgeTile}</div>
         {home?.radar && <p class="muted small radar">{home.radar}</p>}
         {home?.progress_days && (

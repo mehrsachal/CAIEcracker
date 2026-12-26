@@ -666,3 +666,4 @@ details.earlier .earlier-sheet { margin-top: 8px; opacity: .92; }
 .mk-steps ol { margin: 6px 0 0; padding-left: 20px; }
 .mk-steps li { margin: 4px 0; }
 .btn-sm { min-height: 40px; padding: 8px 14px; font-size: .92rem; }
+.mk-sum code { word-break: break-all; font-size: .72rem; }

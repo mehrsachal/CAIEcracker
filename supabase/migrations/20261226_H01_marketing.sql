@@ -108,8 +108,10 @@ begin
   select created_at into made from auth.users where id = new.user_id;
   if (made at time zone 'Asia/Karachi')::date not between (o->>'signup_from')::date and (o->>'signup_to')::date then return new; end if;
   if exists (select 1 from pp_payments p where p.user_id = new.user_id and p.id <> new.id and p.status = 'paid' and coalesce(p.amount_cents, 0) > 0) then return new; end if;
+  -- Once per student, even if the first bonus was later reversed with a refund.
+  if exists (select 1 from pp_credit_ledger l where l.user_id = new.user_id and l.kind = 'bonus' and l.source_ref like 'founder:%') then return new; end if;
   mult := least(greatest(coalesce((o->>'multiplier')::numeric, 2), 1), 3);
-  perform pp__grant_bonus(new.user_id, 'founder:' || new.user_id, floor(new.credits * (mult - 1))::int, 'Founder offer: double credits');
+  perform pp__grant_bonus(new.user_id, 'founder:pay:' || new.id, floor(new.credits * (mult - 1))::int, 'Founder offer: double credits');
   return new;
 end $$;
 revoke execute on function public.pp__founder_bonus() from public, anon, authenticated;
@@ -214,9 +216,41 @@ alter table public.pp_mk_attribution enable row level security;
 revoke all on public.pp_mk_attribution from anon, authenticated;
 
 -- What the app shows: live banners for this page and device, plus the switches. Works before sign-in.
+-- Security review batch 3 (low): a refund or dispute also takes back that payment's founder bonus, in the same share.
+create or replace function public.srv_reverse_payment(p_payment_intent text, p_invoice text, p_share numeric, p_ref text, p_reason text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare p pp_payments; take int; bal int; bonus int; btake int := 0; share numeric := least(greatest(coalesce(p_share, 1), 0), 1);
+begin
+  select * into p from pp_payments
+  where (p_payment_intent is not null and stripe_payment_intent = p_payment_intent)
+     or (p_invoice is not null and stripe_ref = p_invoice)
+  order by id limit 1;
+  if p.id is null or p.user_id is null then return jsonb_build_object('found', false); end if;
+  take := ceil(p.credits * share)::int;
+  perform 1 from pp_wallets where user_id = p.user_id for update;
+  update pp_payments set status = left(p_reason, 20) where id = p.id;
+  if take > 0 then
+    select least(take, balance) into take from pp_wallets where user_id = p.user_id;
+    if take > 0 then
+      bal := pp__credit(p.user_id, -take, 'reversal', p_ref, case when p_reason like 'dispute%' then 'Payment disputed' else 'Payment refunded' end);
+    end if;
+  end if;
+  select coalesce(sum(delta), 0) into bonus from pp_credit_ledger
+  where user_id = p.user_id and kind = 'bonus' and source_ref = 'founder:pay:' || p.id;
+  if bonus > 0 then
+    select least(ceil(bonus * share)::int, balance) into btake from pp_wallets where user_id = p.user_id;
+    if btake > 0 then
+      perform pp__credit(p.user_id, -btake, 'reversal', p_ref || ':founder', 'Founder bonus taken back with the refund');
+    end if;
+  end if;
+  return jsonb_build_object('found', true, 'taken', greatest(coalesce(take, 0), 0), 'bonus_taken', greatest(btake, 0));
+end $$;
+revoke execute on function public.srv_reverse_payment(text, text, numeric, text, text) from public, anon, authenticated;
+grant execute on function public.srv_reverse_payment(text, text, numeric, text, text) to service_role;
+
 create or replace function public.app_marketing(p_page text, p_device text)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
-declare uid uuid := auth.uid(); paid boolean := false; aud text[];
+declare uid uuid := auth.uid(); paid boolean := false; aud text[]; minor boolean := false;
 begin
   if p_page not in ('landing', 'home', 'practice', 'friends', 'me', 'store') or p_device not in ('android', 'ios', 'desktop') then
     return jsonb_build_object('banners', '[]'::jsonb);
@@ -225,6 +259,7 @@ begin
     paid := exists (select 1 from pp_subscriptions s where s.user_id = uid and s.status in ('active', 'trialing', 'past_due'))
          or exists (select 1 from pp_payments p where p.user_id = uid and p.status = 'paid' and p.created_at > now() - interval '35 days');
     aud := array['all', 'signed_in', case when paid then 'paid' else 'free' end];
+    minor := pp__is_minor(uid);
   else
     aud := array['all', 'signed_out'];
   end if;
@@ -242,7 +277,10 @@ begin
       where b.active and now() between b.starts_at and b.ends_at and (c.id is null or c.active)
         and b.audience = any(aud) and p_device = any(b.devices)
         and (cardinality(b.pages) = 0 or p_page = any(b.pages))
-        and (b.cta_kind <> 'voucher' or uid is not null)), '[]'::jsonb) else '[]'::jsonb end);
+        and (b.cta_kind <> 'voucher' or uid is not null)
+        -- Security review batch 3 (medium): under-16s see no selling. App, study and exam banners still show.
+        and not (minor and (b.cta_kind in ('store', 'voucher') or coalesce(c.kind, '') in ('sale', 'promo', 'founder', 'codes', 'season')))
+      ), '[]'::jsonb) else '[]'::jsonb end);
 end $$;
 revoke execute on function public.app_marketing(text, text) from public;
 grant execute on function public.app_marketing(text, text) to anon, authenticated;

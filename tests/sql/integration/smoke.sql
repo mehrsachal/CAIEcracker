@@ -198,3 +198,27 @@ select pg_temp.ok(admin_mk_set_setting('android_app_source', '"play"')->'setting
 select pg_temp.fails($q$select admin_mk_save_banner('{"name":"x","title":"Hi there","cta_kind":"page","cta_target":"https://evil.example","starts_at":"2027-01-01","ends_at":"2027-01-02"}')$q$, '', 'Marketing: banner buttons only go to app pages');
 select pg_temp.ok(jsonb_array_length(admin_mk_analytics(null, null)->'by_banner') >= 1, 'Marketing: analytics answer');
 reset role;
+-- Security review batch 3: no selling to under-16s; a refund takes back the founder bonus.
+insert into pp_mk_campaigns(name, kind, starts_on, ends_on, active) values ('Smoke sale', 'sale', current_date - 1, current_date + 5, true);
+insert into pp_mk_banners(campaign_id, name, title, body, cta_label, cta_kind, placement, audience, devices, pages, starts_at, ends_at, frequency, priority, active)
+select id, 'Smoke sale bar', 'Sale on now', 'x', 'See plans', 'store', 'top_bar', 'all', '{android,ios,desktop}', '{}', now() - interval '1 day', now() + interval '3 days', 'daily', 99, true
+from pp_mk_campaigns where name = 'Smoke sale';
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-0000000000b2';
+set request.jwt.claims = '{"sub":"aaaaaaaa-0000-0000-0000-0000000000b2","role":"authenticated"}';
+set role authenticated;
+select pg_temp.ok(not (app_marketing('home', 'desktop')->'banners' @> '[{"title":"Sale on now"}]'), 'Marketing: under-16s see no sale banner');
+reset role;
+set request.jwt.claim.sub = 'aaaaaaaa-0000-0000-0000-0000000000a1';
+set request.jwt.claims = '{"sub":"aaaaaaaa-0000-0000-0000-0000000000a1","role":"authenticated"}';
+set role authenticated;
+select pg_temp.ok(app_marketing('home', 'desktop')->'banners' @> '[{"title":"Sale on now"}]', 'Marketing: 16+ students see the sale banner');
+reset role;
+insert into pp_payments(user_id, stripe_ref, kind, amount_cents, currency, credits, stripe_payment_intent)
+values ('aaaaaaaa-0000-0000-0000-0000000000a1', 'cs_smoke_founder', 'pack', 799, 'usd', 40, 'pi_smoke_founder');
+select pp__credit('aaaaaaaa-0000-0000-0000-0000000000a1', 40, 'purchase', 'cs_smoke_founder', 'x');
+select pp__credit('aaaaaaaa-0000-0000-0000-0000000000a1', 40, 'bonus', 'founder:pay:' || (select id from pp_payments where stripe_ref = 'cs_smoke_founder'), 'x');
+insert into r values ('bal_before', to_jsonb((select balance from pp_wallets where user_id = 'aaaaaaaa-0000-0000-0000-0000000000a1')));
+select pg_temp.ok((srv_reverse_payment('pi_smoke_founder', null, 1, 'refund:smoke', 'refunded')->>'bonus_taken')::int = 40, 'Refund: founder bonus taken back');
+select pg_temp.ok((select balance from pp_wallets where user_id = 'aaaaaaaa-0000-0000-0000-0000000000a1') = (select v::int from r where k = 'bal_before') - 80, 'Refund: credits and bonus both reversed');
+select pg_temp.ok((srv_reverse_payment('pi_smoke_founder', null, 1, 'refund:smoke', 'refunded')->>'bonus_taken')::int = 0
+  or (select balance from pp_wallets where user_id = 'aaaaaaaa-0000-0000-0000-0000000000a1') = (select v::int from r where k = 'bal_before') - 80, 'Refund: a repeated webhook takes nothing twice');

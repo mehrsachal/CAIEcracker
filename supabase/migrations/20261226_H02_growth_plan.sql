@@ -23,7 +23,7 @@ select v.name, v.kind, v.s, v.e, v.note, v.active from (values
   ('Free launch', 'season', date '2027-02-01', date '2027-03-31', 'Two months free. Free cap 30 a month.', true),
   ('Founder offer', 'founder', date '2027-02-01', date '2027-04-30', 'Feb-Mar sign-ups who pay by 30 Apr get double credits in their first paid month.', true),
   ('Ambassador and school codes', 'codes', date '2027-02-01', date '2027-06-11', '15-credit vouchers, 8+ characters, one use per student.', true),
-  ('Exam push', 'exam_push', date '2027-04-01', date '2027-04-26', 'Real countdown, timed papers. No new offers 27 Apr to 11 Jun.', true),
+  ('Exam push', 'exam_push', date '2027-04-01', date '2027-04-26', 'Exam-season messages come from the Home nudges, so no banner. No new offers 27 Apr to 11 Jun.', true),
   ('Exam pass early bird', 'sale', date '2027-04-01', date '2027-04-15', 'Rs 2,490 until 15 Apr, Rs 2,990 from 16 Apr. Needs the exam pass plans in Payments first.', true),
   ('Results week', 'promo', date '2027-08-10', date '2027-08-16', 'Bonus credits, not percent off. Check Cambridge''s published results date first.', true)
 ) v(name, kind, s, e, note, active)
@@ -35,13 +35,11 @@ select (select id from public.pp_mk_campaigns where name = v.camp), v.name, v.ti
        v.placement, v.audience, v.devices, v.pages, v.s, v.e, v.freq, v.prio, v.active
 from (values
   ('Android app', 'Android app popup', 'Get the CAIE Cracker app', 'Practise from your home screen, with no browser in the way.', 'Download for Android', 'app', null::text,
-   'popup', 'all', '{android}'::text[], '{landing,home}'::text[], timestamptz '2026-12-26 00:00+05', timestamptz '2027-12-31 23:59+05', 'weekly', 10, true),
+   'popup', 'all', '{android}'::text[], '{home}'::text[], timestamptz '2026-12-26 00:00+05', timestamptz '2027-12-31 23:59+05', 'weekly', 10, true),
   ('Free launch', 'Launch bar', 'CAIE Cracker is free until 31 March', 'Practise every subject free during launch.', null, 'none', null,
    'top_bar', 'all', '{android,ios,desktop}', '{landing,home}', timestamptz '2027-02-01 00:00+05', timestamptz '2027-03-31 23:59+05', 'daily', 5, true),
   ('Founder offer', 'Founder offer card', 'Founder offer: double credits', 'Join by 31 March and buy by 30 April to get double credits in your first paid month.', 'See plans', 'store', null,
-   'home_card', 'free', '{android,ios,desktop}', '{home,store}', timestamptz '2027-02-01 00:00+05', timestamptz '2027-04-30 23:59+05', 'daily', 4, true),
-  ('Exam push', 'Exam push card', 'Exams are close', 'Do one timed paper today and check it against the mark scheme.', 'Practise now', 'page', '#/practice',
-   'home_card', 'signed_in', '{android,ios,desktop}', '{home}', timestamptz '2027-04-01 00:00+05', timestamptz '2027-04-26 23:59+05', 'daily', 6, true),
+   'home_card', 'free', '{android,ios,desktop}', '{home}', timestamptz '2027-02-01 00:00+05', timestamptz '2027-04-30 23:59+05', 'daily', 4, true),
   ('Exam pass early bird', 'Early bird popup', 'Exam pass early bird: Rs 2,490', 'Rs 2,990 from 16 April.', 'See the exam pass', 'store', null,
    'popup', 'free', '{android,ios,desktop}', '{home,store}', timestamptz '2027-04-01 00:00+05', timestamptz '2027-04-15 23:59+05', 'daily', 8, false),
   ('Results week', 'Results week popup', 'Results week bonus', 'Bonus credits for everyone planning their next series.', 'Practise now', 'page', '#/practice',

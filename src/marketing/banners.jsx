@@ -3,8 +3,8 @@ import { useEffect, useState } from 'preact/hooks';
 import { Sheet } from '../kit.jsx';
 import { addIcons, Icon } from '../icons.jsx';
 import {
-  androidTarget, apkAvailable, captureSourceFromUrl, deviceKind, inAndroidApp, loadMarketing, markSeen,
-  pickBanners, popupsToday, rememberTouch, seenLog, sendAttribution, track,
+  androidTarget, apkAvailable, captureSourceFromUrl, closedLog, deviceKind, inAndroidApp, isFirstDay, loadMarketing,
+  markClosed, markShown, pickToday, rememberTouch, seenLog, sendAttribution, today, track,
 } from '../api/marketing.js';
 
 addIcons({
@@ -13,7 +13,7 @@ addIcons({
 });
 
 // One shared state so the home card, the top bar and the Android buttons agree.
-let state = { page: null, data: null, appReady: false, picks: {} };
+let state = { page: null, data: null, appReady: false, pick: null, fresh: false };
 const subs = new Set();
 function set(p) { state = { ...state, ...p }; subs.forEach((f) => f(state)); }
 function useMk() {
@@ -30,6 +30,13 @@ export function examTimerOn() {
 
 const idle = (f) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(f, { timeout: 4000 }) : setTimeout(f, 1500));
 
+// Counts today's item the first time it is really on screen (a blocked home card never counts).
+function shown(b, page) {
+  if (!b || state.pick?.id !== b.id || !state.fresh) return;
+  markShown(b); track('impression', page, { banner_id: b.id }); state = { ...state, fresh: false };
+}
+function close(b, page) { track('dismiss', page, { banner_id: b.id }); markClosed(b); set({ pick: null, fresh: false }); }
+
 export function MarketingHost({ page, signedIn }) {
   const s = useMk();
   useEffect(() => { captureSourceFromUrl(); }, []);
@@ -45,27 +52,29 @@ export function MarketingHost({ page, signedIn }) {
         const appReady = wantsApp && deviceKind() === 'android' && !inAndroidApp()
           ? (data.android_app_source === 'play' && !!data.android_play_url) || await apkAvailable()
           : false;
+        const firstDay = signedIn ? await isFirstDay() : false;
         if (gone) return;
-        const picks = pickBanners(data.banners, seenLog(), { dailyCap: data.banner_daily_cap ?? 1, popupsToday: popupsToday(), appReady });
-        Object.values(picks).forEach((b) => { if (b) { track('impression', page, { banner_id: b.id }); markSeen(b.id, b.placement); } });
-        set({ page, data, appReady, picks });
+        const t = today();
+        const { pick, fresh } = pickToday(data.banners, seenLog(), {
+          dailyCap: data.banner_daily_cap ?? 1, shownToday: t.n, stickyId: t.sticky, appReady, page, firstDay, closed: closedLog(),
+        });
+        set({ page, data, appReady, pick, fresh });
       } catch (_) { /* marketing never blocks the app */ }
     });
     return () => { gone = true; };
   }, [page]);
-  const pop = s.page === page ? s.picks.popup : null;
-  const bar = s.page === page ? s.picks.top_bar : null;
-  const [closed, setClosed] = useState({});
-  return (
-    <>
-      {bar && !closed[bar.id] && <TopBar b={bar} page={page} onClose={() => { track('dismiss', page, { banner_id: bar.id }); setClosed({ ...closed, [bar.id]: 1 }); }} />}
-      {pop && !closed[pop.id] && (
-        <Sheet open onClose={() => { track('dismiss', page, { banner_id: pop.id }); setClosed({ ...closed, [pop.id]: 1 }); }} title={pop.title}>
-          <BannerBody b={pop} page={page} onDone={() => setClosed({ ...closed, [pop.id]: 1 })} />
-        </Sheet>
-      )}
-    </>
-  );
+  const b = s.page === page ? s.pick : null;
+  useEffect(() => { if (b && b.placement !== 'home_card') shown(b, page); }, [b?.id, page]);
+  if (!b) return null;
+  if (b.placement === 'top_bar') return <TopBar b={b} page={page} onClose={() => close(b, page)} />;
+  if (b.placement === 'popup') {
+    return (
+      <Sheet open onClose={() => close(b, page)} title={b.title}>
+        <BannerBody b={b} page={page} onDone={() => set({ pick: null, fresh: false })} />
+      </Sheet>
+    );
+  }
+  return null;
 }
 
 function TopBar({ b, page, onClose }) {
@@ -78,14 +87,15 @@ function TopBar({ b, page, onClose }) {
   );
 }
 
-export function MkHomeCard({ page = 'home' }) {
+// Sits in the daily-nudge slot on Home: shows only on days with no nudge (UX review batch 3).
+export function MkHomeCard({ page = 'home', blocked = false }) {
   const s = useMk();
-  const b = s.page === page ? s.picks.home_card : null;
-  const [gone, setGone] = useState(false);
-  if (!b || gone) return null;
+  const b = !blocked && s.page === page && s.pick?.placement === 'home_card' ? s.pick : null;
+  useEffect(() => { if (b) shown(b, page); }, [b?.id]);
+  if (!b) return null;
   return (
     <section class="card mk-card">
-      <button class="mk-x" aria-label="Close" onClick={() => { track('dismiss', page, { banner_id: b.id }); setGone(true); }}><Icon name="close" size={18} /></button>
+      <button class="mk-x" aria-label="Close" onClick={() => close(b, page)}><Icon name="close" size={18} /></button>
       <h3>{b.title}</h3>
       <BannerBody b={b} page={page} />
     </section>
@@ -157,15 +167,24 @@ export function AndroidCta({ page, banner = null, compact = false }) {
 
 function InstallSteps() {
   const [open, setOpen] = useState(false);
+  const [sum, setSum] = useState(null);
+  useEffect(() => {
+    if (!open || sum !== null) return;
+    fetch('./app/caie-cracker.apk.sha256', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.text() : '')).then((t) => setSum(/^[0-9a-f]{64}$/.test(t.trim()) ? t.trim() : ''), () => setSum(''));
+  }, [open]);
   return (
     <div class="mk-steps small">
       <button class="link-btn" onClick={() => setOpen(!open)}>{open ? 'Hide install steps' : 'How to install'}</button>
       {open && (
-        <ol>
-          <li>Tap <b>Download for Android</b> and open the file when it finishes.</li>
-          <li>If Android asks, tap <b>Settings</b> and allow installs from this source (your browser).</li>
-          <li>Tap <b>Install</b>, then open CAIE Cracker and sign in.</li>
-        </ol>
+        <>
+          <ol>
+            <li>Tap <b>Download for Android</b> and open the file when it finishes.</li>
+            <li>If Android asks, tap <b>Settings</b> and allow installs from this source (your browser).</li>
+            <li>Tap <b>Install</b>, then open CAIE Cracker and sign in.</li>
+          </ol>
+          {sum && <p class="muted mk-sum">Only install the file from this site. Its SHA-256 checksum is <code>{sum}</code></p>}
+        </>
       )}
     </div>
   );

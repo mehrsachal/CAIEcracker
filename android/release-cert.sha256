@@ -1,0 +1,2 @@
+# SHA-256 of the APK signing certificate. The site build publishes the APK only when it matches.
+# Empty until Sachal makes the key: the first signed build prints the value to check and paste on the next line.

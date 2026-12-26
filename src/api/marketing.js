@@ -34,15 +34,21 @@ export function canShow(b, seen, now = Date.now()) {
   return new Date(last).toDateString() !== new Date(now).toDateString(); // daily
 }
 
-export function pickBanners(banners, seen, opts = {}) {
-  const { now = Date.now(), dailyCap = 1, popupsToday = 0, appReady = false } = opts;
-  const ok = (b) => canShow(b, seen, now) && (b.cta_kind !== 'app' || appReady);
-  const list = (banners || []).filter(ok);
-  return {
-    popup: popupsToday < dailyCap ? list.find((b) => b.placement === 'popup') || null : null,
-    top_bar: list.find((b) => b.placement === 'top_bar') || null,
-    home_card: list.find((b) => b.placement === 'home_card') || null,
-  };
+// One marketing item a day per device, across popup, top bar and home card (UX review batch 3).
+// Today's item stays put (top bar, home card) without counting again. No popups on the sign-in page
+// or on a student's first day; home cards only on Home; a closed item stays closed for its campaign.
+export const closeKey = (b) => (b.campaign_id ? `c${b.campaign_id}` : `b${b.id}`);
+export function pickToday(banners, seen, opts = {}) {
+  const { now = Date.now(), dailyCap = 1, shownToday = 0, stickyId = null, appReady = false, page = 'home', firstDay = false, closed = {} } = opts;
+  const live = (banners || []).filter((b) => (b.cta_kind !== 'app' || appReady) && !closed[closeKey(b)]
+    && !(b.placement === 'home_card' && page !== 'home'));
+  if (stickyId != null) {
+    const s = live.find((b) => b.id === stickyId && b.placement !== 'popup');
+    if (s) return { pick: s, fresh: false };
+  }
+  if (shownToday >= dailyCap) return { pick: null, fresh: false };
+  const pick = live.find((b) => canShow(b, seen, now) && !(b.placement === 'popup' && (page === 'landing' || firstDay)));
+  return { pick: pick || null, fresh: !!pick };
 }
 
 // Where the Android button points: our APK now, Google Play once the setting says so.
@@ -53,16 +59,20 @@ export function androidTarget(m, base = './') {
 
 // ---- state kept on this device ----
 const SEEN_KEY = 'cc.mk.seen';
-const POP_KEY = 'cc.mk.pop';
+const DAY_KEY = 'cc.mk.day';
+const CLOSED_KEY = 'cc.mk.closed';
 const ATTR_KEY = 'cc.mk.attr';
 function read(k, d) { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch (_) { return d; } }
 function write(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* private mode */ } }
 export function seenLog() { return read(SEEN_KEY, {}); }
-export function markSeen(id, placement) {
-  const s = seenLog(); s[id] = [...(s[id] || []).slice(-9), Date.now()]; write(SEEN_KEY, s);
-  if (placement === 'popup') { const today = new Date().toDateString(); const p = read(POP_KEY, {}); write(POP_KEY, { day: today, n: (p.day === today ? p.n : 0) + 1 }); }
+// Today on this device: how many items were shown, and which one stays up.
+export function today() { const d = read(DAY_KEY, {}); return d.day === new Date().toDateString() ? d : { day: new Date().toDateString(), n: 0, sticky: null }; }
+export function markShown(b) {
+  const s = seenLog(); s[b.id] = [...(s[b.id] || []).slice(-9), Date.now()]; write(SEEN_KEY, s);
+  const t = today(); write(DAY_KEY, { day: t.day, n: t.n + 1, sticky: b.placement === 'popup' ? t.sticky : b.id });
 }
-export function popupsToday() { const p = read(POP_KEY, {}); return p.day === new Date().toDateString() ? p.n : 0; }
+export function closedLog() { return read(CLOSED_KEY, {}); }
+export function markClosed(b) { const c = closedLog(); c[closeKey(b)] = Date.now(); write(CLOSED_KEY, c); }
 
 // ---- server ----
 let cache = null;
@@ -114,3 +124,12 @@ export async function sendAttribution() {
   if (!error) write(ATTR_KEY, { ...a, sent: true });
 }
 
+
+// A student's first day: no popups (nudges also start on day 2).
+export async function isFirstDay() {
+  try {
+    const { data } = await sb.auth.getSession();
+    const c = data?.session?.user?.created_at;
+    return c ? Date.now() - new Date(c).getTime() < 86400000 : false;
+  } catch (_) { return false; }
+}

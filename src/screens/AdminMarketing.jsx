@@ -24,7 +24,6 @@ export function AdminMarketing() {
   return (
     <div class="mk-admin">
       {error && <ErrorBox error={error} />}
-      <AppSwitches s={data.settings} run={run} />
       <Calendar data={data} onEdit={setEdit} />
       <section class="card">
         <div class="row-between"><h3>Campaigns</h3><Btn kind="quiet" onClick={() => setEdit({ what: 'campaign', row: { kind: 'promo', starts_on: iso(new Date()), ends_on: iso(addDays(new Date(), 14)), active: true } })}>Add campaign</Btn></div>
@@ -34,17 +33,18 @@ export function AdminMarketing() {
       </section>
       <section class="card">
         <div class="row-between"><h3>Banners</h3><Btn kind="quiet" onClick={() => setEdit({ what: 'banner', row: { placement: 'popup', audience: 'all', devices: DEVICES, pages: [], frequency: 'daily', cta_kind: 'none', priority: 0, active: true, starts_at: new Date().toISOString(), ends_at: addDays(new Date(), 14).toISOString() } })}>Add banner</Btn></div>
-        <p class="small muted">Popups show at most {fmt(data.settings.banner_daily_cap)} a day per visitor, whatever the banners say. No countdown timers: the dates are real.</p>
+        <p class="small muted">Each visitor sees at most {fmt(data.settings.banner_daily_cap)} marketing item a day (popup, top bar or home card), whatever the banners say. No popups on the sign-in page or on a student's first day; a home card shows only on days with no nudge. No countdown timers: the dates are real.</p>
         <ul class="admin-list small">{data.banners.map((b) => (
           <li><button class="link-btn" onClick={() => setEdit({ what: 'banner', row: b })}>{b.name}</button> · {b.placement.replace('_', ' ')} · {b.audience.replace('_', ' ')} · {iso(b.starts_at)} to {iso(b.ends_at)} · {b.frequency}{!b.active ? ' · off' : ''}</li>
         ))}</ul>
       </section>
+      <Analytics />
       <Scheduled data={data} run={run} />
       <Rewards s={data.settings} run={run} />
-      <Analytics />
+      <AppSwitches s={data.settings} run={run} />
       <Sheet open={!!edit} onClose={() => setEdit(null)} title={edit?.row?.id ? `Edit ${edit.what}` : `New ${edit?.what || ''}`}>
         {edit?.what === 'campaign' && <CampaignForm row={edit.row} vouchers={data.vouchers} run={run} onDone={() => setEdit(null)} />}
-        {edit?.what === 'banner' && <BannerForm row={edit.row} campaigns={data.campaigns} vouchers={data.vouchers} run={run} onDone={() => setEdit(null)} />}
+        {edit?.what === 'banner' && <BannerForm row={edit.row} campaigns={data.campaigns} vouchers={data.vouchers} banners={data.banners} run={run} onDone={() => setEdit(null)} />}
       </Sheet>
     </div>
   );
@@ -70,7 +70,7 @@ function AppSwitches({ s, run }) {
       <h3 class="mt">Switches</h3>
       <Toggle on={s.exam_timer_enabled !== false} label="Exam countdown" hint="The days-to-exams tile on Home and the result screen" onChange={(v) => run(adminMk.setSetting('exam_timer_enabled', v))} />
       <Toggle on={s.banners_enabled !== false} label="Banners" hint="Turns every banner off at once" onChange={(v) => run(adminMk.setSetting('banners_enabled', v))} />
-      <label class="field">Popups a day per visitor
+      <label class="field">Marketing items a day per visitor
         <input type="number" min="0" max="10" value={s.banner_daily_cap ?? 1} onChange={(e) => run(adminMk.setSetting('banner_daily_cap', Number(e.target.value)))} />
       </label>
     </section>
@@ -104,8 +104,8 @@ function Calendar({ data, onEdit }) {
           <button class="chip" onClick={() => setStart(new Date(start.getFullYear(), start.getMonth() + 1, 1))} aria-label="Later">›</button>
         </div>
       </div>
-      <div class="gantt" role="img" aria-label={`Campaigns and banners from ${from} to ${to}`}>
-        <div class="gantt-head">
+      <div class="gantt" role="group" aria-label={`Campaigns and banners from ${from} to ${to}`}>
+        <div class="gantt-head" aria-hidden="true">
           <span class="gantt-label" />
           <div class="gantt-track">{monthTicks.map((d) => <span class="gantt-month" style={{ left: `${tick(d)}%` }}>{d.toLocaleString(undefined, { month: 'short', year: months > 6 ? '2-digit' : undefined })}</span>)}</div>
         </div>
@@ -113,12 +113,12 @@ function Calendar({ data, onEdit }) {
           const b = bars.find((x) => x.type === r.type && x.id === r.id);
           return (
             <div class={`gantt-row ${r.type}`}>
-              <span class="gantt-label" title={r.label}>{r.label}</span>
+              <span class="gantt-label" title={r.label} aria-hidden="true">{r.label}</span>
               <div class="gantt-track">
                 {monthTicks.map((d) => <i class="gantt-grid" style={{ left: `${tick(d)}%` }} />)}
                 {today && <i class="gantt-today" style={{ left: `${today.left}%` }} />}
                 <button class={`gantt-bar ${r.off ? 'off' : ''}`} style={{ left: `${b.left}%`, width: `${b.width}%`, background: r.color }}
-                  title={`${r.label}: ${iso(r.start)} to ${iso(r.end)}`} onClick={() => onEdit({ what: r.type, row: r.row })} />
+                  title={`${r.label}: ${iso(r.start)} to ${iso(r.end)}`} aria-label={`${r.label}, ${iso(r.start)} to ${iso(r.end)}${r.off ? ', off' : ''}`} onClick={() => onEdit({ what: r.type, row: r.row })} />
               </div>
             </div>
           );
@@ -126,7 +126,7 @@ function Calendar({ data, onEdit }) {
         {marks.length > 0 && (
           <div class="gantt-row">
             <span class="gantt-label">Setting changes</span>
-            <div class="gantt-track">{marks.map((m) => <i class="gantt-mark" style={{ left: `${m.x.left}%` }} title={`${m.apply_on}: ${m.key} → ${JSON.stringify(m.value)}`} />)}</div>
+            <div class="gantt-track">{marks.map((m) => <i class="gantt-mark" role="img" style={{ left: `${m.x.left}%` }} title={`${m.apply_on}: ${m.key} → ${JSON.stringify(m.value)}`} aria-label={`${m.apply_on}: ${m.key} changes to ${JSON.stringify(m.value)}`} />)}</div>
           </div>
         )}
         {!bars.length && <p class="small muted">Nothing runs in this window.</p>}
@@ -159,8 +159,33 @@ function CampaignForm({ row, vouchers, run, onDone }) {
   );
 }
 
-function BannerForm({ row, campaigns, vouchers, run, onDone }) {
+// Another popup that would compete for the same visitors on the same days.
+export function popupClashes(r, banners) {
+  if (r.placement !== 'popup' || r.active === false) return [];
+  const pages = (x) => (x.pages && x.pages.length ? x.pages : PAGES);
+  const devs = (x) => (x.devices && x.devices.length ? x.devices : DEVICES);
+  return (banners || []).filter((b) => b.id !== r.id && b.placement === 'popup' && b.active
+    && iso(b.starts_at) <= iso(r.ends_at) && iso(r.starts_at) <= iso(b.ends_at)
+    && pages(b).some((p) => pages(r).includes(p)) && devs(b).some((d) => devs(r).includes(d)));
+}
+
+function BannerPreview({ r }) {
+  const btn = r.cta_kind === 'app' ? 'Download for Android' : (r.cta_kind !== 'none' && r.cta_label) || null;
+  if (r.placement === 'top_bar') {
+    return <div class="mk-bar mk-preview" aria-label="Preview"><span class="mk-bar-text"><b>{r.title || 'Title'}</b>{r.body ? ` ${r.body}` : ''}</span>{btn && <span class="link-btn mk-bar-cta">{btn}</span>}<span class="mk-x">✕</span></div>;
+  }
+  return (
+    <div class={`card mk-preview ${r.placement === 'popup' ? 'mk-preview-pop' : 'mk-card'}`} aria-label="Preview">
+      <h3>{r.title || 'Title'}</h3>
+      <div class="mk-body">{r.body && <p>{r.body}</p>}{btn && <span class="btn btn-primary">{btn}</span>}</div>
+    </div>
+  );
+}
+
+function BannerForm({ row, campaigns, vouchers, banners, run, onDone }) {
   const [r, setR] = useState({ ...row, starts_at: iso(row.starts_at), ends_at: iso(row.ends_at) });
+  const allPages = !(r.pages || []).length;
+  const clashes = popupClashes(r, banners);
   const f = (k) => (e) => setR({ ...r, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
   const toggle = (k, v) => setR({ ...r, [k]: (r[k] || []).includes(v) ? r[k].filter((x) => x !== v) : [...(r[k] || []), v] });
   const save = async (e) => {
@@ -188,7 +213,10 @@ function BannerForm({ row, campaigns, vouchers, run, onDone }) {
         <label class="field">Who<select value={r.audience} onChange={f('audience')}><option value="all">Everyone</option><option value="signed_out">Visitors not signed in</option><option value="signed_in">Signed-in students</option><option value="free">Free students</option><option value="paid">Paying students</option></select></label>
       </div>
       <p class="small">Devices: {DEVICES.map((d) => <label class="check inline"><input type="checkbox" checked={(r.devices || []).includes(d)} onChange={() => toggle('devices', d)} /> {d}</label>)}</p>
-      <p class="small">Pages (none ticked = all): {PAGES.map((p) => <label class="check inline"><input type="checkbox" checked={(r.pages || []).includes(p)} onChange={() => toggle('pages', p)} /> {p}</label>)}</p>
+      <p class="small">Pages: <label class="check inline"><input type="checkbox" checked={allPages} onChange={() => setR({ ...r, pages: allPages ? ['home'] : [] })} /> All pages</label>
+        {!allPages && PAGES.map((p) => <label class="check inline"><input type="checkbox" checked={(r.pages || []).includes(p)} onChange={() => toggle('pages', p)} /> {p}</label>)}</p>
+      {r.placement === 'home_card' && <p class="small muted">Home cards show only on Home, on days with no nudge.</p>}
+      {r.placement === 'popup' && (allPages || (r.pages || []).includes('landing')) && <p class="small muted">Popups never show on the sign-in page or on a student's first day.</p>}
       <div class="row2">
         <label class="field">Starts<input type="date" value={r.starts_at} onInput={f('starts_at')} required /></label>
         <label class="field">Ends<input type="date" value={r.ends_at} onInput={f('ends_at')} required /></label>
@@ -198,6 +226,9 @@ function BannerForm({ row, campaigns, vouchers, run, onDone }) {
         <label class="field">Priority<input type="number" min="-100" max="100" value={r.priority} onInput={f('priority')} /></label>
       </div>
       <label class="check"><input type="checkbox" checked={r.active !== false} onChange={f('active')} /> On</label>
+      {clashes.length > 0 && <p class="small warn" role="alert">Overlaps with {clashes.map((b) => b.name).join(', ')} on the same days and pages. Visitors get one item a day, so the higher priority wins.</p>}
+      <h4>Preview</h4>
+      <BannerPreview r={r} />
       <Btn type="submit">Save banner</Btn>
       {r.id && <Btn kind="quiet" type="button" onClick={async () => { if (confirm('Delete this banner?') && await run(adminMk.remove('banner', r.id))) onDone(); }}>Delete</Btn>}
     </form>
@@ -258,7 +289,7 @@ function Analytics() {
   };
   return (
     <section class="card">
-      <div class="row-between"><h3>Analytics</h3>
+      <div class="row-between"><h3>Analytics <small class="muted">(approximate)</small></h3>
         <div class="row2"><input type="date" value={range.from} onInput={(e) => setRange({ ...range, from: e.target.value })} /><input type="date" value={range.to} onInput={(e) => setRange({ ...range, to: e.target.value })} /></div>
       </div>
       {error && <ErrorBox error={error} onRetry={load} />}
@@ -286,7 +317,7 @@ function Analytics() {
           <ul class="admin-list small">{(a.by_source || []).map((s) => <li>{s.source}: {fmt(s.signups)} sign-ups, {fmt(s.buyers)} buyers</li>)}{!(a.by_source || []).length && <li class="muted">None yet. Add ?src=yourcode to a shared link to track it.</li>}</ul>
           <h4>Coupons and sales</h4>
           <ul class="admin-list small">{(a.vouchers || []).map((v) => <li>{v.code} ({v.kind === 'percent' ? `${v.amount}% off` : `${v.amount} credits`}): {fmt(v.redeemed)} used, {fmt(v.waiting)} waiting at checkout</li>)}</ul>
-          <p class="small muted">Counts only: no visitor ids, IP addresses or tracking cookies. Sign-ups and buyers come from the first banner a student tapped, or the ?src= code on the link they opened, in their first 7 days.</p>
+          <p class="small muted">Counts are approximate: anyone can send them, so treat them as trends, not exact figures. Sign-ups, buyers and coupon use come from real accounts. Counts only: no visitor ids, IP addresses or tracking cookies. Sign-ups and buyers come from the first banner a student tapped, or the ?src= code on the link they opened, in their first 7 days.</p>
         </>
       )}
     </section>
