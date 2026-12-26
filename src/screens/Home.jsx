@@ -107,7 +107,9 @@ export function Home({ me, profile, stats, subject, resumable, home, onStart, on
   let card;
   if (quizResume) {
     const total = quizResume.questions?.length || 0;
-    const left = Math.max(0, total - Object.keys(quizResume.answers || {}).length);
+    // Count by position, so skipped questions don't read as left (tester P32).
+    const done = Math.max(Number(quizResume.i) || 0, Object.keys(quizResume.checked || {}).length, Object.keys(quizResume.answers || {}).length);
+    const left = Math.max(1, total - done);
     card = { title: `${left} of ${total} left`, line: quizResume.cfg?.title || 'Your unfinished set', btn: "Continue today's practice", act: () => onResume(quizResume) };
   } else if (done) {
     card = { title: "Today's done", line: `${todayMin} min today`, btn: 'Do 5 more', kind: 'secondary', act: () => startSet('more'), nib: 'celebrate' };

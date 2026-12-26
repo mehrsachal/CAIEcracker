@@ -42,6 +42,7 @@ main { padding: 8px 16px 24px; }
 label { display: block; font-weight: 700; margin: 10px 0; font-size: .9rem; }
 input, textarea, select { display: block; width: 100%; font: inherit; color: var(--ink); background: var(--bg);
   border: 2px solid var(--line); border-radius: 12px; padding: 12px; margin-top: 6px; font-size: 1rem; }
+input[type=radio], input[type=checkbox] { display: inline-block; width: auto; padding: 0; margin: 0 8px 0 0; vertical-align: middle; accent-color: var(--blue); }
 input:focus, textarea:focus, select:focus { outline: none; border-color: var(--blue); }
 .form-error { color: var(--red); font-weight: 700; } .form-ok { color: var(--green-d); font-weight: 700; }
 
@@ -61,7 +62,7 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--b
 .topbar-stats { display: flex; align-items: center; gap: 12px; font-weight: 800; }
 .stat.streak { color: var(--orange); } .stat.xp { color: var(--yellow); filter: saturate(1.2); }
 .ring { position: relative; display: inline-grid; place-items: center; }
-.ring svg { position: absolute; inset: 0; }
+.ring > svg { position: absolute; inset: 0; }
 .ring-inner { position: relative; display: grid; place-items: center; }
 .ring-txt { font-size: .62rem; font-weight: 900; }
 .emoji.big { font-size: 1.8rem; }
@@ -124,7 +125,8 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--b
 .player-body { flex: 1; padding: 6px 16px 200px; }
 .lesson-title { font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; font-size: .8rem; }
 .qcard { }
-.qmeta { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.qmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
+.qmeta > * { line-height: 1.3; }
 .ctx { background: var(--self-bg); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }
 .ctx summary { font-weight: 800; cursor: pointer; font-size: .9rem; }
 .stem { font-size: 1.07rem; }
@@ -364,8 +366,9 @@ button.link { background: none; border: none; color: var(--blue); font: inherit;
 .paper-sheet { padding: 6px; }
 .b-img.scan, .b-img.ms-scan { position: relative; }
 .b-img.scan img, .b-img.ms-scan img { cursor: zoom-in; }
-.b-img.scan::after, .b-img.ms-scan::after { content: '⤢'; position: absolute; right: 4px; bottom: 4px; width: 26px; height: 26px; border-radius: 8px;
-  background: rgba(20, 30, 40, .55); color: #fff; font-size: 15px; display: grid; place-items: center; pointer-events: none; }
+.b-img.scan, .b-img.ms-scan { padding-bottom: 22px; }
+.b-img.scan::after, .b-img.ms-scan::after { content: '⤢ zoom'; position: absolute; right: 2px; bottom: 0; height: 20px; padding: 0 6px; border-radius: 6px;
+  background: var(--surface-2); color: var(--muted); font-size: 11px; display: grid; place-items: center; pointer-events: none; }
 .zoom-hint { font-size: .78rem; color: var(--muted); margin: 4px 2px 0; }
 @media (max-width: 560px) {
   .player-body { padding-left: 8px; padding-right: 8px; }
@@ -514,6 +517,7 @@ h1, h2 { letter-spacing: -.01em; }
 .cost-settings label { display: grid; gap: 4px; font-size: .85rem; font-weight: 700; }
 .brand-logo img { width: min(280px, 80vw); height: auto; display: block; margin: 0 auto 6px; }
 [data-theme="dark"] .brand-logo img { content: url(./logo-dark.svg); }
+@media (prefers-color-scheme: dark) { [data-theme="auto"] .brand-logo img { content: url(./logo-dark.svg); } }
 .brand-bar { display: flex; align-items: center; gap: 8px; margin: 0 2px 10px; font-weight: 900; letter-spacing: -.01em; }
 .brand-bar img { border-radius: 8px; }
 
@@ -668,3 +672,35 @@ details.earlier .earlier-sheet { margin-top: 8px; opacity: .92; }
 .btn-sm { min-height: 40px; padding: 8px 14px; font-size: .92rem; }
 .mk-sum code { word-break: break-all; font-size: .72rem; }
 .mk-note { background: var(--card-2, rgba(255,150,0,.1)); border-radius: 10px; padding: 8px 10px; margin: 8px 0; }
+
+/* Readable mark schemes (spec 10): one card per row of Cambridge's picture */
+.ms-read { margin: 6px 0 10px; }
+.ms-guide-toggle { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+.ms-guide-toggle input { width: auto; }
+.ms-reader { display: flex; flex-direction: column; gap: 8px; }
+.ms-row { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px; overflow: hidden; }
+.ms-row.side .ms-main { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.ms-chip-line { display: flex; justify-content: flex-end; margin-bottom: 6px; }
+.ms-chip { flex: 0 0 44px; width: 44px; min-height: 28px; display: flex; align-items: center; justify-content: center; background: var(--surface-2); border-radius: 8px; padding: 3px; }
+.ms-crop { position: relative; overflow: hidden; flex: 0 0 auto; background: #fff; border-radius: 4px; }
+.ms-crop img { position: absolute; max-width: none; user-select: none; }
+.ms-chip .ms-crop { background: transparent; mix-blend-mode: multiply; }
+/* Design (release 8): the mark codes are cut from the white page, so their chip stays paper-light in dark mode too. */
+:root[data-theme="dark"] .ms-chip { background: #e8eef2; }
+@media (prefers-color-scheme: dark) { :root[data-theme="auto"] .ms-chip { background: #e8eef2; } }
+.ms-guide { margin: 8px 0 0 12px; padding-left: 9px; border-left: 3px solid var(--line); }
+.ms-total { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 6px 10px; }
+.ms-total-label { font-weight: 600; color: var(--muted); }
+.ms-full img { display: block; }
+
+/* sign-in: link-style buttons that the keyboard reaches, and a show-password toggle (tester P9) */
+button.link { background: none; border: 0; padding: 4px 2px; color: var(--blue); font: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; }
+.pw-row { position: relative; display: block; }
+.pw-row input { padding-right: 64px; }
+.pw-show { position: absolute; right: 8px; top: 50%; transform: translateY(-25%); background: none; border: 0; color: var(--blue); font-weight: 700; cursor: pointer; padding: 6px; }
+.center-link { display: block; margin: 12px auto 0; color: var(--muted); }
+details.earlier .when-open { display: none; } details.earlier[open] .when-open { display: inline; } details.earlier[open] .when-closed { display: none; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; }
+/* the placeholder takes the picture's own width, so options don't jump when it loads (tester P31) */
+.paper-sheet .b-img.scan .img-ph { width: var(--fw, 100%); max-width: 100%; min-height: 0; }
+.paper-toggle { text-align: left; display: flex; align-items: flex-start; gap: 8px; }

@@ -5,6 +5,13 @@ import { Icon } from '../icons-more.jsx';
 import { rupeeHint } from '../api/schools.js';
 import { RenewalNotice, VoucherBox, openCancel } from './Billing.jsx';
 
+// A plan's description shouldn't repeat its credits line, and a long answer costs 2 credits, so checks are "up to" (tester P29).
+function desc(p) {
+  const d = String(p.description || '').trim();
+  if (!d || new RegExp(`^${p.credits}\\s+credits\\b`, 'i').test(d)) return '';
+  return d.replace(/(^|[^p] )(\d+) AI (marking )?checks/i, (m, a, n, w) => `${a}up to ${n} AI ${w || ''}checks`);
+}
+
 const KIND_LABEL = {
   signup: 'Welcome credits', purchase: 'Credit pack', subscription: 'Monthly plan', admin: 'Added by CAIE Cracker',
   reward: 'Earned', ai_check: 'AI marking check', refund: 'Refund',
@@ -108,7 +115,7 @@ export function Store({ me, refreshMe }) {
             <section class="card plan">
               <div class="plan-info">
                 <b>{p.name}</b>
-                <small class="muted">{p.credits} credits every month{p.description ? ` · ${p.description}` : ''}{pk && rupeeHint(p.price_cents, p.currency, settings.usd_pkr_rate) ? ` · ${rupeeHint(p.price_cents, p.currency, settings.usd_pkr_rate)} a month` : ''}</small>
+                <small class="muted">{p.credits} credits every month{desc(p) ? ` · ${desc(p)}` : ''}{pk && rupeeHint(p.price_cents, p.currency, settings.usd_pkr_rate) ? ` · ${rupeeHint(p.price_cents, p.currency, settings.usd_pkr_rate)} a month` : ''}</small>
               </div>
               <Btn disabled={!ready || !!busy} onClick={() => buy(p)}>{busy === p.id ? 'Opening…' : `${money(p.price_cents, p.currency)}/mo`}</Btn>
             </section>
@@ -119,7 +126,7 @@ export function Store({ me, refreshMe }) {
             <section class="card plan">
               <div class="plan-info">
                 <b>{p.name}</b>
-                <small class="muted">{p.credits} credits{p.description ? ` · ${p.description}` : ''}{pk && rupeeHint(p.price_cents, p.currency, settings.usd_pkr_rate) ? ` · ${rupeeHint(p.price_cents, p.currency, settings.usd_pkr_rate)}` : ''}</small>
+                <small class="muted">{p.credits} credits{desc(p) ? ` · ${desc(p)}` : ''}{pk && rupeeHint(p.price_cents, p.currency, settings.usd_pkr_rate) ? ` · ${rupeeHint(p.price_cents, p.currency, settings.usd_pkr_rate)}` : ''}</small>
               </div>
               <Btn kind="secondary" disabled={!ready || !!busy} onClick={() => buy(p)}>{busy === p.id ? 'Opening…' : money(p.price_cents, p.currency)}</Btn>
             </section>

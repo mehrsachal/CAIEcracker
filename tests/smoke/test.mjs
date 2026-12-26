@@ -176,6 +176,9 @@ await click($$('.dot')[2]);
 await click($$('.option')[1]);
 await click($$('.dot')[6]);
 await click(btn('finish and mark'));
+// blank parts and a quick paper get a confirmation first (tester P20, P26)
+ok(/not answered/.test(document.body.textContent) && /won't count toward your predicted grade/.test(document.body.textContent), 'finish warns about blanks and a quick paper');
+await click([...document.querySelectorAll('.sheet button')].find((b) => b.textContent.trim().toLowerCase() === 'finish and mark'));
 ok($('.markphase'), 'mark phase');
 ok($('.score-pill').textContent.startsWith('3/'), 'auto numeric marked (3)');
 ok(btn('check 1 written answer with ai'), 'batch AI check offered for typed answers');
@@ -660,6 +663,23 @@ ok(root.textContent.includes('2 Kinematics') && root.textContent.includes('AI he
   render(null, root); await tick();
   render(h(ProfileView, { username: 'sara_k', go() {} }), root); await tick(60);
   ok(!btn('challenge'), 'no Challenge on your own profile');
+  render(null, root); await tick();
+}
+// Readable mark schemes (spec 10): rows, a Total line, guidance toggle, and no reader for a bad grid.
+{
+  const blk = { type: 'image', role: 'ms_scan', path: 'pipeline/x.webp', w: 1000, h: 600, grid: { v: 1, rows: [
+    { a: [0.1, 0.0, 0.8, 0.3], m: [0.85, 0.0, 0.92, 0.3], g: [0.1, 0.3, 0.8, 0.4] },
+    { a: [0.1, 0.4, 0.8, 0.7], m: [0.85, 0.4, 0.92, 0.7] },
+    { m: [0.85, 0.8, 0.92, 0.9] }] } };
+  ok(m.gridOf(blk) && !m.gridOf({ ...blk, grid: { v: 2, rows: [] } }) && !m.gridOf({ ...blk, grid: { v: 1, rows: [{ a: [0, 0, 1.2, 1] }] } }), 'mark scheme grid check');
+  Object.defineProperty(root, 'clientWidth', { configurable: true, value: 360 });
+  render(h(m.MsReader, { blocks: [blk] }), root); await tick(); await tick();
+  ok(root.querySelectorAll('.ms-row').length === 3 && root.textContent.includes('Total'), 'mark scheme rows and a Total line');
+  ok(root.querySelector('.ms-guide-toggle') && !root.querySelector('.ms-guide'), 'guidance hidden until switched on');
+  await click(root.querySelector('.ms-guide-toggle input'));
+  ok(root.querySelector('.ms-guide'), 'guidance shows when switched on');
+  render(h(m.MsReader, { blocks: [{ ...blk, grid: null }] }), root); await tick();
+  ok(!root.querySelector('.ms-reader'), 'no grid: no reader (full strip shows as before)');
   render(null, root); await tick();
 }
 console.log(errors.length ? `ERRORS: ${errors.map(String).join(' | ')}` : 'ALL GOOD');

@@ -12,13 +12,21 @@ const redirect = () => window.location.origin + window.location.pathname;
 
 export function Auth() {
   const [first] = useState(takeTyped);
-  const [mode, setMode] = useState('signin'); // signin | signup | magic | reset
+  // First visit on this device opens on Create account; an invite link too (tester P4, P6).
+  const invite = /^#\/join\/[A-Za-z0-9]{4,20}/.test(window.location.hash);
+  const seen = (() => { try { return !!localStorage.getItem('cc.seen'); } catch (_) { return true; } })();
+  const [mode, setMode] = useState(invite || !seen ? 'signup' : 'signin'); // signin | signup | magic | reset
+  useEffect(() => { try { localStorage.setItem('cc.seen', '1'); } catch (_) { /* private mode */ } }, []);
+  // An expired or used email link comes back with an error in the address (tester P3).
+  const expired = /error_code=(otp_expired|access_denied)|error=access_denied/.test(window.location.hash);
+  const [showPw, setShowPw] = useState(false);
   const [email, setEmail] = useState(first.email || '');
   const [password, setPassword] = useState(first.password || '');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const [err, setErr] = useState(null);
+  useEffect(() => { if (expired) { setMode('magic'); setErr('That link has expired or was already used. Send yourself a new one.'); } }, []);
   // "Continue with Google" (spec 08) shows only when Admin has switched google_signin on.
   const [google, setGoogle] = useState(() => cachedSigninOptions().google === true);
   useEffect(() => { let live = true; loadSigninOptions().then((o) => { if (live) setGoogle(o.google === true); }); return () => { live = false; }; }, []);
@@ -49,8 +57,8 @@ export function Auth() {
         if (error) throw error;
         if (!data.session) setMsg('Check your email and tap the confirmation link, then sign in here.');
       } else if (mode === 'magic') {
-        const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: redirect() } });
-        if (error) throw error;
+        const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: redirect(), shouldCreateUser: false } });
+        if (error) throw /signups not allowed|not found|user not found/i.test(error.message || '') ? new Error('No account uses that email yet. Create an account first.') : error;
         setMsg('We sent you a sign-in link. Open it on this device.');
       } else if (mode === 'reset') {
         const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: redirect() });
@@ -70,7 +78,6 @@ export function Auth() {
     <div class="auth">
       <div class="auth-hero">
         <picture class="brand-logo">
-          <source srcset="./logo-dark.svg" media="(prefers-color-scheme: dark)" />
           <img src="./logo-light.svg" alt="CAIE Cracker" width="280" height="80" />
         </picture>
         <h1>Past papers, one tap at a time.</h1>
@@ -79,6 +86,7 @@ export function Auth() {
       </div>
       <form class="card auth-card" onSubmit={submit}>
         <h2>{titles[mode]}</h2>
+        {invite && mode === 'signup' && <p class="small muted">A friend invited you. The invite counts once you confirm your email and answer a few questions.</p>}
         {google && (mode === 'signin' || mode === 'signup') && (
           <>
             <Btn type="button" class="block google-btn" disabled={busy} onClick={withGoogle}>Continue with Google</Btn>
@@ -90,8 +98,10 @@ export function Auth() {
         )}
         <label>Email<input id="s-email" type="email" required value={email} onInput={(e) => setEmail(e.target.value)} autocomplete="email" /></label>
         {(mode === 'signin' || mode === 'signup') && (
-          <label>Password<input id="s-password" type="password" required minLength={6} value={password} onInput={(e) => setPassword(e.target.value)}
-            autocomplete={mode === 'signup' ? 'new-password' : 'current-password'} /></label>
+          <label>Password{mode === 'signup' && <span class="muted tiny"> (at least 6 characters)</span>}
+            <span class="pw-row"><input id="s-password" type={showPw ? 'text' : 'password'} required minLength={6} value={password} onInput={(e) => setPassword(e.target.value)}
+              autocomplete={mode === 'signup' ? 'new-password' : 'current-password'} />
+            <button type="button" class="pw-show" aria-pressed={showPw ? 'true' : 'false'} onClick={() => setShowPw(!showPw)}>{showPw ? 'Hide' : 'Show'}</button></span></label>
         )}
         {err && <p class="form-error">{err}</p>}
         {msg && <p class="form-ok">{msg}</p>}
@@ -99,12 +109,12 @@ export function Auth() {
           {busy ? 'Please wait…' : mode === 'signin' ? 'Sign in' : mode === 'signup' ? 'Sign up' : mode === 'magic' ? 'Email me a link' : 'Send reset link'}
         </Btn>
         <div class="auth-links">
-          {mode !== 'signin' && <a onClick={() => setMode('signin')}>I have an account</a>}
-          {mode !== 'signup' && <a onClick={() => setMode('signup')}>Create an account</a>}
-          {mode !== 'magic' && <a onClick={() => setMode('magic')}>Sign in with an email link</a>}
-          {mode === 'signin' && <a onClick={() => setMode('reset')}>Forgot password?</a>}
+          {mode !== 'signin' && <button type="button" class="link" onClick={() => setMode('signin')}>I have an account</button>}
+          {mode !== 'signup' && <button type="button" class="link" onClick={() => setMode('signup')}>Create an account</button>}
+          {mode !== 'magic' && <button type="button" class="link" onClick={() => setMode('magic')}>Sign in with an email link</button>}
+          {mode === 'signin' && <button type="button" class="link" onClick={() => setMode('reset')}>Forgot password?</button>}
         </div>
-        {mode === 'signup' && <p class="muted tiny center">By creating an account you agree to the <a href="#/terms">terms</a> and <a href="#/privacy">privacy policy</a>.</p>}
+        {(mode === 'signup' || mode === 'magic') && <p class="muted tiny center">By creating an account you agree to the <a href="#/terms">terms</a> and <a href="#/privacy">privacy policy</a>.</p>}
         <p class="legal-links tiny center"><a href="#/terms">Terms</a> · <a href="#/privacy">Privacy</a> · <a href="#/refunds">Refunds</a> · <a href="#/contact">Contact</a></p>
       </form>
       <AndroidRow page="landing" />

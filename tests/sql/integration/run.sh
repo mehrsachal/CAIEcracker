@@ -15,6 +15,7 @@ $P -c "create database t" >/dev/null
 for f in "$STUB/stubs.sql" "$STUB/base_tables.sql" "$STUB/pre.sql"; do $P -d t -f "$f" >/dev/null; done
 for f in $(ls "$MIG"/*.sql | sort); do $P -d t -f "$f" >/dev/null 2>&1 || { echo "FAILED $(basename $f)"; $P -d t -f "$f" 2>&1 | grep ERROR | head -3; exit 1; }; done
 echo "all migrations apply in order"
+( echo "begin;"; cat "$HERE/../support.sql"; echo "rollback;" ) | $P -d t -At >/dev/null && echo "ok support: limits, ladder, privacy, log"
 ( echo "begin;"; cat "$HERE/smoke.sql"; echo "rollback;" ) | $P -d t -At
 # Nightly job names must differ (each migration schedules its own job).
 n=$(grep -ho "cron.schedule('[a-z-]*'" "$MIG"/*.sql | sort | uniq -d | wc -l); [ "$n" -eq 0 ] && echo "ok nightly job names are distinct" || { echo "FAIL duplicate cron job names"; exit 1; }

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks';
 import './styles.css';
 import './shell.css';
 import { SUPABASE_URL, applyMySubjects, claimInvite, friendByInvite, deviceTimeZone, loadSubjects, setSubjects, loadMe, loadPaper, loadQuestions, loadReadyCounts, loadStats, loadTopics, saveProfile, sb, withTimeout, resetDevice } from './api.js';
-import { ErrorBox } from './kit.jsx';
+import { ErrorBox, setHelpLink } from './kit.jsx';
 import { clearResume, loadResume } from './resume.js';
 import { lazyScreen, SkeletonFor, whenIdle } from './shell/lazy.jsx';
 import { OfflineBar, Ribbon, TabBar, useRoute } from './shell/Shell.jsx';
@@ -32,6 +32,7 @@ const RenewalNotice = lazyScreen(() => import('./screens/Billing.jsx'), 'Renewal
 const ComingSoon = lazyScreen(() => import('./screens/ComingSoon.jsx'), 'ComingSoon', 'list');
 const Legal = lazyScreen(() => import('./screens/Legal.jsx'), 'Legal', 'list');
 const Admin = lazyScreen(() => import('./screens/Admin.jsx'), 'Admin', 'list');
+const Help = lazyScreen(() => import('./screens/Help.jsx'), 'Help', 'list');
 const Store = lazyScreen(() => import('./screens/Store.jsx'), 'Store', 'list');
 
 try { document.documentElement.dataset.theme = localStorage.getItem('cc.theme') || 'light'; } catch (_) { /* private mode */ }
@@ -189,9 +190,25 @@ function Signed({ user }) {
       const c = JSON.parse(localStorage.getItem(bootKey) || 'null');
       if (c && c.v === 1 && Date.now() - c.at < 7 * 86400e3) applyBoot(c.t, c.r, c.subs, c.m, c.s);
     } catch (_) { /* no cache */ }
+    let cached = null;
+    try { cached = JSON.parse(localStorage.getItem(bootKey) || 'null'); } catch (_) { /* no cache */ }
     try {
-      const [t, r, subs, m, s] = await withTimeout(Promise.all([loadTopics(), loadReadyCounts(), loadSubjects(), loadMe(), loadStats(null)]), 15000, 'Loading your course');
+      // One slow call must not block the app (tester P14): each loads on its own, a failed one is tried again once,
+      // and the app opens with what did load, falling back to the copy kept on this device.
+      const calls = [loadTopics, loadReadyCounts, loadSubjects, loadMe, () => loadStats(null)];
+      const keys = ['t', 'r', 'subs', 'm', 's'];
+      const once = (i) => withTimeout(calls[i](), 15000, 'Loading your course');
+      let got = await Promise.allSettled(calls.map((_, i) => once(i)));
+      if (got.some((g) => g.status === 'rejected')) {
+        await new Promise((ok) => setTimeout(ok, 1500));
+        got = await Promise.all(got.map((g, i) => (g.status === 'fulfilled' ? g : once(i).then((value) => ({ status: 'fulfilled', value }), (reason) => ({ status: 'rejected', reason })))));
+      }
+      const vals = got.map((g, i) => (g.status === 'fulfilled' ? g.value : cached?.[keys[i]]));
+      const missing = got.findIndex((g, i) => g.status === 'rejected' && vals[i] === undefined);
+      if (missing >= 0 && missing < 4) throw got[missing].reason;
+      const [t, r, subs, m, s] = vals;
       applyBoot(t, r, subs, m, s);
+      if (got.some((g) => g.status === 'rejected')) return;
       try { localStorage.setItem(bootKey, JSON.stringify({ v: 1, at: Date.now(), t, r, subs, m, s })); } catch (_) { /* storage full */ }
       const tz = deviceTimeZone();
       if (tz && m?.profile && m.profile.timezone !== tz) saveProfile(user, { timezone: tz }).then(setProfile).catch(() => {});
@@ -218,6 +235,14 @@ function Signed({ user }) {
   useEffect(() => {
     whenIdle(() => { refreshHome(); Practice.preload(); Player.preload(); });
   }, []);
+
+  // A support reply waiting (or, for an admin, an unseen urgent case) puts a dot on Me. Checked when idle, and
+  // only for students who have written to support.
+  const [dot, setDot] = useState(null);
+  const isAdmin = !!me?.is_admin;
+  setHelpLink(!play && me?.settings?.support_enabled === true);
+  const onHelp = route.tab === 'help' || route.tab === 'admin';
+  useEffect(() => { whenIdle(() => { import('./api/support.js').then((m) => m.supportDot(isAdmin)).then(setDot).catch(() => {}); }); }, [isAdmin, onHelp]);
 
   // Returns null when the set started, or the error so a screen can offer another way in.
   async function start(cfg) {
@@ -280,7 +305,7 @@ function Signed({ user }) {
       qs.splice(0, qs.length, ...okp);
       clearResume();
       setPlay({ cfg: { mode: 'paper', subject, paperCode: p.paper_code, title: p.cie_code, durationMin: p.duration_min || null, ...opts }, questions: qs });
-    } catch (e) { setError(e); } finally { setLoadingPlay(false); }
+    } catch (e) { setError(e); try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) { /* old browser */ } } finally { setLoadingPlay(false); }
   }
 
   const resume = (r) => { setResumable(null); setPlay({ cfg: r.cfg, questions: r.questions, resume: r }); };
@@ -310,7 +335,7 @@ function Signed({ user }) {
   const locked = subjects.length === 0;
   // Props every tab slot receives (see src/screens/SHELL.md).
   const shared = { user, me, profile, setProfile, stats, topics, ready, subject, setSubject, go, onStart: start, refreshMe };
-  const tabFor = { store: 'me', arena: 'friends', duel: 'friends', duelplay: 'friends', warmup: 'practice' }[tab] || tab;
+  const tabFor = { store: 'me', arena: 'friends', duel: 'friends', duelplay: 'friends', warmup: 'practice', help: 'me' }[tab] || tab;
   const sub0 = me?.subscription;
   const renewSoon = !!(sub0 && ['active', 'trialing', 'past_due'].includes(sub0.status) && !sub0.cancel_at_period_end && sub0.current_period_end);
   return (
@@ -339,10 +364,11 @@ function Signed({ user }) {
         {(tab === 'duel' || tab === 'duelplay') && <DuelScreen kind={tab === 'duelplay' ? 'play' : 'link'} id={sub} go={go} />}
         {tab === 'warmup' && <WarmupScreen subjects={subjects.map((x) => x.code)} onClose={() => go('practice/drills')} />}
         {tab === 'store' && <Store me={me} refreshMe={refreshMe} />}
+        {tab === 'help' && <Help subpage={sub} go={go} />}
         {tab === 'admin' && <Admin me={me} />}
         {['terms', 'privacy', 'refunds', 'contact'].includes(tab) && <Legal page={tab} onBack={() => go('me')} />}
       </main>
-      <TabBar tab={tabFor} go={go} isAdmin={!!me?.is_admin} streak={profile?.streak} credits={me?.credits ?? 0} />
+      <TabBar tab={tabFor} go={go} isAdmin={!!me?.is_admin} streak={profile?.streak} credits={me?.credits ?? 0} dot={dot} />
     </div>
   );
 }

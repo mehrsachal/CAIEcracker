@@ -56,11 +56,12 @@ export function shareInput(data) {
 }
 
 // Which peak a result is, if any (never an ordinary result): the celebration plays only for these.
-export function peakOf(res, cfg, streakBefore) {
+export function peakOf(res, cfg, streakBefore, pct = 100) {
   const e = res?.engine || {};
   if ((e.badges_earned || []).length > 0) return 'badge';
-  if (e.peer?.kind === 'pb') return 'best';
-  if (cfg?.mode === 'paper') return 'paper';
+  // No confetti for a low score (tester P33): a best or a paper celebrates from 40%.
+  if (e.peer?.kind === 'pb' && pct >= 40) return 'best';
+  if (cfg?.mode === 'paper' && pct >= 40) return 'paper';
   const st = Number(res?.profile?.streak || 0);
   if (st > 0 && st % 7 === 0 && streakBefore != null && Number(streakBefore) !== st) return 'streak';
   if ((res?.rewards || []).some((r) => Number(r.streak) > 0 && Number(r.streak) % 7 === 0)) return 'streak';
@@ -81,7 +82,9 @@ export function Results({ data, onDone, onRetry, onNext, onShare, ghostLine = nu
   const [checks, setChecks] = useState(() => aiAll());
   useEffect(() => { track('result_view', { mode: cfg.mode }); return aiSubscribe((c) => setChecks(c)); }, []);
   useEffect(() => {
-    const peak = peakOf(data.res, cfg, data.streakBefore);
+    const got = (attempts || []).reduce((a, x) => a + Number(x.marks_awarded || 0), 0);
+    const max = (questions || []).reduce((a, q) => a + Number(q.marks || 1), 0);
+    const peak = peakOf(data.res, cfg, data.streakBefore, max ? (100 * got) / max : 0);
     if (!peak) return;
     track('celebrate', { peak });
     import('../celebrate.js').then((m) => m.celebrate()).catch(() => {});

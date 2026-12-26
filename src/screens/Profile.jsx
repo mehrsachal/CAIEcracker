@@ -1,10 +1,11 @@
 import { useState } from 'preact/hooks';
-import { saveProfile, sb } from '../api.js';
-import { Btn } from '../ui.jsx';
+import { clearStudentData, saveProfile, sb } from '../api.js';
+import { Btn, Sheet } from '../ui.jsx';
 
 export function Profile({ user, profile, setProfile, me, go }) {
   const [name, setName] = useState(profile?.display_name || '');
   const [msg, setMsg] = useState(null);
+  const [del, setDel] = useState(null);
   const [theme, setTheme] = useState(localStorage.getItem('cc.theme') || 'light');
   const pickTheme = (t) => { setTheme(t); localStorage.setItem('cc.theme', t); document.documentElement.dataset.theme = t; };
   async function save() {
@@ -31,7 +32,16 @@ export function Profile({ user, profile, setProfile, me, go }) {
         {msg && <p class="form-ok">{msg}</p>}
       </section>
       <p class="legal-links tiny center"><a href="#/terms">Terms</a> · <a href="#/privacy">Privacy</a> · <a href="#/refunds">Refunds</a> · <a href="#/contact">Contact</a></p>
-      <Btn kind="ghost" class="block" onClick={() => { Object.keys(localStorage).filter((k) => k.startsWith('cc.boot.')).forEach((k) => localStorage.removeItem(k)); sb.auth.signOut(); }}>Sign out</Btn>
+      <Btn kind="ghost" class="block" onClick={() => { clearStudentData(); sb.auth.signOut(); }}>Sign out</Btn>
+      <button type="button" class="link center-link small" onClick={() => setDel({ typed: '' })}>Delete my account</button>
+      <Sheet open={!!del} onClose={() => setDel(null)} title="Delete your account?">
+        <p>Your progress, credits and history will be deleted within 30 days, and you'll be signed out now. Payment records the law asks us to keep stay. This can't be undone.</p>
+        <label>Type DELETE to confirm<input value={del?.typed || ''} onInput={(e) => setDel({ ...del, typed: e.target.value })} autocapitalize="characters" /></label>
+        {del?.err && <p class="form-error">{del.err}</p>}
+        <Btn kind="danger" class="block" disabled={(del?.typed || '').trim().toUpperCase() !== 'DELETE' || del?.busy}
+          onClick={async () => { setDel({ ...del, busy: true, err: null }); const { error } = await sb.rpc('app_request_account_deletion'); if (error) { setDel({ ...del, busy: false, err: error.message }); return; } clearStudentData(); sb.auth.signOut(); }}>Delete my account</Btn>
+        <Btn kind="secondary" class="block" onClick={() => setDel(null)}>Keep my account</Btn>
+      </Sheet>
     </div>
   );
 }

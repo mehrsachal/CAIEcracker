@@ -108,13 +108,23 @@ export function Sheet({ open, onClose, children, title }) {
   );
 }
 
+// "Get help" shows under errors while support is open to this student, and never during a quiz or paper.
+let helpLink = false;
+export function setHelpLink(on) { helpLink = !!on; }
+
+// Server words a student can't act on become plain ones (tester P14).
+function friendly(m) {
+  if (/statement timeout|canceling statement|timed out|Failed to fetch|NetworkError|Load failed|fetch failed/i.test(m)) return 'The server is busy or your connection dropped. Try again in a moment.';
+  return m;
+}
 export function ErrorBox({ error, onRetry, still }) {
   if (!error) return null;
   return (
     <div class="error-box" role="alert">
-      <p>{String(error.message || error)}</p>
+      <p>{friendly(String(error.message || error))}</p>
       {still && <p class="muted small">{still}</p>}
       {onRetry && <Btn kind="secondary" onClick={onRetry}>Try again</Btn>}
+      {helpLink && !/^#\/help/.test(location.hash) && <a class="small err-help" href="#/help">Get help</a>}
     </div>
   );
 }

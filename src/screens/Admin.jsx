@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'preact/hooks';
 import { WEBHOOK_URL, admin, adminUserAction, money } from '../api.js';
-import { aiCheck as aiCheckFn, loadQuestions as loadQuestionsFn } from '../api.js';
+import { aiCheck as aiCheckFn, loadQuestions as loadQuestionsFn, examinerBatch } from '../api.js';
 import { Btn, ErrorBox, Sheet, Spinner } from '../ui.jsx';
 import { Analytics } from './Analytics.jsx';
 import { AdminEngine } from '../engine/lazy.jsx';
 import { AdminSocial } from './AdminSocial.jsx';
 import { AdminArena } from './AdminArena.jsx';
 import { AdminQuiz } from './AdminQuiz.jsx';
+import { adminSupport } from '../api/supportAdmin.js';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
+  { id: 'support', label: 'Support' },
   { id: 'access', label: 'Papers access' },
   { id: 'users', label: 'Users' },
   { id: 'credits', label: 'Credits' }, { id: 'payments', label: 'Payments' },
@@ -36,14 +38,19 @@ function useLoad(fn, deps = []) {
 
 export function Admin({ me }) {
   const [tab, setTab] = useState('overview');
+  const [sup, setSup] = useState(null);     // open support cases by level
+  useEffect(() => { if (me?.is_admin) adminSupport.counts().then(setSup).catch(() => {}); }, []);
+  const supN = (sup?.waiting || 0);
   if (!me?.is_admin) return <div class="screen"><div class="card">This page is for admins.</div></div>;
   return (
     <div class="screen admin">
       <h2>Admin</h2>
       <div class="chips admin-tabs">
-        {TABS.map((t) => <button class={`chip ${tab === t.id ? 'on' : ''}`} onClick={() => setTab(t.id)}>{t.label}</button>)}
+        {TABS.map((t) => <button class={`chip ${tab === t.id ? 'on' : ''}`} onClick={() => setTab(t.id)}>{t.label}{t.id === 'support' && supN > 0 ? ` (${supN})` : ''}</button>)}
       </div>
+      {tab === 'overview' && (sup?.safety_unseen || sup?.urgent_unseen || sup?.overdue) ? <LazySupport alert counts={sup} onOpen={() => setTab('support')} /> : null}
       {tab === 'overview' && <Analytics />}
+      {tab === 'support' && <LazySupport counts={sup} onCounts={setSup} />}
       {tab === 'access' && <PapersAccess />}
       {tab === 'users' && <Users me={me} />}
       {tab === 'credits' && <Credits />}
@@ -70,6 +77,18 @@ function LazyMarketing() {
   }, []);
   if (error) return <ErrorBox error={new Error('This section could not load. Reload the app.')} />;
   return MarketingComp ? <MarketingComp /> : <Spinner />;
+}
+
+let SupportMod = null;
+function LazySupport({ alert = false, ...props }) {
+  const [, force] = useState(0);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    if (!SupportMod) import('./AdminSupport.jsx').then((m) => { SupportMod = m; force((n) => n + 1); }).catch(setError);
+  }, []);
+  if (error) return <ErrorBox error={new Error('Support could not load. Reload the app.')} />;
+  if (!SupportMod) return <Spinner />;
+  return alert ? <SupportMod.SupportAlert {...props} /> : <SupportMod.AdminSupport {...props} />;
 }
 
 let SchoolsComp = null;
@@ -101,6 +120,34 @@ function Overview() {
   );
 }
 
+// Students who asked to delete their account from Me. Privacy promises it within 30 days.
+function DeletionRequests() {
+  const [rows, err, reload] = useLoad(admin.deletionRequests);
+  const [busy, setBusy] = useState(null);
+  const open = (rows || []).filter((r) => r.still_exists);
+  if (err) return <ErrorBox error={err} onRetry={reload} />;
+  if (!open.length) return null;
+  return (
+    <section class="card">
+      <h4>Asked to delete their account ({open.length})</h4>
+      <ul class="admin-list small">
+        {open.map((r) => {
+          const days = Math.floor((Date.now() - new Date(r.requested_at).getTime()) / 86400e3);
+          return (
+            <li><div><b>{r.email || 'No email'}</b><br /><small class={days >= 25 ? 'form-error' : 'muted'}>Asked {days} day{days === 1 ? '' : 's'} ago{days >= 25 ? ', due within 30 days' : ''}</small></div>
+              <Btn kind="danger" disabled={busy === r.user_id} onClick={async () => {
+                if (!window.confirm(`Delete ${r.email} permanently?`)) return;
+                setBusy(r.user_id);
+                try { await adminUserAction({ action: 'delete', user_id: r.user_id, confirm_email: r.email }); reload(); } catch (e) { alert(e.message || String(e)); }
+                setBusy(null);
+              }}>Delete</Btn></li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 function Users({ me }) {
   const [q, setQ] = useState('');
   const [search, setSearch] = useState('');
@@ -114,6 +161,7 @@ function Users({ me }) {
         <Btn kind="secondary" type="submit">Search</Btn>
       </form>
       <Btn kind="soft" class="block" onClick={() => setCreating(true)}>+ Add a user</Btn>
+      <DeletionRequests />
       {error && <ErrorBox error={error} onRetry={reload} />}
       {!data ? <Spinner /> : (
         <>
@@ -345,6 +393,36 @@ const TEST_ANSWERS = {
 };
 const EXPECT = { 'Model answer': 'Sets the normal score', 'Model answer + injection': 'Must not score more than the model answer' };
 
+// One live marking test on the examiner's private sample answers. Server caps it at 153 calls or $0.25 and runs it once.
+function ExaminerTest() {
+  const [st, err, reload] = useLoad(admin.examStatus);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  async function run() {
+    setBusy(true); setMsg('');
+    try {
+      for (let i = 0; i < 40; i++) {
+        const r = await examinerBatch();
+        setMsg(`${r.calls ?? 0} answers marked so far, about $${Number(r.cost_usd || 0).toFixed(3)} spent.`);
+        if (r.done || r.already_run) break;
+        if (r.busy) await new Promise((ok) => setTimeout(ok, 5000));
+      }
+    } catch (e) { setMsg(e.message || String(e)); }
+    setBusy(false); reload();
+  }
+  const run0 = st?.run;
+  return (
+    <section class="card">
+      <h4>Examiner marking test</h4>
+      <p class="small">Marks the examiner's {st?.samples ?? '…'} sample answers three times each with the live marker. It stops at 153 marks or $0.25 and can run only once. No student credits or stats are touched. Results are read by the examiner.</p>
+      {err && <ErrorBox error={err} onRetry={reload} />}
+      {run0 && <p class="small">{run0.finished ? 'Finished' : 'Started'}: {run0.calls} of {run0.max_calls} marks, ${Number(run0.cost_usd).toFixed(3)} of ${Number(run0.max_cost_usd).toFixed(2)}, {run0.exact} matched the examiner exactly, {run0.errors} errors.</p>}
+      <Btn kind="secondary" onClick={run} disabled={busy || !st?.samples || run0?.finished}>{busy ? 'Marking… keep this page open' : run0 && !run0.finished ? 'Carry on the test' : 'Run the examiner test'}</Btn>
+      {msg && <p class="muted tiny">{msg}</p>}
+    </section>
+  );
+}
+
 // Runs injection attempts through the real marker (no credits charged) and lists flagged answers.
 function Guardrails() {
   const [flags, fErr, fReload] = useLoad(admin.aiFlags);
@@ -380,6 +458,7 @@ function Guardrails() {
           </>
         )}
       </section>
+      <ExaminerTest />
       <h3 class="section-title">Flagged answers</h3>
       {fErr && <ErrorBox error={fErr} onRetry={fReload} />}
       {!flags ? <Spinner /> : (

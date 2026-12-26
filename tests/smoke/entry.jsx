@@ -38,3 +38,4 @@ export { feedLine, paperLabel } from '../../src/screens/social/feedline.js';
 export { quizCalls } from './mock-api.js';
 export { oauthCalls, signinCalls, rpcMocks, rpcCalls } from './mock-api.js';
 export { Flag, flagSrc } from '../../src/screens/social/common.jsx';
+export { MsReader, gridOf } from '../../src/quiz/MsReader.jsx';

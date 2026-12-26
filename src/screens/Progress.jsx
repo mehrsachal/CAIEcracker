@@ -30,7 +30,10 @@ export function weakSpots(stats, subject) {
     .slice(0, 6);
 }
 
-export function Progress({ subject, stats, topics, ready, profile, onStart }) {
+export function Progress({ subject: subject0, stats, topics, ready, profile, onStart }) {
+  // Students taking several subjects pick one here (tester P28).
+  const [subject, setSubj] = useState(subject0);
+  useEffect(() => setSubj(subject0), [subject0]);
   const s = subjectMeta(subject);
   const units = useMemo(() => subjectUnits(topics, subject), [topics, subject]);
   if (!stats) return <div class="screen"><Spinner label="Loading your progress…" /></div>;
@@ -54,6 +57,11 @@ export function Progress({ subject, stats, topics, ready, profile, onStart }) {
   return (
     <div class="screen progress">
       <h2 class="prog-head"><SubjectTile subject={s} size={32} /> Progress and history</h2>
+      {SUBJECTS.length > 1 && (
+        <div class="chip-row" role="tablist" aria-label="Subject">
+          {SUBJECTS.map((x) => <button type="button" role="tab" aria-selected={x.code === subject ? 'true' : 'false'} class={`chip ${x.code === subject ? 'on' : ''}`} onClick={() => setSubj(x.code)}>{x.short || x.name}</button>)}
+        </div>
+      )}
       <div class="prog-stats">
         <div class="stat-tile"><Icon name="check" size={20} /><b class="num">{acc == null ? '–' : `${acc}%`}</b><small>Marks earned</small></div>
         <div class="stat-tile"><Icon name="clock" size={20} /><b class="num">{home?.today_minutes || 0} min</b><small>Today</small></div>
@@ -96,7 +104,7 @@ export function Progress({ subject, stats, topics, ready, profile, onStart }) {
         <section class="card">
           <h3>By difficulty</h3>
           {(stats.by_difficulty || []).filter((d) => d.difficulty != null && (!d.subject_code || d.subject_code === subject)).map((d) => (
-            <div class="row-bar"><span>{d.difficulty <= 2 ? 'Easy' : d.difficulty === 3 ? 'Medium' : 'Hard'} (level {d.difficulty})</span><Bar value={d.accuracy} color={tone(Number(d.accuracy))} /><b>{d.accuracy}%</b></div>
+            <div class="row-bar"><span>{['', 'Very easy', 'Easy', 'Medium', 'Hard', 'Very hard'][d.difficulty] || 'Level ' + d.difficulty}</span><Bar value={d.accuracy} color={tone(Number(d.accuracy))} /><b>{d.accuracy}%</b></div>
           ))}
         </section>
       )}
