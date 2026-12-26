@@ -149,6 +149,8 @@ async function callFn(name, body) {
 }
 
 export const aiCheck = (body) => callFn('ai-mark', body);
+// Examiner test (admin only): marks one small batch of the private sample answers per call.
+export const examinerBatch = () => callFn('ai-mark', { mode: 'examiner' });
 // Quiz and marking extras (group D): free re-check, AI help, mark reports, late AI marks, question extras.
 export const aiRecheck = (checkId) => callFn('ai-mark', { mode: 'recheck', check_id: checkId });
 export const aiHelp = ({ past_question_id, kind, lang, ask }) => callFn('ai-mark', { mode: 'help', past_question_id, kind, lang, ask });
@@ -201,6 +203,7 @@ export const admin = {
   setSecret: async (name, value) => check(await sb.rpc('admin_set_secret', { p_name: name, p_value: value })),
   payments: async () => check(await sb.rpc('admin_payments', { p_limit: 50 })) || [],
   aiChecks: async () => check(await sb.rpc('admin_ai_checks', { p_limit: 50 })) || [],
+  examStatus: async () => check(await sb.rpc('admin_exam_status')),
   earnRules: async () => check(await sb.rpc('admin_earn_rules')),
   setEarnRules: async (v) => check(await sb.rpc('admin_set_earn_rules', { p_rules: v.rules, p_monthly: v.monthly_cap, p_lifetime: v.lifetime_cap, p_signup: v.signup, p_streak: v.streak })),
   ledger: async (days = 30) => check(await sb.rpc('admin_credit_ledger', { p_days: days, p_limit: 100 })),

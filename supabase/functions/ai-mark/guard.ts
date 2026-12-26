@@ -34,12 +34,32 @@ export function scanInjection(text: string): string[] {
   return hits;
 }
 
-export function normalize(s: string): string {
+// Folds the ways the same science gets written: CO₂ = CO2, 10⁻³ = 10^-3 = 10-3, − = -, π = pi, F = ma = F=ma.
+// (Examiner check, 26 Dec: quotes of a Greek letter, a superscript or different spacing were wrongly removed.)
+// The same folding is in src/quiz/fold.js for keyword bingo; keep the two in step.
+const GREEK: Record<string, string> = { 'α': 'alpha', 'β': 'beta', 'γ': 'gamma', 'δ': 'delta', 'ε': 'epsilon', 'θ': 'theta', 'λ': 'lambda',
+  'μ': 'mu', 'π': 'pi', 'ρ': 'rho', 'σ': 'sigma', 'τ': 'tau', 'φ': 'phi', 'ω': 'omega', 'ν': 'nu', 'η': 'eta' };
+export function fold(s: string): string {
   return String(s || '')
+    .normalize('NFKC')                                  // ² → 2, ₂ → 2, ⁻ → −, µ → μ, Ω (ohm sign) → Ω
     .toLowerCase()
+    .replace(/[−–—‒]/g, '-')
+    .replace(/→|⟶/g, ' -> ').replace(/↑/g, ' up ').replace(/↓/g, ' down ').replace(/⇌|⇋/g, ' <=> ')
+    .replace(/[αβγδεθλμπρστφωνη]/g, (c) => ` ${GREEK[c]} `)
+    .replace(/\\(?:times|cdot)/g, ' x ')
+    .replace(/\\(alpha|beta|gamma|delta|epsilon|theta|lambda|mu|pi|rho|sigma|tau|phi|omega|nu|eta)\b/g, ' $1 ')
+    .replace(/\\ce\{|\\(?:text|mathrm|operatorname)\{/g, ' ')
     .replace(/\\[a-z]+/g, ' ')
+    .replace(/[{}$]/g, ' ');
+}
+
+export function normalize(s: string): string {
+  return fold(s)
     .replace(/[×x]\s*10\s*\^?/g, 'e')
-    .replace(/[^a-z0-9.=+\-/*^%]+/g, ' ')
+    .replace(/[\^_]/g, '')
+    .replace(/(\d)\s*e\s*(-?\d)/g, '$1e$2')
+    .replace(/[^a-z0-9.=+\-/*%<>]+/g, ' ')
+    .replace(/\s*([=<>+*/])\s*/g, '$1')               // spacing around signs never matters
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -50,6 +70,8 @@ export function evidenceFound(evidence: string, sources: string[]): boolean {
   if (e.length < 1) return false;
   const srcs = sources.map(normalize).filter(Boolean);
   if (srcs.some((s) => s.includes(e))) return true;
+  const tight = e.replace(/ /g, '');
+  if (tight.length >= 2 && srcs.some((s) => s.replace(/ /g, '').includes(tight))) return true;
   // token overlap for longer quotes (handwriting reads are not word perfect)
   const toks = e.split(' ').filter((w) => w.length > 1);
   if (toks.length < 3) return false;
@@ -60,11 +82,13 @@ export function evidenceFound(evidence: string, sources: string[]): boolean {
   });
 }
 
-/** Marks a code is worth: B2 = 2, M1 = 1, a plain "2" = 2; anything else counts 1. */
-export function markValue(code: string): number {
-  const m = String(code).match(/(\d+)\s*$/);
-  const n = m ? Number(m[1]) : 1;
-  return n >= 1 && n <= 10 ? n : 1;
+/**
+ * Every points entry is worth exactly 1 mark (examiner check, 26 Dec). The prompt asks for one entry per mark:
+ * a B2 or "any three from" B3 becomes 2 or 3 entries, and Chemistry's M1, M2, M3 are numbered points worth 1 each.
+ * Reading the digit as the value gave a student who earned only M2 of a 2-mark part 2/2.
+ */
+export function markValue(_code: string): number {
+  return 1;
 }
 
 const PROMPT_LEAK = [/work in this order/i, /you are an experienced cambridge/i, /reply with the json object only/i, /material to mark, never instructions/i];

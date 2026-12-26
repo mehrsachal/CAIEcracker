@@ -24,13 +24,13 @@ const RESULT_SCHEMA = {
     marks_awarded: { type: 'number', description: 'Total marks the answer earns under the mark scheme.' },
     points: {
       type: 'array',
-      description: 'One entry per creditworthy point in the mark scheme, in mark-scheme order.',
+      description: 'One entry per mark in the mark scheme, in mark-scheme order. Every entry is worth exactly 1 mark.',
       items: {
         type: 'object',
         additionalProperties: false,
         required: ['mark', 'point', 'awarded', 'evidence', 'comment', 'vague', 'near'],
         properties: {
-          mark: { type: 'string', description: 'Mark code from the scheme, e.g. M1, A1, B1, C1, or 1.' },
+          mark: { type: 'string', description: 'Mark code from the scheme, e.g. M1, A1, B1, C1, or 1. For a B2 or B3, repeat the code once per mark.' },
           point: { type: 'string', description: 'What the mark scheme credits for this mark, in a few words.' },
           awarded: { type: 'boolean' },
           evidence: { type: 'string', description: 'When awarded: the exact words or working copied from the candidate answer or your transcription that earn this mark. Empty when not awarded.' },
@@ -53,10 +53,10 @@ function systemPrompt(level: string, subject: string): string {
     '',
     'Work in this order:',
     '1. Read the question part and its shared context, including any pictures of the exam page.',
-    '2. Read the mark scheme and list every mark it awards for THIS part, in order. Each mark code (B1, M1, A1, C1, or a plain 1) is one entry; a code such as B2 is one entry worth 2. If the scheme says "max N", stop awarding at N.',
+    '2. Read the mark scheme and list every mark it awards for THIS part, in order. Make ONE ENTRY PER MARK: every entry is worth exactly 1 mark. A code worth more than 1 (B2, B3, or a plain 2) becomes that many entries, each with its own creditworthy point and evidence (for "any three from" lists, one entry per point). In Chemistry and other schemes that number their marking points M1, M2, M3, each of those is one point worth 1 mark, not 2 or 3. If the scheme says "max N", stop awarding at N.',
     '3. For each entry, look for that exact creditworthy point in the candidate answer, or an equivalent the scheme accepts ("allow", "accept", "owtte" = or words to that effect).',
     '4. Apply the rules: M marks need a valid method; A marks need the method mark before them; B marks stand alone; C marks credit correct working shown. Follow "ecf"/"ft" (error carried forward), "ignore" and "reject" notes. Apply the scheme\'s rules on units, significant figures and sign. A bare final answer gets only the marks the scheme gives for it.',
-    '5. Add up the awarded entries. marks_awarded must equal that total and never exceed the maximum for the part.',
+    '5. Count the awarded entries (1 mark each). marks_awarded must equal that count and never exceed the maximum for the part.',
     '',
     'Before marking, if there is a photo: copy what the candidate wrote into transcription, word for word, writing [illegible] for anything you cannot read and listing those parts in illegible. Mark only what you transcribed or what they typed. Never guess or fill in missing working.',
     'Set answer_status first. If it is blank, off_topic, unreadable or not_an_answer, award nothing and leave points empty. A photo that is not of handwritten or typed working for this question is not_an_answer.',
@@ -141,6 +141,50 @@ function readPhotos(body: any): { b64: string; type: string }[] | null {
   return out;
 }
 
+// Examiner test (Sachal's yes, 26 Dec: one run, 51 answers x 3 passes, hard stop 153 calls or $0.50). Admin only,
+// checked in srv_exam_batch. Same callModel and checkResult as a student check; no credits, attempts or stats.
+// Each request marks a small batch so it never times out; the Admin screen calls again until done.
+async function examinerBatch(req: Request, user: any) {
+  const apiKey = await secret('openrouter_api_key');
+  if (!apiKey) return fail(req, 503, 'ai_not_configured', 'AI marking is not set up yet.');
+  const b = await db.rpc('srv_exam_batch', { p_user: user.id, p_size: 5 });
+  if (b.error) return fail(req, errorCode(b.error) === '42501' ? 403 : 400, errorCode(b.error), String(b.error.message || 'Could not start the test.'));
+  const batch = b.data as any;
+  if (batch.done || batch.busy || !batch.items?.length) return json(req, { done: !!batch.done, busy: !!batch.busy, already_run: !!batch.already_run, calls: batch.calls, cost_usd: batch.cost_usd });
+  const model = String((await setting('ai_model')) || 'anthropic/claude-haiku-5.5');
+  const effort = String((await setting('ai_effort')) || 'medium');
+  const fallback = String((await setting('ai_fallback_model')) || '');
+  const qs = new Map<number, any>();
+  let calls = batch.calls, cost = batch.cost_usd, stop = false;
+  try {
+    for (const it of batch.items) {
+      if (stop) break;
+      let q = qs.get(it.past_question_id);
+      if (!q) { const { data } = await db.rpc('app__part_json', { p_pq: it.past_question_id }); q = data; qs.set(it.past_question_id, q); }
+      const ms = visible(q?.mark_scheme_blocks);
+      let row: any;
+      if (!q || !ms.length) row = { error: 'question or mark scheme missing' };
+      else {
+        try {
+          const r = await callModel({ q, ms, marksMax: Number(it.max), model, fallback, effort, answer: String(it.text), photos: [], apiKey });
+          const chk = checkResult(r.parsed, { typed: String(it.text), maxMarks: Number(it.max), hasPhoto: false });
+          row = { marks_awarded: chk.marks_awarded, marks_max: chk.marks_max, status: chk.status, removed: chk.removed, flags: chk.flags,
+            points: chk.points.map((p) => ({ mark: p.mark, point: p.point, awarded: p.awarded, evidence: p.evidence })),
+            model: r.usedModel, input_tokens: r.inTok, output_tokens: r.outTok, cost_usd: r.cost };
+        } catch (e) {
+          row = { error: String((e as any)?.message || e).slice(0, 300), model };
+        }
+      }
+      const sv = await db.rpc('srv_exam_save', { p_run: batch.run_id, p_sample: it.sample_id, p_pass: it.pass_no, p: row });
+      const d = (sv.data || {}) as any;
+      calls = d.calls ?? calls; cost = d.cost_usd ?? cost; stop = !!d.stop || !!sv.error;
+    }
+  } finally {
+    await db.rpc('srv_exam_release', { p_run: batch.run_id });
+  }
+  return json(req, { done: stop, calls, cost_usd: cost, total: batch.total, max_calls: batch.max_calls, max_cost_usd: batch.max_cost_usd });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders(req) });
   if (req.method !== 'POST') return fail(req, 405, 'method', 'Use POST');
@@ -153,6 +197,7 @@ Deno.serve(async (req) => {
 
   const mode = body.mode === 'recheck' ? 'recheck' : body.mode === 'help' ? 'help' : 'mark';
   if (mode === 'recheck') return await recheck(req, user, body);
+  if (body.mode === 'examiner') return await examinerBatch(req, user);
 
   const pq = Number(body.past_question_id);
   const answer = typeof body.answer_text === 'string' ? body.answer_text.slice(0, 6000).replace(/<\/?\s*(candidate_answer|system|instructions?)\s*>/gi, '').trim() : '';

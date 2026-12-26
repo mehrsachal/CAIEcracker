@@ -1,3 +1,4 @@
+import { fold } from './fold.js';
 // Small pure helpers for the quiz and result screens: pacing (B7), examiner trap line (B10),
 // keyword bingo matching (B8) and the result-screen line picker.
 
@@ -67,12 +68,12 @@ export function trapLine(q, extras) {
 
 /** Keyword bingo (B8): which of the part's keywords appear in the typed answer. Matching is loose on case, spaces and plurals. */
 export function bingo(keywords, text) {
-  const norm = (s) => ` ${String(s || '').toLowerCase().replace(/[.,;:!?]+(?=\s|$)/g, ' ').replace(/[^a-z0-9.%/^+-]+/g, ' ').replace(/\s+/g, ' ').trim()} `;
+  const norm = (s) => ` ${fold(s).replace(/[\^_]/g, '').replace(/[.,;:!?]+(?=\s|$)/g, ' ').replace(/[^a-z0-9.%/+<>=-]+/g, ' ').replace(/\s+/g, ' ').trim()} `;
   const t = norm(text);
   const list = (Array.isArray(keywords) ? keywords : []).map((k) => (typeof k === 'string' ? { word: k } : k)).filter((k) => k && k.word);
   return list.map((k) => {
     const forms = [k.word, ...(Array.isArray(k.alts) ? k.alts : [])].map((w) => norm(w).trim()).filter(Boolean);
-    const hit = forms.some((w) => t.includes(` ${w} `) || t.includes(` ${w}s `) || t.includes(` ${w}es `));
+    const hit = forms.some((w) => t.includes(` ${w} `) || t.includes(` ${w}s `) || t.includes(` ${w}es `) || (w.endsWith('y') && t.includes(` ${w.slice(0, -1)}ies `)));
     return { word: k.word, hit };
   });
 }

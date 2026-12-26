@@ -222,3 +222,22 @@ select pg_temp.ok((srv_reverse_payment('pi_smoke_founder', null, 1, 'refund:smok
 select pg_temp.ok((select balance from pp_wallets where user_id = 'aaaaaaaa-0000-0000-0000-0000000000a1') = (select v::int from r where k = 'bal_before') - 80, 'Refund: credits and bonus both reversed');
 select pg_temp.ok((srv_reverse_payment('pi_smoke_founder', null, 1, 'refund:smoke', 'refunded')->>'bonus_taken')::int = 0
   or (select balance from pp_wallets where user_id = 'aaaaaaaa-0000-0000-0000-0000000000a1') = (select v::int from r where k = 'bal_before') - 80, 'Refund: a repeated webhook takes nothing twice');
+-- Examiner test (J01): admin only, one run, hard stop, private tables.
+insert into pp_examiner_samples(past_question_id, code, max_marks, answer_no, kind, answer_text, expect)
+select 1, 'smoke', 2, g, 'full', 'answer ' || g, 1 from generate_series(1, 4) g;
+select pg_temp.fails($q$select srv_exam_batch('aaaaaaaa-0000-0000-0000-0000000000a1', 5)$q$, 'Only admins', 'Examiner: a student can''t start the test');
+insert into r values ('ex_admin', to_jsonb((select user_id::text from pp_admins limit 1)));
+update pp_examiner_runs set max_calls = 5;
+select pg_temp.ok(jsonb_array_length(srv_exam_batch((select (v#>>'{}')::uuid from r where k = 'ex_admin'), 5)->'items') = 5, 'Examiner: admin gets a batch of 5');
+update pp_examiner_runs set max_calls = 5, locked_until = null;
+select pg_temp.ok((srv_exam_batch((select (v#>>'{}')::uuid from r where k = 'ex_admin'), 5)->>'run_id') is not null, 'Examiner: run continues');
+select srv_exam_save((select max(id) from pp_examiner_runs), s.id, 1, '{"marks_awarded":1,"cost_usd":0.001}') from pp_examiner_samples s;
+select pg_temp.ok((srv_exam_save((select max(id) from pp_examiner_runs), (select min(id) from pp_examiner_samples), 2, '{"marks_awarded":1,"cost_usd":0.001}')->>'stop')::boolean, 'Examiner: stops at the call cap');
+select pg_temp.ok((select calls from pp_examiner_runs order by id desc limit 1) = 5, 'Examiner: a repeated save is not counted twice');
+update pp_examiner_runs set locked_until = null;
+select pg_temp.ok((srv_exam_batch((select (v#>>'{}')::uuid from r where k = 'ex_admin'), 5)->>'done')::boolean, 'Examiner: finished run can''t start again');
+set role authenticated;
+select pg_temp.fails($q$select srv_exam_batch(auth.uid(), 5)$q$, '', 'Examiner: students can''t call the batch');
+select pg_temp.fails($q$select * from pp_examiner_samples$q$, '', 'Examiner: sample answers are private');
+select pg_temp.fails($q$select admin_exam_status()$q$, '', 'Examiner: status is admin only');
+reset role;
