@@ -7,7 +7,7 @@
 
 create table if not exists public.pp_vouchers (
   id bigint generated always as identity primary key,
-  code text not null unique check (code ~ '^[A-Z0-9]{4,24}$'),
+  code text not null unique check (code ~ '^[A-Z0-9]{8,24}$'), -- security review: at least 8 characters
   kind text not null check (kind in ('credits', 'percent')),
   amount int not null check (amount between 1 and 1000),
   plan_ids text[],
@@ -169,6 +169,7 @@ declare uid uuid := pp__require_admin(); vid bigint := nullif(p->>'id', '')::big
                              then array(select jsonb_array_elements_text(p->'plan_ids')) end;
 begin
   if c = '' then c := pp__new_code(8); end if;
+  if char_length(c) < 8 then raise exception 'Use a code of at least 8 letters or numbers, so it can''t be guessed.'; end if;
   if vid is null then
     insert into pp_vouchers(code, kind, amount, plan_ids, max_uses, per_user, starts_at, expires_at, new_users_only, active, note, created_by)
     values (c, p->>'kind', (p->>'amount')::int, plans, nullif(p->>'max_uses', '')::int, coalesce(nullif(p->>'per_user', '')::int, 1),
@@ -192,7 +193,7 @@ begin
 exception when unique_violation then
   raise exception 'That code is already taken.';
 when check_violation then
-  raise exception 'Check the code (4 to 24 letters or numbers), the amount (1 to 1000 credits, or 1 to 90 percent) and the limits.';
+  raise exception 'Check the code (8 to 24 letters or numbers), the amount (1 to 1000 credits, or 1 to 90 percent) and the limits.';
 end $$;
 grant execute on function public.admin_voucher_save(jsonb) to authenticated;
 

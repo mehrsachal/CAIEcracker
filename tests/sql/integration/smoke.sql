@@ -55,3 +55,110 @@ select pg_temp.ok(app_question_extras(array[90001]) is not null, 'app_question_e
 reset role;
 select pg_temp.ok(exists (select 1 from pp_feed where user_id = 'aaaaaaaa-0000-0000-0000-0000000000a1' and kind = 'quiz_great'), 'a strong quiz saved by the real core posts to the friends feed');
 -- pg_cron is not in the local stub; job names are checked by grep in run.sh.
+
+-- ---------- security review of batch 2 (fixes2) ----------
+create function pg_temp.as_user(u uuid) returns void language sql as $$
+  select set_config('request.jwt.claim.sub', u::text, false), set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, false) $$;
+-- runs a statement and passes only if it fails with a message containing p_like
+create function pg_temp.fails(p_sql text, p_like text, msg text) returns text language plpgsql as $$
+begin
+  begin execute p_sql; exception when others then
+    if sqlerrm ilike '%' || p_like || '%' then return 'ok ' || msg; end if;
+    raise exception 'FAIL % (wrong error: %)', msg, sqlerrm;
+  end;
+  raise exception 'FAIL % (no error)', msg;
+end $$;
+insert into auth.users(id, email) values
+  ('cccccccc-0000-0000-0000-0000000000c3', 'c3@h1.invalid'), ('cccccccc-0000-0000-0000-0000000000d4', 'd4@h1.invalid'),
+  ('cccccccc-0000-0000-0000-0000000000e5', 'e5@h1.invalid'), ('cccccccc-0000-0000-0000-0000000000f6', 'f6@h1.invalid'),
+  ('cccccccc-0000-0000-0000-0000000000a7', 'a7@h1.invalid');
+select pp__setup_user(id, split_part(email, '@', 1)) from auth.users where email like '%@h1.invalid';
+select pg_temp.ok((select not is_searchable from pp_profiles where user_id = 'cccccccc-0000-0000-0000-0000000000c3'), 'B2-H1 a new profile (no school year yet) starts hidden from username search');
+update pp_profiles set school_year = 12, level = 'A' where user_id in ('cccccccc-0000-0000-0000-0000000000e5', 'cccccccc-0000-0000-0000-0000000000a7');
+select pg_temp.ok((select is_searchable from pp_profiles where user_id = 'cccccccc-0000-0000-0000-0000000000e5'), 'B2-H1 moving to Year 12 A Level turns search on (16+ default)');
+update pp_profiles set school_year = 10, level = 'O' where user_id in ('cccccccc-0000-0000-0000-0000000000c3', 'cccccccc-0000-0000-0000-0000000000d4', 'cccccccc-0000-0000-0000-0000000000f6');
+select pg_temp.ok((select not is_searchable from pp_profiles where user_id = 'cccccccc-0000-0000-0000-0000000000c3'), 'B2-H1 under-16 stays hidden from search by default');
+update pp_profiles set school_year = 12, level = 'A' where user_id = 'cccccccc-0000-0000-0000-0000000000d4';
+update pp_profiles set school_year = 10, level = 'O' where user_id = 'cccccccc-0000-0000-0000-0000000000d4';
+select pg_temp.ok((select not is_searchable from pp_profiles where user_id = 'cccccccc-0000-0000-0000-0000000000d4'), 'B2-H1 moving back under 16 turns search off again');
+-- the under-16s turn search on themselves, so the tests below check the extra rules, not the switch
+update pp_profiles set is_searchable = true where user_id in ('cccccccc-0000-0000-0000-0000000000c3', 'cccccccc-0000-0000-0000-0000000000d4', 'cccccccc-0000-0000-0000-0000000000f6');
+update pp_profiles set username = 'hh_' || split_part((select email from auth.users u where u.id = user_id), '@', 1) where user_id::text like 'cccccccc-%';
+select pg_temp.ok(pp__vis('cccccccc-0000-0000-0000-0000000000c3') = 'friends', 'B2-H1 under-16 default visibility is friends only');
+select pg_temp.ok(pp__vis('cccccccc-0000-0000-0000-0000000000e5') = 'school', 'B2-M1 16+ default visibility is school only');
+update pp_profiles set profile_visibility = 'public' where user_id in ('cccccccc-0000-0000-0000-0000000000e5', 'cccccccc-0000-0000-0000-0000000000c3');
+select pg_temp.ok(pp__vis('cccccccc-0000-0000-0000-0000000000e5') = 'public', 'B2-M1 public only when a 16+ student picks it');
+select pg_temp.ok(pp__vis('cccccccc-0000-0000-0000-0000000000c3') = 'friends', 'B2-H1 a stored public setting is never honoured for an under-16');
+insert into pp_schools(name, city, country, source) values ('Hh One School', 'Lahore', 'PK', 'admin'), ('Hh Two School', 'Lahore', 'PK', 'admin');
+update pp_profiles set school_id = (select id from pp_schools where name = 'Hh One School')
+  where user_id in ('cccccccc-0000-0000-0000-0000000000c3', 'cccccccc-0000-0000-0000-0000000000d4', 'cccccccc-0000-0000-0000-0000000000e5');
+update pp_profiles set school_id = (select id from pp_schools where name = 'Hh Two School'), invite_code = 'ABCDEF2' where user_id = 'cccccccc-0000-0000-0000-0000000000f6';
+insert into pp_invites(invitee, inviter) values ('cccccccc-0000-0000-0000-0000000000a7', 'cccccccc-0000-0000-0000-0000000000f6');
+insert into r select 'school2', to_jsonb((select id from pp_schools where name = 'Hh Two School'));
+insert into r select 'school1', to_jsonb((select id from pp_schools where name = 'Hh One School'));
+-- a finished session so suggestions are offered (they start after the first quiz)
+insert into pp_sessions(user_id, mode, subject_code, marks_max) values ('cccccccc-0000-0000-0000-0000000000e5', 'lesson', '9702', 0);
+
+select pg_temp.as_user('cccccccc-0000-0000-0000-0000000000e5');
+set role authenticated;
+select pg_temp.ok(not exists (select 1 from jsonb_array_elements(app_user_search('hh_')) j where j->>'username' in ('hh_c3', 'hh_d4', 'hh_f6'))
+  and exists (select 1 from jsonb_array_elements(app_user_search('hh_')) j where j->>'username' = 'hh_a7'), 'B2-H1 a 16+ stranger at the same school can''t find under-16s by username');
+select pg_temp.fails($q$select app_friend_request('hh_c3')$q$, 'couldn''t find that student', 'B2-H1 a 16+ can''t send a friend request to an under-16');
+select pg_temp.ok((app_friend_suggestions()->>'after_first_quiz')::boolean is false
+  and not exists (select 1 from jsonb_array_elements(app_friend_suggestions()->'rows') j where j->>'username' in ('hh_c3', 'hh_d4')), 'B2-H1 under-16s are not suggested to a 16+ from the same school');
+select pg_temp.ok((app_friend_by_invite('ABCDEF2')->>'relation') = 'requested', 'B2-H1 the under-16''s own invite link lets anyone ask to be friends');
+reset role;
+select pg_temp.as_user('cccccccc-0000-0000-0000-0000000000d4');
+set role authenticated;
+select pg_temp.ok(exists (select 1 from jsonb_array_elements(app_user_search('hh_c3')) j where j->>'username' = 'hh_c3'), 'B2-H1 an under-16 at the same school can find an under-16');
+select pg_temp.ok(not exists (select 1 from jsonb_array_elements(app_user_search('hh_f6')) j), 'B2-H1 an under-16 at another school can''t');
+select pg_temp.ok((app_friend_request('hh_c3')->>'relation') = 'requested', 'B2-H1 an under-16 at the same school can send a request');
+select pg_temp.fails($q$select app_friend_request('hh_f6')$q$, 'couldn''t find that student', 'B2-H1 an under-16 at another school can''t');
+reset role;
+select pg_temp.as_user('cccccccc-0000-0000-0000-0000000000a7');
+set role authenticated;
+select pg_temp.ok(exists (select 1 from jsonb_array_elements(app_user_search('hh_f6')) j where j->>'username' = 'hh_f6'), 'B2-H1 someone who joined through an under-16''s invite can find them');
+select pg_temp.ok((app_friend_request('hh_f6')->>'relation') = 'requested', 'B2-H1 and can send them a request');
+reset role;
+select pg_temp.ok(not (app_public_profile('hh_e5') ? 'grid') and (app_public_profile('hh_e5')->>'visible')::boolean, 'B2-M1 the public profile never returns the study grid');
+
+-- one school change every 30 days, leave-and-rejoin included
+select pg_temp.as_user('cccccccc-0000-0000-0000-0000000000a7');
+set role authenticated;
+select pg_temp.ok((app_set_school((select (v #>> '{}')::bigint from r where k = 'school1'))->'school'->>'name') = 'Hh One School', 'B2-H1 first school pick works');
+select pg_temp.fails(format('select app_set_school(%s)', (select v #>> '{}' from r where k = 'school2')), '30 days', 'B2-H1 switching again within 30 days is refused');
+select pg_temp.ok((app_set_school(null)->'school') = 'null'::jsonb, 'B2-H1 leaving a school is always allowed');
+select pg_temp.fails(format('select app_set_school(%s)', (select v #>> '{}' from r where k = 'school2')), '30 days', 'B2-H1 rejoining after leaving still waits 30 days');
+reset role;
+
+-- teacher proof files of undecided applications expire after 30 days
+insert into pp_teachers(user_id, status, full_name, school_name, applied_at) values ('cccccccc-0000-0000-0000-0000000000e5', 'pending', 'Test Teacher', 'Hh One School', now() - interval '40 days');
+insert into pp_teacher_docs(user_id, kind, path, uploaded_at) values ('cccccccc-0000-0000-0000-0000000000e5', 'id', 'cccccccc-0000-0000-0000-0000000000e5/id-abcdefgh.pdf', now() - interval '40 days');
+insert into r select 'tp', srv_teacher_proof_expire();
+select pg_temp.ok((select (v->>'expired')::int = 1 and v->'delete_paths' ? 'cccccccc-0000-0000-0000-0000000000e5/id-abcdefgh.pdf' from r where k = 'tp'), 'B2-M2 old undecided proof is listed for deletion');
+select pg_temp.ok((select status = 'expired' from pp_teachers where user_id = 'cccccccc-0000-0000-0000-0000000000e5'), 'B2-M2 and the application is marked expired');
+select pg_temp.ok(not has_function_privilege('authenticated', 'public.srv_teacher_proof_expire(boolean)', 'execute'), 'B2-M2 students can''t run the expiry');
+
+-- lows: anon off the class and teacher functions, 8+ character vouchers
+select pg_temp.ok(not has_function_privilege('anon', 'public.app_class_create(text,text)', 'execute')
+  and not has_function_privilege('anon', 'public.app_teacher_me()', 'execute')
+  and has_function_privilege('authenticated', 'public.app_teacher_me()', 'execute'), 'low: anon can''t run class and teacher functions');
+insert into pp_admins(user_id) values ('cccccccc-0000-0000-0000-0000000000e5');
+select pg_temp.as_user('cccccccc-0000-0000-0000-0000000000e5');
+set role authenticated;
+select pg_temp.fails($q$select admin_voucher_save('{"code": "ABCD12", "kind": "credits", "amount": 5}')$q$, 'at least 8', 'low: voucher codes need 8 or more characters');
+select pg_temp.ok(char_length(admin_voucher_save('{"code": "", "kind": "credits", "amount": 5}')->>'code') = 8, 'low: a made-up voucher code has 8 characters');
+reset role;
+
+-- compliance: keyword bingo and hint ladder switch (off by default)
+select pg_temp.fails($q$insert into pp_question_aids(past_question_id, keywords, hints) values (90001, '["unit"]', '["think"]')$q$, 'switched off', 'C10 generating aids is blocked while the switch is off');
+update pp_settings set value = 'true' where key = 'study_aids_enabled';
+insert into pp_question_aids(past_question_id, keywords, hints) values (90001, '["unit"]', '["think"]');
+select pg_temp.as_user('aaaaaaaa-0000-0000-0000-0000000000a1');
+set role authenticated;
+select pg_temp.ok(app_question_extras(array[90001])->'90001' ? 'keywords', 'C10 aids show when the switch is on');
+reset role;
+update pp_settings set value = 'false' where key = 'study_aids_enabled';
+set role authenticated;
+select pg_temp.ok(not coalesce(app_question_extras(array[90001])->'90001' ?| array['keywords', 'hints'], false), 'C10 switching off hides keywords and hints at once');
+reset role;

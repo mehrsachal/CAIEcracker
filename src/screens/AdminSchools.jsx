@@ -193,7 +193,7 @@ function VoucherForm({ v: init, onSaved }) {
   }
   return (
     <div>
-      <label>Code (empty makes one up)<input class="sc-input-code" value={v.code} maxLength={24} onInput={set('code')} /></label>
+      <label>Code (8 to 24 letters or numbers; empty makes one up)<input class="sc-input-code" value={v.code} maxLength={24} onInput={set('code')} /></label>
       <label>Kind<select value={v.kind} onChange={set('kind')}><option value="credits">Credits</option><option value="percent">Percent off a card plan</option></select></label>
       <label>{v.kind === 'credits' ? 'Credits (1 to 1000)' : 'Percent off (1 to 90)'}<input type="number" min="1" max={v.kind === 'credits' ? 1000 : 90} value={v.amount} onInput={set('amount')} /></label>
       {v.kind === 'percent' && <label>Only for these plan ids (comma separated, empty = any)<input value={Array.isArray(v.plan_ids) ? v.plan_ids.join(', ') : v.plan_ids} onInput={set('plan_ids')} /></label>}

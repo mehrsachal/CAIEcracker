@@ -207,12 +207,12 @@ begin
     v_id := s.id;
   end if;
   if v_id is not distinct from p.school_id then return app_social_me(); end if;
-  if p.school_id is not null and p.school_changed_at is not null and p.school_changed_at > now() - interval '30 days' then
+  -- Security review B2-H1: one change every 30 days. Joining or switching waits 30 days after the last change
+  -- (the first pick included); leaving is always allowed but also starts the wait, so leave-and-rejoin can't skip it.
+  if v_id is not null and p.school_changed_at is not null and p.school_changed_at > now() - interval '30 days' then
     raise exception 'You can change your school 30 days after the last change.';
   end if;
-  -- the first pick is free; leaving or switching starts the 30-day wait
-  update pp_profiles set school_id = v_id, school_changed_at = case when p.school_id is null then school_changed_at else now() end,
-    updated_at = now() where user_id = uid;
+  update pp_profiles set school_id = v_id, school_changed_at = now(), updated_at = now() where user_id = uid;
   return app_social_me();
 end $$;
 
@@ -333,6 +333,11 @@ begin
     from (select * from pp_profiles p
           where p.username like replace(q, '_', '\_') || '%'
             and p.is_searchable and not p.is_bot and p.user_id <> uid and not pp__blocked(uid, p.user_id)
+            -- security review B2-H1: an under-16 shows only to friends, to under-16s at the same school,
+            -- and to someone who joined through that student's own invite link
+            and (not p.under16 or pp__are_friends(uid, p.user_id)
+                 or (pp__is_minor(uid) and pp__same_school(uid, p.user_id))
+                 or exists (select 1 from pp_invites i where i.inviter = p.user_id and i.invitee = uid))
           order by (p.username = q) desc, p.username limit 10) p), '[]'::jsonb);
 end $$;
 
@@ -346,7 +351,7 @@ revoke execute on function public.app__relation(uuid, uuid) from public, anon, a
 
 create or replace function public.app_friend_request(p_username text) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare uid uuid := auth.uid(); t pp_profiles; f pp_friend_links; cap int := pp__setting_int('social_friend_cap', 300);
+declare uid uuid := auth.uid(); t pp_profiles; f pp_friend_links;
 begin
   if uid is null then raise exception 'Sign in required' using errcode = '42501'; end if;
   select * into t from pp_profiles where username = lower(btrim(ltrim(coalesce(p_username, ''), '@')));
@@ -359,10 +364,51 @@ begin
     update pp_friend_links set status = 'accepted', responded_at = now() where a = f.a and b = f.b;
     return jsonb_build_object('relation', 'friend');
   end if;
-  if (select count(*) from pp_friend_links where (a = uid or b = uid)) >= cap then raise exception 'You have reached the most friends you can add.'; end if;
-  if not pp__rate_ok(uid, 'friend_request', 20, interval '1 day') then raise exception 'You have sent a lot of requests today. Try again tomorrow.'; end if;
-  insert into pp_friend_links(a, b, requester) values (least(uid, t.user_id), greatest(uid, t.user_id), uid);
+  -- security review B2-H1: a new request to an under-16 only from an under-16 at the same school, or from someone
+  -- who joined through that student's own invite link (app_friend_by_invite covers the link for older accounts).
+  -- Anyone else gets the same answer as a username that doesn't exist.
+  if pp__is_minor(t.user_id) and not (pp__is_minor(uid) and pp__same_school(uid, t.user_id))
+     and not exists (select 1 from pp_invites i where i.inviter = t.user_id and i.invitee = uid) then
+    raise exception 'We couldn''t find that student.';
+  end if;
+  return app__friend_ask(uid, t.user_id);
+end $$;
+
+-- Inserts a new pending request after the friend cap and daily limit. Callers have done every other check.
+create or replace function public.app__friend_ask(p_uid uuid, p_target uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare cap int := pp__setting_int('social_friend_cap', 300);
+begin
+  if (select count(*) from pp_friend_links where (a = p_uid or b = p_uid)) >= cap then raise exception 'You have reached the most friends you can add.'; end if;
+  if not pp__rate_ok(p_uid, 'friend_request', 20, interval '1 day') then raise exception 'You have sent a lot of requests today. Try again tomorrow.'; end if;
+  insert into pp_friend_links(a, b, requester) values (least(p_uid, p_target), greatest(p_uid, p_target), p_uid)
+  on conflict do nothing;
   return jsonb_build_object('relation', 'requested');
+end $$;
+revoke execute on function public.app__friend_ask(uuid, uuid) from public, anon, authenticated;
+
+-- Opening a friend's own invite link (#/join/CODE) asks them to be friends, for new and existing accounts alike.
+-- This is the one way for a stranger to reach an under-16: through a link that student chose to share.
+create or replace function public.app_friend_by_invite(p_code text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); t pp_profiles; f pp_friend_links; c text := upper(btrim(coalesce(p_code, '')));
+begin
+  if uid is null then raise exception 'Sign in required' using errcode = '42501'; end if;
+  if c !~ '^[0-9A-F]{7}$' then return jsonb_build_object('ok', false, 'reason', 'bad_code'); end if;
+  select * into t from pp_profiles where invite_code = c;
+  if not found or t.is_bot or t.user_id = uid or pp__blocked(uid, t.user_id) then return jsonb_build_object('ok', false, 'reason', 'bad_code'); end if;
+  if not exists (select 1 from pp_profiles where user_id = uid and username is not null) then
+    return jsonb_build_object('ok', false, 'reason', 'need_username');
+  end if;
+  select * into f from pp_friend_links where a = least(uid, t.user_id) and b = greatest(uid, t.user_id) for update;
+  if found then
+    if f.status = 'pending' and f.requester <> uid then
+      update pp_friend_links set status = 'accepted', responded_at = now() where a = f.a and b = f.b;
+      return jsonb_build_object('ok', true, 'relation', 'friend');
+    end if;
+    return jsonb_build_object('ok', true, 'relation', case when f.status = 'accepted' then 'friend' else 'requested' end);
+  end if;
+  return jsonb_build_object('ok', true) || app__friend_ask(uid, t.user_id);
 end $$;
 
 create or replace function public.app_friend_respond(p_user uuid, p_accept boolean) returns jsonb
@@ -506,7 +552,7 @@ begin
         (select sum(w.questions) from pp_social_weekly w where w.user_id = p.user_id and w.week_start >= pp__week(3)) as act
       from pp_profiles p
       where p.user_id <> uid and not p.is_bot and p.is_searchable and p.username is not null
-        and ((me.school_id is not null and p.school_id = me.school_id)
+        and ((me.school_id is not null and p.school_id = me.school_id and (not p.under16 or not v_adult))
           or (v_adult and me.near_you and p.near_you and me.city is not null and ctry is not null and lower(p.city) = lower(me.city)
               and pp__country(p.user_id) = ctry and not pp__is_minor(p.user_id)))
         and not exists (select 1 from pp_friend_links f where f.a = least(uid, p.user_id) and f.b = greatest(uid, p.user_id))
@@ -593,7 +639,8 @@ begin
     'flag', case when p.flag_hidden or not p.flag_confirmed then null else p.flag_country end,
     'school', case when sc.id is null then null else jsonb_build_object('name', sc.name, 'country', sc.country) end,
     'streak', case when p.last_active >= current_date - 1 then p.streak else 0 end, 'best_streak', p.best_streak)
-    || app__profile_extras(p.user_id, null);
+    -- security review B2-M1: the signed-out page never shows the study grid
+    || (app__profile_extras(p.user_id, null) - 'grid');
 end $$;
 
 -- ---------- feed and kudos ----------
@@ -660,14 +707,14 @@ end $$;
 revoke execute on function public.app_social_me(), public.app_social_save(jsonb), public.app_set_username(text), public.app_set_flag(text, boolean),
   public.app_school_search(text, text), public.app_school_add(text, text, text), public.app_set_school(bigint), public.app_school_page(bigint),
   public.app_leaderboard(text, text, int), public.app_user_search(text), public.app_friend_request(text), public.app_friend_respond(uuid, boolean),
-  public.app_friend_remove(uuid), public.app_block(uuid, boolean), public.app_blocked_list(), public.app_report(uuid, bigint, text, text),
+  public.app_friend_remove(uuid), public.app_friend_by_invite(text), public.app_block(uuid, boolean), public.app_blocked_list(), public.app_report(uuid, bigint, text, text),
   public.app_friends(), public.app_friend_suggestions(), public.app_profile_view(text, uuid), public.app_feed(bigint), public.app_kudos(bigint, int),
   public.app_public_profile(text)
   from public, anon;
 grant execute on function public.app_social_me(), public.app_social_save(jsonb), public.app_set_username(text), public.app_set_flag(text, boolean),
   public.app_school_search(text, text), public.app_school_add(text, text, text), public.app_set_school(bigint), public.app_school_page(bigint),
   public.app_leaderboard(text, text, int), public.app_user_search(text), public.app_friend_request(text), public.app_friend_respond(uuid, boolean),
-  public.app_friend_remove(uuid), public.app_block(uuid, boolean), public.app_blocked_list(), public.app_report(uuid, bigint, text, text),
+  public.app_friend_remove(uuid), public.app_friend_by_invite(text), public.app_block(uuid, boolean), public.app_blocked_list(), public.app_report(uuid, bigint, text, text),
   public.app_friends(), public.app_friend_suggestions(), public.app_profile_view(text, uuid), public.app_feed(bigint), public.app_kudos(bigint, int),
   public.app_public_profile(text)
   to authenticated;

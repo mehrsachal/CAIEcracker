@@ -182,14 +182,40 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- Who can see a profile: 'public' (16+ only), 'school' (friends and own school), 'friends'.
+-- Security review B2-H1 / B2-M1: 'auto' (the default) means friends only for under-16s and school only for 16+.
+-- 'public' needs the student to pick it and is never honoured for an under-16 (it falls back to friends only).
 create or replace function public.pp__vis(p_uid uuid) returns text
 language sql stable security definer set search_path = public as $$
-  select case p.profile_visibility
-           when 'friends' then 'friends'
-           when 'school' then 'school'
-           else case when pp__is_minor(p.user_id) then 'school' else 'public' end end
+  select case
+           when p.profile_visibility = 'friends' then 'friends'
+           when p.profile_visibility = 'school' then 'school'
+           when pp__is_minor(p.user_id) then 'friends'
+           when p.profile_visibility = 'public' then 'public'
+           else 'school' end
   from pp_profiles p where p.user_id = p_uid
 $$;
+
+-- Security review B2-H1: under-16s can't be found by username unless they turn it on; 16+ can be by default.
+-- Set when the profile is made and whenever school year or level moves a student between the two groups
+-- (the same rule as the generated column pp_profiles.under16 in A01, which BEFORE triggers can't read yet).
+create or replace function public.pp__profile_age_defaults() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare u_new boolean; u_old boolean;
+begin
+  u_new := new.school_year is null or new.school_year not in (12, 13) or coalesce(new.level, '') in ('O', 'both');
+  if tg_op = 'INSERT' then
+    new.is_searchable := not u_new and not coalesce(new.is_bot, false);
+  else
+    u_old := old.school_year is null or old.school_year not in (12, 13) or coalesce(old.level, '') in ('O', 'both');
+    if u_new is distinct from u_old then new.is_searchable := not u_new and not new.is_bot; end if;
+  end if;
+  return new;
+end $$;
+revoke execute on function public.pp__profile_age_defaults() from public, anon, authenticated;
+create or replace trigger pp_profiles_age_defaults before insert or update of school_year, level on public.pp_profiles
+  for each row execute function public.pp__profile_age_defaults();
+-- profiles that exist before this migration: under-16s start hidden from search
+update public.pp_profiles set is_searchable = false where under16 and is_searchable;
 
 create or replace function public.pp__are_friends(p_x uuid, p_y uuid) returns boolean
 language sql stable security definer set search_path = public as $$

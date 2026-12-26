@@ -73,7 +73,8 @@ exception when others then perform pg_temp.zz_ok('near you refused for minor', t
 select pg_temp.zz_as('aaaaaaaa-0000-0000-0000-00000000000b');
 do $$ begin perform app_social_save('{"profile_visibility": "public"}'); perform pg_temp.zz_ok('minor cannot go public', false);
 exception when others then perform pg_temp.zz_ok('minor cannot go public', sqlerrm like '%under 16%', sqlerrm); end $$;
-select pg_temp.zz_ok('minor effective vis is school', (app_social_me()->>'effective_visibility') = 'school');
+select pg_temp.zz_ok('minor effective vis is friends (B2-H1)', (app_social_me()->>'effective_visibility') = 'friends');
+select pg_temp.zz_ok('minor hidden from search by default (B2-H1)', not (app_social_me()->>'is_searchable')::boolean);
 select pg_temp.zz_ok('discord added is hidden and asks', (select (j->>'show_discord')::boolean = false and (j->>'ask_discord')::boolean
   from (select app_social_save('{"discord_username": "Bilal.Z"}') j) x));
 select pg_temp.zz_ok('discord answered once', (select (j->>'ask_discord')::boolean = false and (j->>'show_discord')::boolean
@@ -81,7 +82,8 @@ select pg_temp.zz_ok('discord answered once', (select (j->>'ask_discord')::boole
 do $$ begin perform app_social_save('{"city": "Lahore 0300 1234567"}'); perform pg_temp.zz_ok('city with phone refused', false);
 exception when others then perform pg_temp.zz_ok('city with phone refused', true); end $$;
 select pg_temp.zz_as('aaaaaaaa-0000-0000-0000-00000000000a');
-select pg_temp.zz_ok('adult default is public', (app_social_me()->>'effective_visibility') = 'public');
+select pg_temp.zz_ok('adult default is school (B2-M1)', (app_social_me()->>'effective_visibility') = 'school');
+select pg_temp.zz_ok('adult picks public', (app_social_save('{"profile_visibility": "public"}')->>'effective_visibility') = 'public');
 select app_social_save('{"city": "Lahore"}');
 select pg_temp.zz_as('aaaaaaaa-0000-0000-0000-00000000000c'); select app_social_save('{"city": "lahore"}'); select app_set_flag('PK');
 
@@ -104,13 +106,19 @@ select pg_temp.zz_as('aaaaaaaa-0000-0000-0000-00000000000c'); select app_set_sch
 select pg_temp.zz_as('aaaaaaaa-0000-0000-0000-00000000000e'); select app_set_school((select id from pp_schools where osm_id = 'w999000002'));
 update pp_profiles set school_id = (select id from pp_schools where osm_id = 'n999000001') where user_id = 'aaaaaaaa-0000-0000-0000-00000000000d';
 select pg_temp.zz_as('aaaaaaaa-0000-0000-0000-00000000000e');
-select pg_temp.zz_ok('switch school once more ok', (app_set_school((select id from pp_schools where osm_id = 'n999000001'))->'school'->>'name') = 'Zz Test Grammar School');
+do $$ begin perform app_set_school((select id from pp_schools where osm_id = 'n999000001')); perform pg_temp.zz_ok('second school change within 30 days waits (B2-H1)', false);
+exception when others then perform pg_temp.zz_ok('second school change within 30 days waits (B2-H1)', sqlerrm like '%30 days%', sqlerrm); end $$;
+update pp_profiles set school_changed_at = now() - interval '31 days' where user_id = 'aaaaaaaa-0000-0000-0000-00000000000e';
+select pg_temp.zz_ok('switch school after 30 days ok', (app_set_school((select id from pp_schools where osm_id = 'n999000001'))->'school'->>'name') = 'Zz Test Grammar School');
 do $$ begin perform app_set_school((select id from pp_schools where osm_id = 'w999000002')); perform pg_temp.zz_ok('third school change waits', false);
 exception when others then perform pg_temp.zz_ok('third school change waits', sqlerrm like '%30 days%', sqlerrm); end $$;
 update pp_profiles set school_id = (select id from pp_schools where osm_id = 'w999000002') where user_id = 'aaaaaaaa-0000-0000-0000-00000000000e';
 
 -- visibility rules
 select pg_temp.zz_ok('outsider adult cannot see minor', not pp__can_see('aaaaaaaa-0000-0000-0000-00000000000c', 'aaaaaaaa-0000-0000-0000-00000000000b'));
+select pg_temp.zz_ok('schoolmate cannot see minor by default (B2-H1)', not pp__can_see('aaaaaaaa-0000-0000-0000-00000000000a', 'aaaaaaaa-0000-0000-0000-00000000000b'));
+select pg_temp.zz_as('aaaaaaaa-0000-0000-0000-00000000000b');
+select pg_temp.zz_ok('minor can pick school visibility', (app_social_save('{"profile_visibility": "school"}')->>'effective_visibility') = 'school');
 select pg_temp.zz_ok('schoolmate can see minor', pp__can_see('aaaaaaaa-0000-0000-0000-00000000000a', 'aaaaaaaa-0000-0000-0000-00000000000b'));
 select pg_temp.zz_ok('anyone can see public adult', pp__can_see('aaaaaaaa-0000-0000-0000-00000000000e', 'aaaaaaaa-0000-0000-0000-00000000000a'));
 select pg_temp.zz_ok('public link works for adult', (app_public_profile('zz_ali')->>'visible')::boolean);
@@ -120,17 +128,20 @@ select pg_temp.zz_ok('public link never for bot', not (app_public_profile('zz_bo
 
 -- search: c finds b by username but sees no name; bot never found
 select pg_temp.zz_as('aaaaaaaa-0000-0000-0000-00000000000c');
-select pg_temp.zz_ok('search finds minor by username only', (select (r->>'name') = 'zz_bilal' and r->>'flag' is null
-  from jsonb_array_elements(app_user_search('zz_bil')) r));
+select pg_temp.zz_as('aaaaaaaa-0000-0000-0000-00000000000b'); select app_social_save('{"is_searchable": true}');
+select pg_temp.zz_as('aaaaaaaa-0000-0000-0000-00000000000c');
+select pg_temp.zz_ok('outsider adult never finds a minor (B2-H1)', jsonb_array_length(app_user_search('zz_bil')) = 0);
 select pg_temp.zz_ok('search never finds bots', jsonb_array_length(app_user_search('zz_bot')) = 0);
 select pg_temp.zz_ok('profile of minor hidden from outsider', not (app_profile_view('zz_bilal')->>'visible')::boolean);
 
--- friends: c asks b, b accepts; then c sees b; discord shows to friend
-select pg_temp.zz_ok('request sent', (app_friend_request('zz_bilal')->>'relation') = 'requested');
+-- friends: c can't ask b (B2-H1); b asks c, c accepts; then c sees b; discord shows to friend
+do $$ begin perform app_friend_request('zz_bilal'); perform pg_temp.zz_ok('outsider adult cannot ask a minor (B2-H1)', false);
+exception when others then perform pg_temp.zz_ok('outsider adult cannot ask a minor (B2-H1)', sqlerrm like '%find that student%', sqlerrm); end $$;
 select pg_temp.zz_as('aaaaaaaa-0000-0000-0000-00000000000b');
-select pg_temp.zz_ok('incoming listed', jsonb_array_length(app_friends()->'incoming') = 1);
-select pg_temp.zz_ok('accept', (app_friend_respond('aaaaaaaa-0000-0000-0000-00000000000c', true)->>'relation') = 'friend');
+select pg_temp.zz_ok('request sent', (app_friend_request('zz_chen')->>'relation') = 'requested');
 select pg_temp.zz_as('aaaaaaaa-0000-0000-0000-00000000000c');
+select pg_temp.zz_ok('incoming listed', jsonb_array_length(app_friends()->'incoming') = 1);
+select pg_temp.zz_ok('accept', (app_friend_respond('aaaaaaaa-0000-0000-0000-00000000000b', true)->>'relation') = 'friend');
 select pg_temp.zz_ok('friend sees minor profile and discord', (select (j->>'visible')::boolean and j->>'discord' = 'bilal.z' from (select app_profile_view('zz_bilal') j) x));
 select pg_temp.zz_ok('friends list has b', jsonb_array_length(app_friends()->'friends') = 1);
 -- block: b blocks c -> gone everywhere
@@ -147,8 +158,8 @@ select pg_temp.zz_ok('report works', (app_report(null, (select id from pp_school
 select pg_temp.zz_as('aaaaaaaa-0000-0000-0000-00000000000a');
 select pg_temp.zz_ok('suggestions wait for first quiz', (app_friend_suggestions()->>'after_first_quiz')::boolean);
 insert into pp_sessions(user_id, mode, subject_code, finished_at, local_date) values ('aaaaaaaa-0000-0000-0000-00000000000a', 'lesson', '9702', now(), current_date);
-select pg_temp.zz_ok('suggestions: schoolmate b and city adult c, never bot', (select
-    bool_or(r->>'username' = 'zz_bilal' and r->>'reason' = 'school') and bool_or(r->>'username' = 'zz_chen' and r->>'reason' = 'city')
+select pg_temp.zz_ok('suggestions: city adult c, never a minor schoolmate (B2-H1), never bot', (select
+    not bool_or(r->>'username' = 'zz_bilal') and bool_or(r->>'username' = 'zz_chen' and r->>'reason' = 'city')
     and not bool_or(r->>'username' = 'zz_botty') and not bool_or(r->>'username' = 'zz_esha')
   from jsonb_array_elements(app_friend_suggestions()->'rows') r));
 select pg_temp.zz_as('aaaaaaaa-0000-0000-0000-00000000000e');

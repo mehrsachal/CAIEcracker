@@ -64,7 +64,7 @@ revoke execute on function public.pp__school_name(bigint) from public, anon, aut
 -- ---------- teachers ----------
 create table if not exists public.pp_teachers (
   user_id uuid primary key references auth.users on delete cascade,
-  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected', 'suspended')),
+  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected', 'suspended', 'expired')),
   full_name text not null check (char_length(btrim(full_name)) between 2 and 80),
   school_id bigint,
   school_name text check (school_name is null or char_length(btrim(school_name)) between 2 and 120),
@@ -353,6 +353,83 @@ begin
     ) x), '[]');
 end $$;
 grant execute on function public.admin_teacher_leftover_docs() to authenticated;
+
+-- Security review B2-M2: proof files are kept at most 30 days while an application waits. Each night,
+-- undecided applications whose files are older than that are marked expired (they can apply again) and
+-- their files queued for deletion. Files can only be removed through the Storage API (live storage.objects
+-- has Supabase's protect_delete trigger), so the edge function proof-cleanup removes them; pg_cron calls it
+-- through pg_net. If that call ever fails, the Admin dashboard still deletes leftovers whenever it opens.
+create table if not exists public.pp_job_runs (name text primary key, last_at timestamptz not null default now());
+alter table public.pp_job_runs enable row level security;
+revoke all on public.pp_job_runs from anon, authenticated;
+
+-- p_throttle: the edge function passes true so repeated calls within 10 minutes do nothing.
+create or replace function public.srv_teacher_proof_expire(p_throttle boolean default false)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare n int; paths text[]; last timestamptz;
+begin
+  if p_throttle then
+    select last_at into last from pp_job_runs where name = 'proof-cleanup' for update;
+    if last > now() - interval '10 minutes' then return jsonb_build_object('skipped', true, 'delete_paths', '[]'::jsonb); end if;
+    insert into pp_job_runs(name, last_at) values ('proof-cleanup', now()) on conflict (name) do update set last_at = now();
+  end if;
+  update pp_teachers t set status = 'expired', decided_at = now(), decided_by = null, updated_at = now(),
+         admin_note = 'Your proof wasn''t checked within 30 days, so we deleted it. You can apply again.'
+  where t.status = 'pending'
+    and (t.applied_at < now() - interval '30 days'
+         or exists (select 1 from pp_teacher_docs d where d.user_id = t.user_id and d.deleted_at is null
+                    and d.uploaded_at < now() - interval '30 days')
+         or exists (select 1 from storage.objects o where o.bucket_id = 'teacher-proof'
+                    and o.name like t.user_id::text || '/%' and o.created_at < now() - interval '30 days'));
+  get diagnostics n = row_count;
+  update pp_teacher_docs d set delete_requested_at = coalesce(d.delete_requested_at, now())
+  where d.deleted_at is null and exists (select 1 from pp_teachers t where t.user_id = d.user_id and t.status <> 'pending');
+  select array_agg(distinct x.path) into paths from (
+    select d.path from pp_teacher_docs d where d.deleted_at is null and d.delete_requested_at is not null
+    union
+    select o.name from storage.objects o
+    where o.bucket_id = 'teacher-proof'
+      and not exists (select 1 from pp_teachers t where t.user_id::text = split_part(o.name, '/', 1) and t.status = 'pending')
+  ) x;
+  return jsonb_build_object('expired', n, 'delete_paths', coalesce(to_jsonb(paths), '[]'::jsonb));
+end $$;
+revoke execute on function public.srv_teacher_proof_expire(boolean) from public, anon, authenticated;
+grant execute on function public.srv_teacher_proof_expire(boolean) to service_role;
+
+create or replace function public.srv_teacher_docs_deleted(p_paths text[])
+returns int language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  update pp_teacher_docs d set deleted_at = now(), path = 'deleted:' || d.id
+  where d.path = any(p_paths) and d.deleted_at is null
+    and not exists (select 1 from storage.objects o where o.bucket_id = 'teacher-proof' and o.name = d.path);
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke execute on function public.srv_teacher_docs_deleted(text[]) from public, anon, authenticated;
+grant execute on function public.srv_teacher_docs_deleted(text[]) to service_role;
+
+-- Nightly: mark expired, then ask the edge function to delete the files (no key needed: it only deletes
+-- what srv_teacher_proof_expire lists, and answers with counts).
+create or replace function public.pp__teacher_proof_nightly()
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform srv_teacher_proof_expire();
+  if to_regnamespace('net') is not null then
+    execute $q$select net.http_post(url := 'https://huhzbqlixhhvonslybpn.supabase.co/functions/v1/proof-cleanup',
+                                    body := '{}'::jsonb, headers := '{"Content-Type": "application/json"}'::jsonb)$q$;
+  end if;
+end $$;
+revoke execute on function public.pp__teacher_proof_nightly() from public, anon, authenticated;
+
+-- pg_net lets the nightly job call the edge function (Supabase ships it; a missing extension only skips the call).
+do $$ begin create extension if not exists pg_net; exception when others then raise notice 'pg_net not available'; end $$;
+do $$ begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.schedule('pp-teacher-proof-expire', '50 21 * * *', 'select public.pp__teacher_proof_nightly()');
+  end if;
+exception when others then null;
+end $$;
 
 create or replace function public.admin_teacher_set_limit(p_user uuid, p_limit int)
 returns jsonb language plpgsql security definer set search_path = public as $$

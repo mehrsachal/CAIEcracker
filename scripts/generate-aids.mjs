@@ -167,6 +167,8 @@ async function main() {
   }
   if (DRY) return;
   if (!flag('yes')) { console.log('Nothing generated. Add --yes to run (this spends money).'); return; }
+  // Compliance switch: the database refuses new aids while Admin > Access has them off, so stop before spending.
+  if ((await setting('study_aids_enabled')) !== true) { console.error('Keyword bingo and hints are switched off in Admin > Access. Turn them on there first.'); process.exit(1); }
   if (!OR_KEY) { console.error('Set OPENROUTER_API_KEY in the environment.'); process.exit(1); }
   let spent = 0, ok = 0, bad = 0, i = 0;
   async function worker() {

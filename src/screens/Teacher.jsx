@@ -29,10 +29,13 @@ export function Teacher({ me, go }) {
       <h2>Teacher area</h2>
       {error && <ErrorBox error={error} onRetry={load} />}
       {!state && !error && <div class="card muted">Loading…</div>}
-      {state && (!t || editing || t.status === 'rejected') && (
+      {state && (!t || editing || t.status === 'rejected' || t.status === 'expired') && (
         <>
           {t?.status === 'rejected' && !editing && (
             <section class="card notice"><b>We couldn't confirm you as a teacher yet.</b>{t.note && <p class="small">{t.note}</p>}<p class="small">You can send your details again below.</p></section>
+          )}
+          {t?.status === 'expired' && !editing && (
+            <section class="card notice"><b>Your proof wasn't checked in time.</b><p class="small">We keep proof files for 30 days at most, so we deleted yours. You can send your details again below.</p></section>
           )}
           <ApplyForm teacher={t} onDone={(s) => { setState(s); setEditing(false); }} />
         </>

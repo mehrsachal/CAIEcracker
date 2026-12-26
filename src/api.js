@@ -169,6 +169,7 @@ export async function loadBusinessInfo() { return check(await sb.rpc('app_busine
 export async function loadEarnRules() { return check(await sb.rpc('app_earn_rules')); }
 export async function loadMyInvite() { return check(await sb.rpc('app_my_invite')); }
 export async function claimInvite(code) { return check(await sb.rpc('app_claim_invite', { p_code: code })); }
+export async function friendByInvite(code) { return check(await sb.rpc('app_friend_by_invite', { p_code: code })); }
 export function inviteLink(code) { return `${location.origin}${location.pathname}#/join/${encodeURIComponent(code)}`; }
 export async function loadCreditHistory() {
   return check(await sb.rpc('app_credit_history', { p_limit: 30 })) || [];

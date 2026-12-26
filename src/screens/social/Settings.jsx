@@ -24,7 +24,7 @@ export function SocialSettings({ go }) {
   };
   const save = (patch) => run(() => saveSocial(patch));
   if (!me) return <div class="screen soc">{err ? <ErrorBox error={err} onRetry={load} /> : <Skeleton rows={6} />}</div>;
-  const vis = me.profile_visibility === 'auto' ? (me.minor ? 'school' : 'public') : me.profile_visibility;
+  const vis = me.effective_visibility || (me.profile_visibility === 'auto' ? (me.minor ? 'friends' : 'school') : me.profile_visibility);
   return (
     <div class="screen soc settings-social">
       <h2>Profile and privacy</h2>
@@ -63,7 +63,7 @@ export function SocialSettings({ go }) {
             <label class="row" style={{ cursor: 'pointer' }}><input type="radio" name="vis" checked={vis === id} onChange={() => save({ profile_visibility: id })} /> <span class="grow">{label}</span></label>
           ))}
         {me.minor && <p class="small muted">Students under 16 can show their profile to friends and their school only.</p>}
-        <Toggle on={me.is_searchable} label="Let people find me by username" hint="Friends can search for your username to add you." onChange={(v) => save({ is_searchable: v })} />
+        <Toggle on={me.is_searchable} label="Let people find me by username" hint={me.minor ? 'Only students under 16 at your school can find you. Anyone else needs your invite link.' : 'Friends can search for your username to add you.'} onChange={(v) => save({ is_searchable: v })} />
         <Toggle on={me.show_city} label="Show my city to friends" hint={me.city ? 'Only your friends see it. Never strangers.' : 'Add your city above first.'} onChange={(v) => me.city && save({ show_city: v })} />
         <Toggle on={!me.flag_hidden} label="Show my flag" hint="On your profile, boards, the arena and the feed." onChange={(v) => save({ flag_hidden: !v })} />
         <Toggle on={me.show_discord} label="Show my Discord name to friends" hint={me.discord_username ? 'Only friends see it.' : 'Add your Discord name above first.'} onChange={(v) => me.discord_username && save({ show_discord: v })} />

@@ -83,6 +83,7 @@ function Privacy({ name, mail }) {
       <p>Many of our students are teenagers, so privacy is on by default. Your city and Discord name are hidden unless you choose to show them to friends, and they are always hidden if you are under 16. Students can't send each other free-text messages. Practice bots in the app are always labelled as bots.</p>
       <h3>How long we keep it</h3>
       <p>We keep your data while your account is open. If you delete your account, we delete your data within 30 days, apart from payment records the law asks us to keep.</p>
+      <p>If you apply as a teacher, the proof you upload (a school letter and an ID) is deleted as soon as we decide, and never kept longer than 30 days. If we haven't decided by then, we delete it anyway and you can apply again.</p>
       <h3>Your rights</h3>
       <p>You can ask for a copy of your data, ask us to correct it, or ask us to delete it by writing to {mail}. If you are unhappy with how we handle your data, you can also complain to your local data protection authority.</p>
     </article>

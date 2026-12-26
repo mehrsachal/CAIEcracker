@@ -2,7 +2,7 @@ import { render } from 'preact';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import './styles.css';
 import './shell.css';
-import { SUPABASE_URL, applyMySubjects, claimInvite, deviceTimeZone, loadSubjects, setSubjects, loadMe, loadPaper, loadQuestions, loadReadyCounts, loadStats, loadTopics, saveProfile, sb, withTimeout, resetDevice } from './api.js';
+import { SUPABASE_URL, applyMySubjects, claimInvite, friendByInvite, deviceTimeZone, loadSubjects, setSubjects, loadMe, loadPaper, loadQuestions, loadReadyCounts, loadStats, loadTopics, saveProfile, sb, withTimeout, resetDevice } from './api.js';
 import { ErrorBox } from './kit.jsx';
 import { clearResume, loadResume } from './resume.js';
 import { lazyScreen, SkeletonFor, whenIdle } from './shell/lazy.jsx';
@@ -198,7 +198,17 @@ function Signed({ user }) {
   useEffect(() => {
     let code = null;
     try { code = localStorage.getItem('cc.invite'); } catch (_) { /* none */ }
-    if (code) claimInvite(code).catch(() => {}).finally(() => { try { localStorage.removeItem('cc.invite'); } catch (_) { /* ignore */ } });
+    const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (_) { /* private mode */ } return null; };
+    // The link also asks its owner to be friends (the only way to reach an under-16 outside their school).
+    // Kept until this account has a username, then sent once.
+    const befriend = () => {
+      const c = ls('cc.friend_invite');
+      if (c) friendByInvite(c).then((r) => { if (r?.reason !== 'need_username') ls('cc.friend_invite', null); }).catch(() => {});
+    };
+    if (code) {
+      ls('cc.friend_invite', code);
+      claimInvite(code).catch(() => {}).finally(() => { ls('cc.invite', null); befriend(); });
+    } else befriend();
   }, []);
   // After Home has painted: fetch the engine's Home payload and warm the code for the next likely screens.
   useEffect(() => {

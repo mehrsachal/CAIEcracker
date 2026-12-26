@@ -130,6 +130,7 @@ admin.aiFlags = async () => [{ id: 1, kind: 'injection', code: '9702/22 Q1', who
 export async function loadEarnRules() { return { rules: { daily_goal: { amount: 1, daily_cap: 1 }, invite: { inviter: 3, invitee: 2, min_questions: 5 } }, streak: { 7: 2 }, monthly_cap: 8, earned_this_month: 1 }; }
 export async function loadMyInvite() { return { code: 'ABC1234', joined: 1, rewarded: 0 }; }
 export async function claimInvite() { return { ok: true }; }
+export async function friendByInvite() { return { ok: true, relation: 'requested' }; }
 export function inviteLink(c) { return 'https://x.test/#/join/' + c; }
 admin.earnRules = async () => ({ rules: { daily_goal: { amount: 1, daily_cap: 1 }, paper_complete: { amount: 1, daily_cap: 1 }, invite: { inviter: 3, invitee: 2, monthly_cap: 5, min_questions: 5 }, duel_win: { amount: 1, daily_cap: 3 }, leaderboard: { 1: 5, 3: 3, 10: 1 } }, streak: { 7: 2, 30: 5 }, monthly_cap: 8, lifetime_cap: 150, signup: 3 });
 admin.setEarnRules = async (v) => v;

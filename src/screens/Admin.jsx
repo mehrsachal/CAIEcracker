@@ -676,6 +676,32 @@ function GoogleSignin() {
   );
 }
 
+// Keyword bingo and the hint ladder come from mark schemes (compliance register C10). Off until Sachal turns
+// them on: off hides both in the app (the server stops sending them) and the database refuses generating them.
+function StudyAidsSwitch() {
+  const [d, error, reload, setD] = useLoad(() => admin.quizOverview());
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  if (error) return <ErrorBox error={error} onRetry={reload} />;
+  if (!d) return <Spinner />;
+  const on = d.settings?.study_aids_enabled === true;
+  async function set(v) {
+    setBusy(true); setErr(null);
+    try { setD(await admin.setQuizSetting('study_aids_enabled', v)); } catch (e) { setErr(e); } finally { setBusy(false); }
+  }
+  return (
+    <section class="card study-aids-card">
+      <div class="setting-row">
+        <label>Keyword bingo and hint ladder
+          <select value={on ? '1' : ''} disabled={busy} onChange={(e) => set(e.target.value === '1')}><option value="1">On</option><option value="">Off</option></select>
+        </label>
+        <p class="muted tiny">Made from Cambridge mark schemes. Off hides both from students and blocks generating them. Turn on only once Cambridge's permission covers study aids made from mark schemes.</p>
+        {err && <p class="form-error small">{String(err.message || err)}</p>}
+      </div>
+    </section>
+  );
+}
+
 // Who can see the past papers. Closed by default until Cambridge gives written permission.
 function PapersAccess() {
   const [d, error, reload, setD] = useLoad(() => admin.subjects());
@@ -728,6 +754,7 @@ function PapersAccess() {
         <Btn class="block" disabled={busy} onClick={() => flip(true)}>Open past papers</Btn>
         <Btn class="block" kind="secondary" onClick={() => setConfirm(false)}>Keep them closed</Btn>
       </Sheet>
+      <StudyAidsSwitch />
     </>
   );
 }

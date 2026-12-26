@@ -11,13 +11,7 @@
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="preload" href="./fonts/nunito-800.woff2" as="font" type="font/woff2" crossorigin />
-    <script>
-      // Before first paint: the saved theme, and whether this device has a session (then the sign-in form stays hidden).
-      try {
-        document.documentElement.dataset.theme = localStorage.getItem('cc.theme') || 'light';
-        if (localStorage.getItem('sb-huhzbqlixhhvonslybpn-auth-token') || /access_token=|refresh_token=|type=recovery/.test(location.hash)) document.documentElement.classList.add('cc-signed');
-      } catch (e) { /* private mode: show the form */ }
-    </script>
+    <script src="./boot.js"></script>
     <style>
       /* Nunito, self-hosted: 3 weights, Latin only (SIL Open Font License, fonts/OFL.txt). */
       @font-face { font-family: Nunito; font-style: normal; font-weight: 600; font-display: swap; src: url(./fonts/nunito-600.woff2) format('woff2'); }
@@ -42,7 +36,7 @@
           <p class="lede">O Level and A Level practice in 14 subjects, marked the way examiners mark.</p>
           <ul class="proof"><li>Exam-style questions</li><li>Mark schemes and AI checking</li><li>Free to start</li></ul>
         </div>
-        <form class="card auth-card" onsubmit="return false">
+        <form class="card auth-card">
           <h2>Welcome back</h2>
           <label>Email<input id="s-email" type="email" required autocomplete="email" /></label>
           <label>Password<input id="s-password" type="password" required minlength="6" autocomplete="current-password" /></label>

@@ -178,7 +178,7 @@ begin
   return jsonb_build_object(
     'settings', (select coalesce(jsonb_object_agg(key, value), '{}') from pp_settings where key in
       ('ai_help_enabled', 'ai_help_cost', 'ai_help_daily_limit', 'ai_help_global_daily', 'ai_help_effort',
-       'ai_recheck_effort', 'ai_recheck_tries', 'report_daily_limit')),
+       'ai_recheck_effort', 'ai_recheck_tries', 'report_daily_limit', 'study_aids_enabled')),
     'help_today', (select jsonb_build_object('requests', count(*), 'generated', count(*) filter (where status = 'done'),
         'cached', count(*) filter (where status = 'cached'), 'failed', count(*) filter (where status = 'failed'),
         'input_tokens', coalesce(sum(input_tokens), 0), 'output_tokens', coalesce(sum(output_tokens), 0))
@@ -200,7 +200,7 @@ declare uid uuid := pp__require_admin(); t text := jsonb_typeof(p_value); n nume
 begin
   if t = 'number' then n := (p_value #>> '{}')::numeric; end if;
   case p_key
-    when 'ai_help_enabled' then if t <> 'boolean' then raise exception 'must be true or false'; end if;
+    when 'ai_help_enabled', 'study_aids_enabled' then if t <> 'boolean' then raise exception 'must be true or false'; end if;
     when 'ai_help_cost' then if t <> 'number' or n not between 0 and 100 or n <> trunc(n) then raise exception 'cost must be 0 to 100 credits'; end if;
     when 'ai_help_daily_limit' then if t <> 'number' or n not between 0 and 1000 or n <> trunc(n) then raise exception 'limit must be 0 to 1000'; end if;
     when 'ai_help_global_daily' then if t <> 'number' or n not between 1 and 100000 or n <> trunc(n) then raise exception 'limit must be 1 to 100000'; end if;
@@ -213,7 +213,7 @@ begin
   update pp_settings set value = p_value, updated_at = now(), updated_by = uid where key = p_key;
   if not found then
     insert into pp_settings(key, value, is_public, updated_at, updated_by)
-    values (p_key, p_value, p_key in ('ai_help_enabled', 'ai_help_cost', 'ai_help_daily_limit'), now(), uid);
+    values (p_key, p_value, p_key in ('ai_help_enabled', 'ai_help_cost', 'ai_help_daily_limit', 'study_aids_enabled'), now(), uid);
   end if;
   return admin_quiz_overview();
 end $$;

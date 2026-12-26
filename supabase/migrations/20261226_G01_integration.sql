@@ -9,6 +9,8 @@
 --    the Google provider is set up in Supabase Auth.
 -- 4. app_duel_shared_subjects(friend): the open subjects both friends study, for "Challenge" on a friend's
 --    profile. Friends only; returns codes, nothing else about the friend.
+-- 5. Security review of batch 2 (lows): anon and public lose execute on the nine class and teacher functions.
+--    The other batch 2 review fixes are made in place in B01, B02, D02, D03, E01 and E04 (see the batch README).
 -- No DROP, DELETE or CREATE EXTENSION in this file.
 
 create or replace function public.app_questions(p_subject text, p_unit_id integer default null, p_topic_id integer default null,
@@ -130,3 +132,14 @@ begin
 end $$;
 revoke execute on function public.app_duel_shared_subjects(uuid) from public, anon;
 grant execute on function public.app_duel_shared_subjects(uuid) to authenticated;
+
+-- 5. Security review of batch 2, low: Supabase grants new functions to anon by default. These nine check auth.uid()
+-- already; this takes anon (and public) off them too, as defence in depth.
+revoke execute on function public.app_class_code(bigint, text, int, int), public.app_class_codes_bulk(bigint, int),
+  public.app_class_create(text, text), public.app_class_revoke_code(text), public.app_class_update(bigint, text, boolean),
+  public.app_teacher_apply(text, bigint, text, text, text[]), public.app_teacher_add_doc(text, text),
+  public.app_teacher_me(), public.app_teacher_request_moderation()
+  from public, anon;
+-- Realtime: the arena joins private channels only (src/api/arena.js, config private: true) and realtime.messages has a
+-- select-only policy (C02). The project setting "Allow public access" (Realtime > Settings) must be off as well;
+-- that is a dashboard switch, not SQL.

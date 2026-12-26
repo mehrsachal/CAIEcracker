@@ -33,6 +33,31 @@ create table if not exists public.pp_question_aids (
 alter table public.pp_question_aids enable row level security;
 revoke all on public.pp_question_aids from anon, authenticated;
 
+-- Compliance switch (security review C10): keyword bingo and the hint ladder are derived from Cambridge mark
+-- schemes, so they stay off until Sachal turns them on in Admin > Access. Off hides them in the app (the server
+-- stops sending them) and blocks generating them (the trigger below refuses new or changed aids).
+insert into public.pp_settings(key, value, is_public) values ('study_aids_enabled', 'false', true)
+on conflict (key) do nothing;
+
+create or replace function public.pp__study_aids_on() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select value = 'true'::jsonb from pp_settings where key = 'study_aids_enabled'), false)
+$$;
+revoke execute on function public.pp__study_aids_on() from public, anon, authenticated;
+
+create or replace function public.pp__aids_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not pp__study_aids_on() then
+    raise exception 'Keyword bingo and hints are switched off in Admin > Access. Turn them on there before generating.'
+      using errcode = '42501';
+  end if;
+  return new;
+end $$;
+revoke execute on function public.pp__aids_guard() from public, anon, authenticated;
+create or replace trigger pp_question_aids_guard before insert or update of keywords, hints, trap on public.pp_question_aids
+  for each row execute function public.pp__aids_guard();
+
 -- Part tag wins over topic tag; no tag means valid.
 create or replace function public.pp__syllabus(p_pq integer) returns jsonb
 language sql stable security definer set search_path = public as $$
@@ -47,7 +72,7 @@ revoke execute on function public.pp__syllabus(integer) from public, anon, authe
 -- Only for parts this account can see now (open subject, handed out by the server, or an earlier attempt).
 create or replace function public.app_question_extras(p_ids integer[])
 returns jsonb language plpgsql stable security definer set search_path = public as $$
-declare uid uuid := auth.uid();
+declare uid uuid := auth.uid(); v_aids boolean := pp__study_aids_on();
 begin
   if uid is null then raise exception 'Sign in first' using errcode = '42501'; end if;
   if p_ids is null or cardinality(p_ids) = 0 then return '{}'::jsonb; end if;
@@ -56,9 +81,9 @@ begin
     select jsonb_object_agg(x.id::text, x.e) from (
       select i.id, jsonb_strip_nulls(jsonb_build_object(
                'syllabus', case when (pp__syllabus(i.id)->>'status') in ('tweaked', 'retired') then pp__syllabus(i.id) end,
-               'keywords', case when jsonb_array_length(a.keywords) > 0 then a.keywords end,
-               'hints', case when jsonb_array_length(a.hints) > 0 then a.hints end,
-               'trap', a.trap)) as e
+               'keywords', case when v_aids and jsonb_array_length(a.keywords) > 0 then a.keywords end,
+               'hints', case when v_aids and jsonb_array_length(a.hints) > 0 then a.hints end,
+               'trap', case when v_aids then a.trap end)) as e
       from (select distinct unnest(p_ids) as id) i
       left join pp_question_aids a on a.past_question_id = i.id
       where pp__can_see_part(uid, i.id)
