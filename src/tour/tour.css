@@ -36,7 +36,7 @@
 .tour-code b { font-size: 1.25rem; letter-spacing: .08em; white-space: nowrap; user-select: all; }
 .tour-avatars { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; justify-items: center; }
 .tour-avatars button { background: none; border: 3px solid transparent; border-radius: 50%; padding: 3px; cursor: pointer; display: grid; }
-.tour-avatars .sel { border-color: var(--brand); }
+.tour-avatars .sel { border: 4px solid var(--info); padding: 2px; }
 .tour .flag-row { text-align: left; }
 .tour-quests { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; text-align: left; }
 .tour-quests li { display: flex; gap: 10px; align-items: center; color: var(--muted); font-weight: 700; justify-self: center; }
