@@ -214,3 +214,28 @@ jobs:
             android/app/build/outputs/bundle/release/*.aab
             android/app/build/outputs/apk/debug/*.apk
           retention-days: 30
+
+  # Manual test-APK runs only: put the throwaway-signed APK into public/app/ on the branch the run was started on,
+  # so later site builds serve the same file. Write access is limited to this job.
+  temp-apk-commit:
+    name: Save the test APK to the branch
+    needs: android
+    if: github.event_name == 'workflow_dispatch' && inputs.temp_apk && github.ref != 'refs/heads/claude/serene-sagan-93c9hc' && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: temp-apk
+          path: public/app
+      - name: Commit
+        run: |
+          test -f public/app/caie-cracker.apk && test -f public/app/apk-info.json
+          grep -q '"channel":"test"' public/app/apk-info.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/app/caie-cracker.apk public/app/apk-info.json
+          git commit -m "Test APK (throwaway key) for the website until the final key replaces it"
+          git push
