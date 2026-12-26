@@ -6,7 +6,10 @@
 .sup-numbers { display: grid; gap: 8px; }
 .sup-number { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 14px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); text-decoration: none; }
 .sup-number b { font-size: 18px; font-variant-numeric: tabular-nums; white-space: nowrap; } .sup-number span { font-size: 14px; color: var(--muted); }
-.sup-safety { border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); position: sticky; top: 60px; z-index: 3; max-height: 46vh; overflow: auto; } .sup-safety > b { display: block; margin-bottom: 8px; }
+.sup-safety { border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); } .sup-safety > b { display: block; margin-bottom: 8px; }
+.sup-bar { position: sticky; top: 60px; z-index: 3; height: 0; }
+.sup-bar > div { display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 4px 0 12px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); font-size: 14px; white-space: nowrap; overflow: hidden; } .sup-bar b { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sup-bar a, .sup-bar button { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; font: inherit; font-weight: 900; font-variant-numeric: tabular-nums; color: var(--ink); background: none; border: 0; text-decoration: underline; cursor: pointer; }
 .sup-status { color: var(--muted); margin: 4px 0 12px; }
 .sup-thread { display: flex; flex-direction: column; gap: 12px; }
 .sup-msg { max-width: 88%; margin: 0; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); align-self: flex-start; overflow-wrap: anywhere; }
@@ -29,5 +32,6 @@
 .sup-admin .segmented { overflow-x: auto; margin: 12px 0; } .sup-admin .segmented button { white-space: nowrap; padding: 0 12px; }
 .sup-log { list-style: none; margin: 0; padding: 0; } .sup-log li { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; overflow-wrap: anywhere; } .sup-log time { color: var(--muted); font-size: 12px; display: block; }
 .sup-overdue { color: var(--partial); font-weight: 800; }
-@media (max-width: 640px) { .sup-ladder { grid-template-columns: repeat(2, 1fr); } .sup-step:first-child { grid-column: 1 / -1; } }
+@media (max-width: 639px) { .sup-ladder { display: flex; overflow-x: auto; } .sup-step { flex: none; display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px; } .sup-step b { font-size: 16px; } .sup-step .long { display: none; } }
+@media (min-width: 640px) { .sup-step .short { display: none; } }
 @media (min-width: 1024px) { .sheet:has(.sup-case) { width: min(960px, 94vw); max-width: none; } .sup-case { display: grid; grid-template-columns: 3fr 2fr; gap: 0 24px; align-content: start; } .sup-case > * { grid-column: 1; } .sup-case > .sup-side { grid-column: 2; grid-row: 1 / span 9; } }

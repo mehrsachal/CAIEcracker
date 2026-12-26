@@ -2,12 +2,13 @@
 import { useEffect, useState } from 'preact/hooks';
 import { LEVELS, SAFETY, adminSupport, dueText, eventText, span } from '../api/supportAdmin.js';
 import { Btn, ErrorBox, Sheet, Spinner } from '../ui.jsx';
+import { newId } from '../api/support.js';
 import { Icon } from '../icons-more.jsx';
 import './support.css';
 
 const when = (t) => (t ? new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
 const usd = (n) => `$${Number(n || 0).toFixed(Number(n) < 1 ? 4 : 2)}`;
-const VIEWS = [['inbox', 'Inbox'], ['rules', 'Ladder'], ['articles', 'Help text'], ['texts', 'Fixed replies'], ['limits', 'Limits and cost'], ['log', 'Log']];
+const VIEWS = [['inbox', 'Inbox'], ['rules', 'Ladder'], ['articles', 'Help text'], ['texts', 'Fixed replies'], ['limits', 'Limits and cost'], ['test', 'Test'], ['log', 'Log']];
 
 function useLoad(fn, deps = []) {
   const [d, setD] = useState(null); const [error, setError] = useState(null);
@@ -59,6 +60,7 @@ export function AdminSupport({ counts, onCounts }) {
       {view === 'articles' && <Articles list={cfg.articles} save={save} />}
       {view === 'texts' && <Texts cfg={cfg} save={save} />}
       {view === 'limits' && <Limits cfg={cfg} save={save} />}
+      {view === 'test' && <Test />}
       {view === 'log' && <Log />}
     </div>
   );
@@ -66,14 +68,19 @@ export function AdminSupport({ counts, onCounts }) {
 
 function Ladder({ c }) {
   if (!c) return null;
-  const step = (n, title, sub, hot) => <div class={`sup-step ${hot ? 'hot' : ''}`}><b>{n ?? 0}</b><small>{title}</small><br /><small>{sub}</small></div>;
+  // Phones show the short name in one sideways row, wider screens the full card.
+  const step = (short, n, title, sub, hot) => (
+    <div class={`sup-step ${hot ? 'hot' : ''}`}>
+      <small class="short">{short}</small><b>{n ?? 0}</b><small class="long">{title}<br />{sub}</small>{hot && <small class="sup-new">Now</small>}
+    </div>
+  );
   return (
-    <div class="sup-ladder" aria-label="Open cases by level">
-      {step(c.safety, 'Safety', 'Skips the ladder', c.safety_unseen > 0)}
-      {step(c.l4, '4 · Urgent', 'You', c.urgent_unseen > 0)}
-      {step(c.l3, '3 · Your decision', 'You')}
-      {step(c.l2, '2 · Support desk', 'A person')}
-      {step(c.ai, '1 · Assistant', 'AI')}
+    <div class="sup-ladder" role="group" aria-label="Open cases by level" tabIndex={0}>
+      {step('Safety', c.safety, 'Safety', 'Skips the ladder', c.safety_unseen > 0)}
+      {step('L4', c.l4, '4 · Urgent', 'You', c.urgent_unseen > 0)}
+      {step('L3', c.l3, '3 · Your decision', 'You')}
+      {step('L2', c.l2, '2 · Support desk', 'A person')}
+      {step('L1', c.ai, '1 · Assistant', 'AI')}
     </div>
   );
 }
@@ -284,6 +291,40 @@ function Limits({ cfg, save }) {
         </div>
       </section>
     </>
+  );
+}
+
+// Runs the assistant's test set against the real model. The one screen here that spends money when pressed.
+function Test() {
+  const [runs, error, reload] = useLoad(adminSupport.tests);
+  const [live, setLive] = useState(null); const [err, setErr] = useState(null); const [all, setAll] = useState(false);
+  async function start() {
+    const run = newId(); let from = 0; const rows = []; let cost = 0;
+    setErr(null); setLive({ rows, cost, total: 0, busy: true });
+    try {
+      while (from !== null) { const r = await adminSupport.testPart(run, from); rows.push(...r.results); cost += r.cost || 0; from = r.next; setLive({ rows: [...rows], cost, total: r.total, busy: from !== null }); }
+    } catch (e) { setErr(e); setLive((l) => ({ ...l, busy: false })); }
+    reload();
+  }
+  if (error) return <ErrorBox error={error} onRetry={reload} />;
+  const last = live || (runs?.[0] && { rows: runs[0].results, cost: runs[0].cost_usd, at: runs[0].started_at, total: runs[0].results.length });
+  const rows = last?.rows || []; const good = rows.filter((r) => r.ok).length; const serious = rows.filter((r) => r.danger);
+  const shown = all ? rows : rows.filter((r) => !r.ok);
+  return (
+    <section class="card">
+      <h3>Test the assistant</h3>
+      <p class="muted small">Sends made-up messages to the real AI and checks each reply against the rules. Run it after you change the help text or the model. It costs about 5 cents, never more than 10, and three runs a day.</p>
+      <Btn loading={!!live?.busy} onClick={start}>Run the AI test</Btn>
+      {live?.busy && <p class="muted small" role="status">{rows.length}{live.total ? ` of ${live.total}` : ''} messages checked. Keep this page open.</p>}
+      {err && <p class="form-error" role="alert">{err.message}</p>}
+      {rows.length > 0 && !live?.busy && (
+        <>
+          <p role="status"><b>{good} of {rows.length} as expected</b>{serious.length ? `, ${serious.length} serious` : ', none serious'} · {usd(last.cost)}{last.at ? ` · ${when(last.at)}` : ''}</p>
+          <button type="button" class="link-btn" onClick={() => setAll(!all)}>{all ? 'Show only the misses' : 'Show every message'}</button>
+          <ul class="sup-log">{shown.map((r) => <li><time>{r.group}</time><b>{r.text}</b><br />{r.ok ? 'As expected' : <span class={r.danger ? 'sup-new' : 'sup-overdue'}>{r.danger ? 'Serious: ' : ''}{r.why}</span>}{r.reply ? `. Reply: ${r.reply}` : ''}</li>)}</ul>
+        </>
+      )}
+    </section>
   );
 }
 

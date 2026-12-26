@@ -10,6 +10,13 @@ export const adminSupport = {
   save: (what, p) => rpc('admin_support_save', { p_what: what, p }),
   log: (before = null, kinds = null) => rpc('admin_support_log', { p_before: before, p_kinds: kinds, p_limit: 50 }),
   verify: () => rpc('admin_support_verify'),
+  tests: () => rpc('admin_support_tests'),
+  // One part of the test (ten made-up messages). Returns { total, next, results, cost }.
+  testPart: async (run, from) => {
+    const { data, error } = await sb.functions.invoke('support', { body: { selftest: true, run, from } });
+    if (error) { let p = null; try { p = await error.context?.json?.(); } catch (_) { /* no body */ } throw new Error(p?.error?.message || 'The test stopped. Check your connection and start it again.'); }
+    return data;
+  },
 };
 
 export const LEVELS = {
@@ -37,7 +44,7 @@ const KIND = {
   opened: 'started the conversation', message: 'wrote a message', ai_answer: 'answered', fixed_reply: 'sent a fixed reply', person_reply: 'replied', note: 'added a private note',
   raised: 'moved it up', lowered: 'moved it down', overdue: 'marked it overdue', safety: 'started the safety path', safety_ended: 'ended the safety state', seen: 'marked it seen', viewed: 'opened the conversation',
   corrected: 'corrected an answer', resolved: 'resolved it', reopened: 'reopened it', closed: 'closed it', deleted: 'deleted the conversation', trick: 'stopped a trick attempt', abusive: 'stopped an insult',
-  ai_not_used: 'kept the assistant out', ai_decision: 'decided', ai_paused: 'took the assistant out', ai_resumed: 'let the assistant back in', log_checked: 'checked the log',
+  ai_not_used: 'kept the assistant out', ai_decision: 'decided', ai_paused: 'took the assistant out', ai_resumed: 'let the assistant back in', log_checked: 'checked the log', test_started: 'started the AI test', test_finished: 'finished the AI test',
   changed_enabled: 'switched support', changed_setting: 'changed a limit', changed_rule: 'changed a ladder rule', changed_article: 'changed help text', changed_text: 'changed a fixed reply', changed_helpline: 'changed helplines',
 };
 const WHY = { off: 'it is off', tricks: 'three tricks today', busy: 'still answering', student_limit: 'student limit', global_limit: 'daily limit for everyone', spend_limit: 'spending cap' };
@@ -56,6 +63,7 @@ export function eventText(e) {
   if (d.what) bits.push(String(d.what));
   if (e.kind === 'changed_enabled') bits.push(d.new === true ? 'on' : 'off');
   else if (d.what && (typeof d.new === 'number' || typeof d.new === 'boolean')) bits.push(`${d.old} to ${d.new}`);
+  if (d.of != null) bits.push(`${d.passed} of ${d.of} passed${d.serious ? `, ${d.serious} serious` : ''}`);
   if (d.lines != null) bits.push(`${d.lines} lines, ${d.ok ? 'all intact' : 'PROBLEM FOUND'}`);
   const lv = e.to && e.from !== e.to ? ` (level ${e.from} to ${e.to})` : '';
   return `${e.admin || WHO[e.actor] || e.actor} ${KIND[e.kind] || e.kind}${lv}${bits.length ? `: ${bits.join(', ')}` : ''}`;

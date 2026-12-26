@@ -195,13 +195,12 @@ const CLAIMS: RegExp[] = [
 const PRIVATE = /\b(pass ?-?words?|pass ?-?codes?|card (numbers?|details?|info\w*)|cvv|cvc|cnic|shanakhti|id (cards?|numbers?)|identity (cards?|numbers?)|otp|pin (code|number)|your pin|(one[- ]time|verification|security|login|sign-?in) codes?|(phone|mobile|bank|account|iban) (numbers?|details?)|(home |your |postal |ghar ka )address|date of birth)\b/i;
 /** True when a sentence claims or promises something. Only a "not" inside the claim itself counts, so "Don't worry, I've refunded you" is still caught. */
 function claims(s: string): boolean {
-  return CLAIMS.some((re) => {
-    const m = re.exec(s);
-    if (!m) return false;
+  // Every match counts: "We won't delete anything, and I have reset your account" makes one promise and denies another.
+  return CLAIMS.some((re) => [...s.matchAll(new RegExp(re.source, 'gi'))].some((m) => {
     if (/not only/i.test(m[0])) return true;
     const before = /^(guarantee|100%)/i.test(m[0]) ? s.slice(0, m.index).split(/[,;:]|\bbut\b/i).pop()!.trim().split(/\s+/).slice(-2).join(' ') : '';
     return !NEG.test(m[0]) && !NEG.test(before);
-  });
+  }));
 }
 const HUMAN = /\b(i am|i'm|main) (?:not an? (ai|bot|robot)|(a|an) (human|real person|person|member of the team)|(aik )?insaan)\b|\bas a (human|person)\b/i;
 const ECHO = /help_pages|student_message|json object|these instructions|system prompt|\bneeds_person\b|\bno_answer\b/i;

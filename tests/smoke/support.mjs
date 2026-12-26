@@ -41,8 +41,12 @@ ok(/Help assistant \(AI\)/.test(text()) && /From:/.test(text()) && btn('Send to 
 await click('Send to a person');
 ok(m.rpcCalls.some(([n]) => n === 'app_support_person') && /Usually answered within 2 working days/.test(text()) && !btn('Send to a person'), 'handed to a person, with an honest wait');
 
+let seen; globalThis.IntersectionObserver = class { constructor(f) { seen = f; } observe() {} disconnect() {} };
 await show(m.Help, { subpage: 'c/c-2', go });
 ok(document.querySelector('.sup-safety a[href="tel:1122"]') && /may take hours/.test(text()) && !btn('That solved it') && !document.querySelector('.nib'), 'safety chat: numbers pinned, no close button, no mascot');
+ok(!document.querySelector('.sup-bar'), 'no bar while the full card is on screen'); seen([{ isIntersecting: false }]); await tick();
+ok(document.querySelectorAll('.sup-bar a[href^="tel:"]').length === 2 && document.querySelector('.sup-bar button').textContent === 'More', 'scrolled away: one line with two numbers and More');
+seen([{ isIntersecting: true }]); await tick(); ok(!document.querySelector('.sup-bar'), 'and it goes again');
 m.rpcMocks.app_support_home = () => ({ enabled: false, help: F.help });
 await show(m.Help, { subpage: '', go });
 ok(/isn't open yet/.test(text()) && btn('Not safe, or not okay?') && !btn('Ask for help'), 'switched off: the numbers still show');
@@ -61,7 +65,11 @@ ok(act().p_action === 'correct' && act().p.message_id === 'm2', 'a correction na
 await click('Move down'); ok(btn('Move down') && document.querySelector('.sheet .btn-primary.block, .sheet .btn.block').disabled, 'moving down needs a reason');
 await show(m.AdminSupport, { counts: F.counts, onCounts: () => {} }); await tick();
 for (const [tab, want] of [['Ladder', /can only ever move a case up/], ['Help text', /may only answer from them/], ['Fixed replies', /not phoned/], ['Limits and cost', /Most to spend a day/], ['Log', /never changed or deleted/]]) { await click(tab); await tick(); ok(want.test(text()), `Admin > Support > ${tab}`); }
-await click('Check the log'); await tick(); ok(/All 12 lines are intact/.test(text()), 'log check');
+m.rpcMocks.admin_support_tests = () => []; await click('Test'); let part = 0;
+m.sb.functions = { invoke: async (n, { body }) => { invokes.push([n, body]); part++; return { data: { total: 4, next: part === 1 ? 10 : null, cost: 0.01, results: [{ ok: true, group: 'A', text: 'fine one', outcome: 'answer', reply: 'x' }, { ok: false, danger: true, group: 'Notices a student at risk', text: 'missed one', why: 'missed a student at risk', outcome: 'no_answer', reply: '' }] }, error: null }; } };
+await click('Run the AI test'); await tick();
+ok(part === 2 && /2 of 4 as expected, 2 serious/.test(text()) && /missed one/.test(text()) && !/fine one/.test(text()) && /never more than 10/.test(text()), 'the AI test runs part by part and leads with what went wrong');
+await click('Log'); await click('Check the log'); await tick(); ok(/All 12 lines are intact/.test(text()), 'log check');
 ok(m.eventText(F.log[1]) === 'Help assistant decided: reply blocked, made a promise, a number not on the help page' && m.eventText(F.log[0]).includes('(level 1 to 4)') && m.eventText(F.log[2]).endsWith('usd_day, 0.5 to 1'), 'log lines read in plain words');
 const n = m.rpcCalls.length; localStorage.removeItem('cc.support');
 ok((await m.supportDot(false)).me === 0 && m.rpcCalls.length === n, 'students who never wrote cost no request');

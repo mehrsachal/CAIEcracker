@@ -14,7 +14,7 @@ const when = (t) => {
   if (m < 1440) return `${Math.round(m / 60)} h ago`;
   return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 };
-const MAX = 1000;
+const MAX = 2000;
 const WHO = { student: 'You', ai: 'Help assistant (AI)', auto: 'Help assistant (automatic reply)', person: 'CAIE Cracker team' };
 const STATE = { ai: 'With the help assistant', waiting: 'With our team', answered: 'Our team replied', closed: 'Closed' };
 
@@ -97,6 +97,26 @@ function StatusLine({ v }) {
   return <p class="sup-status small" role="status">{v?.safety ? 'Our team will read this, but it may take hours. Please talk to someone now.' : t}</p>;
 }
 
+// The numbers open every safety conversation in full. Once they scroll away, one line of them stays in reach.
+function SafetyNumbers({ help }) {
+  const card = useRef(null); const [away, setAway] = useState(false);
+  useEffect(() => {
+    if (!card.current || typeof IntersectionObserver === 'undefined') return undefined;
+    const io = new IntersectionObserver(([e]) => setAway(!e.isIntersecting), { rootMargin: '-56px 0px 0px 0px' });
+    io.observe(card.current); return () => io.disconnect();
+  }, []);
+  return (
+    <>
+      <section ref={card} class="card sup-safety" aria-label="Numbers you can call now"><b>Talk to someone now</b><Numbers help={help} /></section>
+      {away && (
+        <div class="sup-bar"><div role="region" aria-label="Talk to someone now"><b>Talk to someone now</b>
+          {(help?.lines || []).slice(0, 2).map((l) => <a href={tel(l.number)} aria-label={`Call ${l.number}, ${l.label}`}>{l.number}</a>)}
+          <button type="button" onClick={() => card.current?.scrollIntoView({ block: 'center' })}>More</button></div></div>
+      )}
+    </>
+  );
+}
+
 function Conversation({ id, articles, go }) {
   const [v, setV] = useState(null);
   const [text, setText] = useState('');
@@ -131,7 +151,7 @@ function Conversation({ id, articles, go }) {
   return (
     <div class="screen support sup-chat">
       <Btn kind="quiet" onClick={() => go('help')}>Back to Help</Btn>
-      {v?.safety && <section class="card sup-safety" aria-label="Numbers you can call now"><b>Talk to someone now</b><Numbers help={v.help} /></section>}
+      {v?.safety && <SafetyNumbers help={v.help} />}
       {(v || !id) && <StatusLine v={v} />}
       {id && !v && !error && <Skeleton lines={4} />}
       <div class="sup-thread" role="log" aria-live="polite">

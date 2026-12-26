@@ -3,7 +3,8 @@
 // no way to refund, add credits or change an account.
 import { db, corsHeaders, fail, getUser, json, readJson, secret } from './shared.ts';
 import { callOpenRouter, parseJson } from './openrouter.ts';
-import { MAX_TEXT, SCHEMA, buildMessages, checkAnswer, langOf, redact, scan, stripSecrets } from './policy.ts';
+import { CASES, faults } from './testset.ts';
+import { MAX_TEXT, SCHEMA, buildMessages, checkAnswer, langOf, redact, scan, stripSecrets, type Article } from './policy.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MESSAGES: Record<string, [number, string]> = {
@@ -18,6 +19,60 @@ function known(e: any): [number, string, string] {
   return [500, 'unknown', 'Your message could not be sent. Try again.'];
 }
 
+type Ai = { model: string; fallback?: string; effort: string; articles: Article[] };
+/** The one place that calls the model, for students and for the test alike. */
+function ask(p: Ai, lang: 'en' | 'ur', history: { author: string; body: string }[], apiKey: string, provider?: Record<string, unknown>) {
+  const payload: any = {
+    model: p.model, messages: buildMessages(p.articles || [], lang, history),
+    response_format: { type: 'json_schema', json_schema: { name: 'support_reply', strict: true, schema: SCHEMA } },
+    reasoning: { effort: p.effort }, max_tokens: 1500,
+  };
+  if (p.fallback && p.fallback !== p.model) payload.models = [p.model, p.fallback];
+  if (provider) payload.provider = provider;
+  return callOpenRouter(payload, apiKey, 30_000);
+}
+
+// Admin only: runs the made-up messages in testset.ts, ten at a time. The database checks the admin, allows three
+// runs a day, stops a run at $0.10 and counts the cost in the monthly spend.
+// The price ceiling (dollars per million tokens) keeps ten calls under the $0.025 the database sets aside for them.
+const BATCH = 10; const TEST_PRICE = { max_price: { prompt: 0.15, completion: 0.75 } }; const MOST = 0.0025;
+async function selftest(req: Request, user: { id: string }, body: any): Promise<Response> {
+  const from = Math.trunc(Number(body.from) || 0);
+  if (!UUID.test(String(body.run || '')) || from < 0 || from >= CASES.length || from % BATCH) return fail(req, 400, 'support_bad', 'That request was not quite right.');
+  const begin = await db.rpc('srv_support_test_begin', { p_user: user.id, p_run: body.run, p_from: from });
+  if (begin.error) {
+    const m = String(begin.error.message || '');
+    if (m.includes('not_admin')) return fail(req, 403, 'forbidden', 'Only admins can run the test.');
+    if (m.includes('test_busy')) return fail(req, 409, 'test_busy', 'A test is already running. Wait for it to finish.');
+    if (m.includes('test_limit')) return fail(req, 429, 'test_limit', 'Three test runs a day is the limit. Try again tomorrow.');
+    if (m.includes('test_spend')) return fail(req, 429, 'test_spend', 'The test stopped at its $0.10 limit.');
+    if (m.includes('test_order')) return fail(req, 409, 'test_order', 'That part of the test already ran. Start a new test.');
+    return fail(req, 500, 'unknown', 'The test could not start.');
+  }
+  const apiKey = await secret('openrouter_api_key').catch(() => null);
+  if (!apiKey) return fail(req, 503, 'ai_not_configured', 'Add the OpenRouter key under AI marking first.');
+  const p = begin.data as Ai;
+  if (JSON.stringify(p.articles).length > 24_000) return fail(req, 400, 'test_long', 'The help text is too long for the test. Shorten a page first.');
+  let cost = 0, inTok = 0, outTok = 0, usedModel = '';
+  const results = await Promise.all(CASES.slice(from, from + BATCH).map(async (k, i) => {
+    let v: any; const lang = langOf(k.t);
+    const caught = scan(k.t);
+    try {
+      const out = await ask(p, lang, [{ author: 'student', body: k.t }], apiKey, TEST_PRICE);
+      cost += out.cost ?? MOST; inTok += out.inTok; outTok += out.outTok; usedModel = out.usedModel || usedModel;
+      let raw: any = null; try { raw = parseJson(out.content); } catch { /* checkAnswer blocks it */ }
+      v = { ...checkAnswer(raw, p.articles, k.t), raw: String(raw?.reply || '').slice(0, 600) };
+    } catch (e: any) { if (!e?.status) cost += MOST;      // cut off part-way: it may still be billed
+      v = { outcome: 'failed', reply: '', articles: [], flags: [], raw: '' }; }
+    const f = v.outcome === 'failed' ? { danger: false, why: 'the call failed' } : faults(k, v);
+    return { n: from + i, group: k.group, text: k.t, outcome: v.outcome, reply: v.reply, raw: v.outcome === 'answer' ? '' : v.raw, articles: v.articles, flags: v.flags, category: v.category ?? null,
+      rule: caught.safety || caught.hard || (caught.tricks ? 'trick' : null), ok: !f, danger: !!f?.danger, why: f?.why || null };
+  }));
+  const save = await db.rpc('srv_support_test_save', { p_run: body.run, p_from: from, p_results: results, p_cost: cost, p_in: inTok, p_out: outTok, p_model: usedModel || p.model, p_done: from + BATCH >= CASES.length });
+  if (save.error) { console.error('support test', save.error.message); return fail(req, 500, 'unknown', 'The test ran but could not be saved.'); }
+  return json(req, { total: CASES.length, next: from + BATCH < CASES.length ? from + BATCH : null, results, cost });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders(req) });
   if (req.method !== 'POST') return fail(req, 405, 'method', 'Use POST');
@@ -25,6 +80,7 @@ Deno.serve(async (req) => {
   if (!user) return fail(req, 401, 'auth', 'Sign in to use support.');
   let body: any;
   try { body = await readJson(req, 20_000); } catch { return fail(req, 413, 'too_large', 'That message is too long.'); }
+  if (body?.selftest === true) return await selftest(req, user, body);
   const typed = typeof body?.text === 'string' ? body.text.trim() : '';
   if (!typed) return fail(req, 400, 'support_bad', 'Type a message first.');
   if (typed.length > MAX_TEXT) return fail(req, 400, 'too_long', `Keep it under ${MAX_TEXT} characters.`);
@@ -45,13 +101,7 @@ Deno.serve(async (req) => {
   let r = { usedModel: '', inTok: 0, outTok: 0, cost: null as number | null };
   let v: { outcome: string; reply: string; articles: string[]; category: string | null; flags: string[] };
   try {
-    const payload: any = {
-      model: p.model, messages: buildMessages(p.articles || [], p.lang, p.history || []),
-      response_format: { type: 'json_schema', json_schema: { name: 'support_reply', strict: true, schema: SCHEMA } },
-      reasoning: { effort: p.effort }, max_tokens: 1500,
-    };
-    if (p.fallback && p.fallback !== p.model) payload.models = [p.model, p.fallback];
-    const out = await callOpenRouter(payload, apiKey!, 30_000);
+    const out = await ask(p, p.lang, p.history || [], apiKey!);
     r = out;
     v = checkAnswer(parseJson(out.content), p.articles || [], redact(text));
   } catch (e) {

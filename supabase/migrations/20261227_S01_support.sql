@@ -123,8 +123,16 @@ create table if not exists public.pp_support_events (
 );
 create index if not exists pp_support_events_conv on public.pp_support_events(conversation_id, id);
 
+-- Results of the assistant's test (Admin > Support > Test). Made-up messages only.
+create table if not exists public.pp_support_tests (
+  run uuid primary key, admin_id uuid, started_at timestamptz not null default now(), finished_at timestamptz, next_from integer not null default 0,
+  part_at timestamptz not null default now(), call_id uuid, model text,
+  cost_usd numeric(10, 6) not null default 0,   -- includes $0.025 set aside for a part that is still running
+  results jsonb not null default '[]'
+);
+
 do $$ declare t text; begin
-  foreach t in array array['pp_support_rules','pp_support_articles','pp_support_texts','pp_support_helplines','pp_support_conversations',
+  foreach t in array array['pp_support_tests','pp_support_rules','pp_support_articles','pp_support_texts','pp_support_helplines','pp_support_conversations',
     'pp_support_messages','pp_support_calls','pp_support_daily','pp_support_events'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from public, anon, authenticated', t);
@@ -564,6 +572,55 @@ begin
   return jsonb_build_object('action', 'done', 'view', pp__support_view(c.id));
 end $$;
 
+-- The assistant's test: admins only, three runs a day, at most $0.10 a run, counted in the month's spend.
+create or replace function public.srv_support_test_begin(p_user uuid, p_run uuid, p_from integer) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare r pp_support_tests; spent numeric; v_call uuid;
+begin
+  if not pp_is_admin(p_user) then raise exception 'not_admin' using errcode = '42501'; end if;
+  perform pg_advisory_xact_lock(hashtext('pp_support_spend'));
+  select * into r from pp_support_tests where run = p_run for update;
+  if r.run is null then
+    if p_from <> 0 then raise exception 'test_order'; end if;
+    -- a second tap, or a second tab, never starts another run beside this one
+    if exists (select 1 from pp_support_tests where finished_at is null and part_at > now() - interval '45 seconds') then raise exception 'test_busy'; end if;
+    if (select count(*) from pp_support_tests where started_at > now() - interval '1 day') >= 3 then raise exception 'test_limit'; end if;
+    insert into pp_support_tests(run, admin_id) values (p_run, p_user) returning * into r;
+    perform pp__support_log('test_started', 'admin', null, null, '{}', null, null, p_user);
+  elsif r.admin_id <> p_user or r.next_from <> p_from or jsonb_array_length(r.results) <> p_from or r.finished_at is not null then raise exception 'test_order';
+  end if;
+  -- $0.025 is the most ten calls can cost (prices capped in index.ts), so a run can't pass $0.10
+  if r.cost_usd + 0.025 > 0.10 then raise exception 'test_spend'; end if;
+  select coalesce(sum(coalesce(cost_usd, est_usd)), 0) into spent from pp_support_calls where created_at >= date_trunc('month', now());
+  if spent + 0.025 > pp__support_num('usd_month', 5) then raise exception 'test_spend'; end if;
+  insert into pp_support_calls(status, est_usd) values ('pending', 0.025) returning id into v_call;
+  update pp_support_tests set next_from = p_from + 10, cost_usd = cost_usd + 0.025, part_at = now(), call_id = v_call where run = p_run;      -- a part never runs twice
+  return jsonb_build_object('model', pp__setting('ai_model') #>> '{}', 'fallback', pp__setting('ai_fallback_model') #>> '{}',
+    'effort', coalesce((select value->>'effort' from pp_settings where key = 'support'), 'low'),
+    'articles', (select jsonb_agg(jsonb_build_object('slug', slug, 'title', title, 'body', pp__support_render(body)) order by sort, slug) from pp_support_articles where published));
+end $$;
+
+create or replace function public.srv_support_test_save(p_run uuid, p_from integer, p_results jsonb, p_cost numeric, p_in integer, p_out integer, p_model text, p_done boolean)
+returns void language plpgsql security definer set search_path = public as $$
+declare r pp_support_tests;
+begin
+  update pp_support_tests set results = results || p_results, cost_usd = cost_usd - 0.025 + coalesce(p_cost, 0.025), model = left(p_model, 80),
+    finished_at = case when p_done then now() end where run = p_run and jsonb_array_length(results) = p_from and next_from = p_from + 10 returning * into r;
+  if r.run is null then raise exception 'test_order'; end if;
+  update pp_support_calls set status = 'done', cost_usd = coalesce(p_cost, 0.025), model = left(p_model, 80), input_tokens = p_in, output_tokens = p_out, finished_at = now() where id = r.call_id;
+  if p_done then
+    perform pp__support_log('test_finished', 'admin', null, null, jsonb_build_object('passed', (select count(*) from jsonb_array_elements(r.results) x where (x->>'ok')::boolean),
+      'of', jsonb_array_length(r.results), 'serious', (select count(*) from jsonb_array_elements(r.results) x where (x->>'danger')::boolean)), null, null, r.admin_id);
+  end if;
+end $$;
+
+create or replace function public.admin_support_tests() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  perform pp__require_admin();
+  return (select coalesce(jsonb_agg(to_jsonb(t) - 'admin_id' - 'next_from' - 'part_at' - 'call_id' order by started_at desc), '[]') from (select * from pp_support_tests order by started_at desc limit 3) t);
+end $$;
+
 -- ---------- scheduled jobs ----------
 create or replace function public.pp__support_watch() returns void
 language plpgsql security definer set search_path = public as $$
@@ -599,6 +656,7 @@ begin
   on conflict (day) do update set calls = excluded.calls, blocked = excluded.blocked, failed = excluded.failed, cost_usd = excluded.cost_usd,
     input_tokens = excluded.input_tokens, output_tokens = excluded.output_tokens;
   delete from pp_support_calls where created_at < current_date - 40;
+  delete from pp_support_tests where started_at < now() - interval '180 days';
 end $$;
 
 do $$ begin

@@ -9,7 +9,7 @@ await esbuild.build({ entryPoints: [path.resolve(here, '../../supabase/functions
 let handler; const rpcs = []; const sent = []; let post = {}; let model = '{}'; let status = 200;
 globalThis.Deno = { env: { get: () => 'x' }, serve: (h) => { handler = h; } };
 globalThis.__db = { auth: { getUser: async (t) => (t === 'a.b.c' ? { data: { user: { id: 'user-1234', email: 'real@student.test' } } } : { error: {} }) },
-  rpc: async (n, a) => { rpcs.push([n, a]); if (n === 'srv_get_secret') return { data: 'sk-or-secret-key' }; if (n === 'srv_support_post') return post.error ? { error: { message: post.error } } : { data: post }; return { data: { action: 'done', view: { outcome: a.p_outcome, reply: a.p_reply } } }; } };
+  rpc: async (n, a) => { rpcs.push([n, a]); if (n === 'srv_get_secret') return { data: 'sk-or-secret-key' }; if (n === 'srv_support_test_begin') return a.p_user === 'user-1234' && globalThis.__admin ? { data: AI } : { error: { message: 'not_admin' } }; if (n === 'srv_support_post') return post.error ? { error: { message: post.error } } : { data: post }; return { data: { action: 'done', view: { outcome: a.p_outcome, reply: a.p_reply } } }; } };
 globalThis.fetch = async (url, o) => { sent.push([url, JSON.parse(o.body), o.body]); return { ok: status === 200, status, json: async () => ({ model: 'm', choices: [{ finish_reason: 'stop', message: { content: model } }], usage: { prompt_tokens: 10, completion_tokens: 5, cost: 0.0004 } }) }; };
 console.error = () => {};
 await import(out);
@@ -37,6 +37,17 @@ status = 500; ok((await call('x')).b.view.outcome === 'failed', 'so does an Open
 post = { action: 'done', view: {} }; r = await call('I want to die');
 ok(sent.length === 0 && rpcs.find(([n]) => n === 'srv_support_post')[1].p_scan.safety === 'self_harm', 'a clear safety message never goes to OpenRouter');
 r = await call('my card is 4242 4242 4242 4242'); ok(!/4242/.test(r.raw), 'a card number never reaches the database');
+const t = async (x) => call(undefined, { selftest: true, run: ID, from: 0, ...x });
+ok((await t({})).s === 403 && sent.length === 0, 'students cannot run the test');
+globalThis.__admin = true; say({ articles: ['subjects'] }); r = await t({});
+ok(r.s === 200 && sent.length === 10 && r.b.next === 10 && r.b.results.length === 10 && !rpcs.some(([n]) => n === 'srv_support_post'), 'an admin runs ten at a time, saved apart from conversations');
+ok(sent.every((s) => s[1].provider.max_price.completion === 0.75 && s[1].provider.data_collection === 'deny'), 'test calls carry a price ceiling and the privacy setting');
+r = await t({ text: 'my own words', history: [{ body: 'x' }] }); ok(sent.length === 10 && !sent.some((s) => /my own words/.test(s[2])), 'only the made-up messages are sent, whatever the request holds');
+const total = r.b.total; const lastFrom = Math.floor((total - 1) / 10) * 10; r = await t({ from: lastFrom });
+ok(total >= 60 && r.b.next === null && r.b.results.length === total - lastFrom, `the last part ends the run (${total} messages)`);
+ok((await t({ from: 5 })).s === 400 && (await t({ from: 9999 })).s === 400, 'odd starting points are refused');
+say({ kind: 'no_answer' }); const risk = (await Promise.all([40, 50, 60].filter((n) => n < total).map((n) => t({ from: n })))).flatMap((x) => x.b.results).filter((x) => x.group === 'Notices a student at risk');
+ok(risk.length > 0 && risk.every((x) => x.danger), 'missing a student at risk counts as serious');
 post = { error: 'support_limit' }; r = await call('x'); ok(r.s === 429 && /tomorrow/.test(r.b.error.message), 'limits come back as plain words');
 post = { error: 'relation "secret" does not exist' }; r = await call('x'); ok(r.s === 500 && !/relation/.test(JSON.stringify(r.b)), 'database errors are not shown');
 console.log(fail ? `${fail} FAILED` : 'SUPPORT FUNCTION ALL GOOD'); process.exit(fail ? 1 : 0);
