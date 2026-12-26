@@ -24,7 +24,7 @@ revoke execute on function public.pp__new_code(int) from public, anon, authentic
 create table if not exists public.pp_code_tries (
   id bigint generated always as identity primary key,
   user_id uuid not null references auth.users on delete cascade,
-  kind text not null check (kind in ('class', 'voucher')),
+  kind text not null check (kind in ('class', 'voucher', 'invite')),
   tried_at timestamptz not null default now()
 );
 create index if not exists pp_code_tries_user on public.pp_code_tries(user_id, kind, tried_at desc);

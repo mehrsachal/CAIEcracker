@@ -107,6 +107,17 @@ select pg_temp.fails($q$select app_friend_request('hh_c3')$q$, 'couldn''t find t
 select pg_temp.ok((app_friend_suggestions()->>'after_first_quiz')::boolean is false
   and not exists (select 1 from jsonb_array_elements(app_friend_suggestions()->'rows') j where j->>'username' in ('hh_c3', 'hh_d4')), 'B2-H1 under-16s are not suggested to a 16+ from the same school');
 select pg_temp.ok((app_friend_by_invite('ABCDEF2')->>'relation') = 'requested', 'B2-H1 the under-16''s own invite link lets anyone ask to be friends');
+select pg_temp.ok((app_friend_by_invite('ZZZZZZ9')->>'reason') = 'bad_code', 'Invite: an unknown code answers bad_code');
+reset role;
+select pg_temp.ok((select count(*) from pp_code_tries where user_id = 'cccccccc-0000-0000-0000-0000000000e5' and kind = 'invite') = 1, 'Invite: a wrong code is recorded as a try');
+insert into pp_code_tries(user_id, kind) select 'cccccccc-0000-0000-0000-0000000000e5', 'invite' from generate_series(1, 9);
+set role authenticated;
+select pg_temp.fails($q$select app_friend_by_invite('ABCDEF2')$q$, 'Too many wrong codes', 'Invite: 10 wrong codes in an hour stop further tries');
+select pg_temp.fails($q$select app_claim_invite('ABCDEF2')$q$, 'Too many wrong codes', 'Invite: the claim shares the same guard');
+reset role;
+delete from pp_code_tries where user_id = 'cccccccc-0000-0000-0000-0000000000e5';
+select pg_temp.ok(length(pp__new_code(10)) = 10, 'Invite: new codes are 10 characters');
+set role authenticated;
 reset role;
 select pg_temp.as_user('cccccccc-0000-0000-0000-0000000000d4');
 set role authenticated;

@@ -143,3 +143,75 @@ revoke execute on function public.app_class_code(bigint, text, int, int), public
 -- Realtime: the arena joins private channels only (src/api/arena.js, config private: true) and realtime.messages has a
 -- select-only policy (C02). The project setting "Allow public access" (Realtime > Settings) must be off as well;
 -- that is a dashboard switch, not SQL.
+
+-- 6. Security re-check of batch 2: invite codes open contact with under-16s, so they must not be guessable.
+--    New codes are 10 characters from pp__new_code; old 7-character links still work. Wrong codes count
+--    against the same guard as class codes and vouchers (10 an hour), and the try is recorded without raising
+--    so the row isn't rolled back.
+create or replace function public.app_my_invite()
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); code text;
+begin
+  if uid is null then raise exception 'Sign in required' using errcode = '42501'; end if;
+  select invite_code into code from pp_profiles where user_id = uid;
+  while code is null loop
+    code := pp__new_code(10);
+    begin
+      update pp_profiles set invite_code = code where user_id = uid;
+    exception when unique_violation then code := null;
+    end;
+  end loop;
+  return jsonb_build_object(
+    'code', code,
+    'joined', (select count(*) from pp_invites where inviter = uid),
+    'rewarded', (select count(*) from pp_invites where inviter = uid and rewarded_at is not null),
+    'inviter_credits', coalesce((pp__rule(array['invite','inviter']) #>> '{}')::int, 0),
+    'invitee_credits', coalesce((pp__rule(array['invite','invitee']) #>> '{}')::int, 0),
+    'min_questions', coalesce((pp__rule(array['invite','min_questions']) #>> '{}')::int, 5));
+end $$;
+
+create or replace function public.app_claim_invite(p_code text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); inv uuid; made timestamptz; c text := upper(btrim(coalesce(p_code, '')));
+begin
+  if uid is null then raise exception 'Sign in required' using errcode = '42501'; end if;
+  perform pp__code_guard(uid, 'invite');
+  select created_at into made from auth.users where id = uid;
+  if made < now() - interval '7 days' then return jsonb_build_object('ok', false, 'reason', 'too_late'); end if;
+  if c ~ '^[0-9A-Z]{7,12}$' then select user_id into inv from pp_profiles where invite_code = c; end if;
+  if inv is null then
+    insert into pp_code_tries(user_id, kind) values (uid, 'invite');
+    return jsonb_build_object('ok', false, 'reason', 'bad_code');
+  end if;
+  if inv = uid then return jsonb_build_object('ok', false, 'reason', 'bad_code'); end if;
+  insert into pp_invites(invitee, inviter) values (uid, inv) on conflict do nothing;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function public.app_friend_by_invite(p_code text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); t pp_profiles; f pp_friend_links; c text := upper(btrim(coalesce(p_code, '')));
+begin
+  if uid is null then raise exception 'Sign in required' using errcode = '42501'; end if;
+  perform pp__code_guard(uid, 'invite');
+  if c ~ '^[0-9A-Z]{7,12}$' then select * into t from pp_profiles where invite_code = c; end if;
+  if t.user_id is null then
+    insert into pp_code_tries(user_id, kind) values (uid, 'invite');
+    return jsonb_build_object('ok', false, 'reason', 'bad_code');
+  end if;
+  if t.is_bot or t.user_id = uid or pp__blocked(uid, t.user_id) then return jsonb_build_object('ok', false, 'reason', 'bad_code'); end if;
+  if not exists (select 1 from pp_profiles where user_id = uid and username is not null) then
+    return jsonb_build_object('ok', false, 'reason', 'need_username');
+  end if;
+  select * into f from pp_friend_links where a = least(uid, t.user_id) and b = greatest(uid, t.user_id) for update;
+  if found then
+    if f.status = 'pending' and f.requester <> uid then
+      update pp_friend_links set status = 'accepted', responded_at = now() where a = f.a and b = f.b;
+      return jsonb_build_object('ok', true, 'relation', 'friend');
+    end if;
+    return jsonb_build_object('ok', true, 'relation', case when f.status = 'accepted' then 'friend' else 'requested' end);
+  end if;
+  return jsonb_build_object('ok', true) || app__friend_ask(uid, t.user_id);
+end $$;
+revoke execute on function public.app_friend_by_invite(text), public.app_claim_invite(text), public.app_my_invite() from public, anon;
+grant execute on function public.app_friend_by_invite(text), public.app_claim_invite(text), public.app_my_invite() to authenticated;
