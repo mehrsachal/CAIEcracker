@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 const cfg = JSON.parse(readFileSync(new URL('./site.config.json', import.meta.url), 'utf8'));
 export const target = process.env.CC_ENV === 'staging' ? 'staging' : 'live';
+// On Cloudflare only the "live" branch may build against the live database, so a preview of any other branch can't.
+if (process.env.CF_PAGES && target === 'live' && process.env.CF_PAGES_BRANCH !== 'live') throw new Error('Only the live branch builds the live site');
 const commit = () => { try { return process.env.CF_PAGES_COMMIT_SHA || process.env.GITHUB_SHA || execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return 'local'; } };
 export const version = commit().slice(0, 12);
 

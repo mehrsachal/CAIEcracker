@@ -1,5 +1,5 @@
 // The lock on the test site: a password page in front of every file. The password is a secret on the Cloudflare
-// project (STAGING_PASSWORD) that Sachal types there. With none set, or one under 12 characters, nobody gets in.
+// project (STAGING_PASSWORD) that Sachal types there. With none set, or one under 16 characters, nobody gets in.
 const enc = new TextEncoder();
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 const hmac = async (key, text) => {
@@ -19,7 +19,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const want = env.STAGING_PASSWORD || '';
-    if (want.length < 12) return page('This site is locked until its password is set in Cloudflare.', 401);
+    if (want.length < 16) return page('This site is locked until its password is set in Cloudflare.', 401);
     if (request.method === 'POST' && url.pathname === '/__gate') {
       const len = Number(request.headers.get('content-length') || 0);
       const p = len > 0 && len < 2000 ? String((await request.formData()).get('p') || '') : '';

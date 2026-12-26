@@ -68,15 +68,6 @@ begin
   perform pp__refresh_part_index();
 end $seed$;
 
--- On the test site only: Sachal's account becomes an admin once its email is confirmed.
-create or replace function public.staging__owner_admin() returns trigger language plpgsql security definer set search_path = public as $$
-begin
-  if new.email_confirmed_at is not null and exists (select 1 from qb_app_members where user_id = new.id) then
-    insert into pp_admins(user_id) values (new.id) on conflict do nothing;
-  end if;
-  return new;
-end $$;
-revoke execute on function public.staging__owner_admin() from public, anon, authenticated;
+-- No one becomes an admin here by signing up. After Sachal's account exists, it is added to pp_admins by hand.
 drop trigger if exists zz_staging_owner_admin on auth.users;
-create trigger zz_staging_owner_admin after insert or update of email_confirmed_at on auth.users for each row execute function public.staging__owner_admin();
-insert into public.pp_admins(user_id) select m.user_id from public.qb_app_members m join auth.users u on u.id = m.user_id where u.email_confirmed_at is not null on conflict do nothing;
+drop function if exists public.staging__owner_admin();
