@@ -30,8 +30,8 @@ jobs:
         run: npm test
       - name: Production build
         run: npm run build
-      - name: Layout preview with made-up data (ui-preview/)
-        run: node tests/preview/build.mjs
+      - name: Layout preview with made-up data (built outside the site, never published; tester P11)
+        run: node tests/preview/build.mjs /tmp/cc-preview
       - name: Check the build output
         run: |
           test -f dist/index.html

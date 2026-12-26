@@ -270,7 +270,7 @@ export function Practice({ subject, setSubject, onAddSubject, topics, ready, sta
         <div class="sh-top">
           <span class={`grade-pill ${pred?.grade ? '' : 'none'}`} aria-label={pred?.grade ? `Predicted grade ${pred.grade}` : 'No predicted grade yet'}>{pred?.grade || '–'}</span>
           <div>
-            <h2>{s.level === 'O' ? 'O Level' : 'A Level'} {s.name} · {s.code}</h2>
+            <h2>{s.level === 'O' ? 'O Level' : 'A Level'} {String(s.name).replace(/^(AS & A|A|O) Level /, '')} · {s.code}</h2>
             {pred?.grade
               ? <p class="muted small" style={{ margin: 0 }}>Predicted from {pred.papers} timed paper{Number(pred.papers) === 1 ? '' : 's'}{pred.next_threshold ? ` · ${pred.next_threshold}` : ''}</p>
               : paperAccess

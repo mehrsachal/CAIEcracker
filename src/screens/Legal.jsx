@@ -66,6 +66,7 @@ function Privacy({ name, mail }) {
       <ul>
         <li><b>Account:</b> your email address, the name you choose and your password (stored scrambled, so we can't read it).</li>
         <li><b>Study:</b> your level, subjects, goal, answers, marks, streak and credits, so the app can track your progress and weak topics.</li>
+        <li><b>Username and age range:</b> the username you pick, which other students can see, and your age range (not your birth date), which only you see. Your age range and school year set safer defaults for students under 16.</li>
         <li><b>Device time zone:</b> to count your streak on your own day and to show roughly which country students come from.</li>
         <li><b>Payments:</b> what you bought and when. Card and bank details are handled by Stripe or Safepay and never reach us.</li>
       </ul>
@@ -82,7 +83,7 @@ function Privacy({ name, mail }) {
         <li><b>OpenStreetMap:</b> map pictures in the admin area only.</li>
       </ul>
       <h3>Students under 18</h3>
-      <p>Many of our students are teenagers, so privacy is on by default. Your city and Discord name are hidden unless you choose to show them to friends, and they are always hidden if you are under 16. Students can't send each other free-text messages. Practice bots in the app are always labelled as bots.</p>
+      <p>Many of our students are teenagers, so privacy is on by default. Your city and Discord name are hidden unless you choose to show them to friends, and they are always hidden if you are under 16. Students can't send each other free-text messages. Practice bots in the app are always labelled as bots, including the ones that fill weekly leaderboard groups, and they never count toward rewards. If you are under 16, check with a parent before you sign up, and don't use your real name or school as your username.</p>
       <h3>How long we keep it</h3>
       <p>We keep your data while your account is open. If you delete your account, we delete your data within 30 days, apart from payment records the law asks us to keep.</p>
       <p>If you apply as a teacher, the proof you upload (a school letter and an ID) is deleted as soon as we decide, and never kept longer than 30 days. If we haven't decided by then, we delete it anyway and you can apply again.</p>

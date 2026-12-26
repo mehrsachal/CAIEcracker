@@ -209,6 +209,8 @@ update public.pp_support_articles set body = replace(body,
   'You can change your username once every 30 days and your school 30 days after the last change.',
   'You choose a username when you sign up. Your first change is free. After that, each change costs credits, and you can change it at most once a day. Your school can be changed 30 days after the last change.')
 where slug = 'username';
+update public.pp_support_articles set body = body || ' We ask your age range (not your birth date) at sign-up to set safer defaults for younger students. Only you see it. You can change it once, then again 30 days after the last change.'
+where slug = 'username' and body not like '%age range%';
 
 -- ---------- Age range (Sachal 26 Dec, "Ask age range and school year") ----------
 -- Asked at set-up and once from existing students: no birth date. It decides the under-16 rules together with the school

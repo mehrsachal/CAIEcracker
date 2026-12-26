@@ -9,7 +9,7 @@ import { countReady, subjectUnits } from './Learn.jsx';
 
 const TYPE_NAMES = {
   definition: 'Definitions', calculation: 'Calculations', explanation: 'Explanations', sketch: 'Sketches and graphs',
-  derivation: '“Show that” derivations', mcq: 'Multiple choice', description: 'Descriptions', practical: 'Practical skills',
+  derivation: '“Show that” derivations', mcq: 'Multiple choice', description: 'Descriptions', practical: 'Practical skills', data_analysis: 'Data analysis', comparison: 'Comparisons', evaluation: 'Evaluations', graph: 'Graphs',
 };
 
 // Design system: earned, partial and missed tokens (missed marks are neutral, never red).
@@ -94,7 +94,7 @@ export function Progress({ subject: subject0, stats, topics, ready, profile, onS
         <section class="card">
           <h3>By question type</h3>
           {types.map((t) => (
-            <div class="row-bar"><span>{TYPE_NAMES[t.question_type] || t.question_type || 'Other'}</span><Bar value={t.accuracy} color={tone(Number(t.accuracy))} /><b>{t.accuracy}%</b></div>
+            <div class="row-bar"><span>{TYPE_NAMES[t.question_type] || String(t.question_type || 'Other').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())}</span><Bar value={t.accuracy} color={tone(Number(t.accuracy))} /><b>{t.accuracy}%</b></div>
           ))}
           {types[0] && Number(types[0].accuracy) < 60 && <p class="small muted">You lose the most marks on {(TYPE_NAMES[types[0].question_type] || types[0].question_type || 'these').toLowerCase()}. Read the examiner's comments after each one.</p>}
         </section>
@@ -143,7 +143,7 @@ export function History({ subject }) {
       <div class="history-list">
         {mine.map((r) => (
           <ListRow lead={<Icon name={MODE_ICON[r.mode] || 'practice'} />} onClick={() => setOpen(r)}
-            title={r.mode === 'paper' ? r.paper_code : MODE_NAME[r.mode] || 'Quiz'}
+            title={r.paper_code ? `Paper ${r.paper_code}` : MODE_NAME[r.mode] || 'Quiz'}
             sub={`${new Date(r.finished_at).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} · ${r.questions} question${r.questions === 1 ? '' : 's'}`}
             trail={<b class="num">{Number(r.marks_awarded)}/{Number(r.marks_max)}</b>} />
         ))}

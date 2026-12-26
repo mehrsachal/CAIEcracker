@@ -158,11 +158,11 @@ export function LinkCard({ link }) {
   return (
     <div class="card">
       <b>Your duel link is ready</b>
-      <p class="small muted">Send it to a friend. You both answer the same {link.n} questions, and you see who won once you have both finished.</p>
+      <p class="small muted">Send it to {link.players > 2 ? 'your friends' : 'a friend'}. Everyone answers the same {link.n} questions, and you see who won once everyone has finished.</p>
       <input readOnly value={url} onFocus={(e) => e.target.select()} aria-label="Duel link" />
       <div class="row-btns">
         <Btn onClick={share}>{copied ? 'Copied' : 'Share link'}</Btn>
-        <a class="btn btn-secondary" href={`#/duel/${link.code}`}>Play my turn</a>
+        <a class="btn btn-secondary" href={`#/duel/${link.code}`}>Open the duel</a>
       </div>
     </div>
   );

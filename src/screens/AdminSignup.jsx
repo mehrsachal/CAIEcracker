@@ -90,6 +90,52 @@ export function AdminSignup() {
           <p>Prices read on 26 Dec, before tax, not confirmed: a Pakistani SMS gateway about Rs 4.80 a code (Rs 10,000 upfront); WhatsApp about $0.015 by a news report, about Rs 25 through a local reseller; Twilio SMS to Pakistan $0.47. The Planner tab works out the monthly cost.</p>
         </details>
       </section>
+      <StudentsAndBots />
     </div>
+  );
+}
+
+const AGE_LABEL = { u13: 'Under 13', '13_15': '13 to 15', '16_17': '16 to 17', '18_plus': '18 or over', na: 'Prefer not to say', not_asked: 'Not asked yet' };
+// Usernames (ledger 63), age ranges as totals only, and practice bots on their own line (ledger 64).
+function StudentsAndBots() {
+  const [u, setU] = useState(null);
+  const [ages, setAges] = useState(null);
+  const [bots, setBots] = useState(null);
+  const [err, setErr] = useState(null);
+  const rpc = async (name, args) => { const { data, error } = await sb.rpc(name, args); if (error) throw new Error(error.message); return data; };
+  useEffect(() => {
+    Promise.all([rpc('admin_username_settings'), rpc('admin_age_totals'), rpc('admin_sim_bots')]).then(([a, b, c]) => { setU(a); setAges(b); setBots(c); }).catch(setErr);
+  }, []);
+  const run = async (p) => { setErr(null); try { await p; } catch (e) { setErr(e); } };
+  if (!u || !bots) return err ? <ErrorBox error={err} /> : <Spinner />;
+  const st = bots.settings || {};
+  const num = (k) => (e) => run(rpc('admin_set_sim_bots', { p: { [k]: Number(e.currentTarget.value) } }).then(setBots));
+  return (
+    <>
+      <section class="card">
+        <h3>Usernames</h3>
+        <p class="small muted">Chosen at sign-up. The first change is free; each later change costs this many credits, at most once a day. Old names are held for 30 days.</p>
+        <label class="field">Credits for a change<input type="number" min="0" max="500" value={u.change_credits}
+          onChange={(e) => run(rpc('admin_set_username_price', { p_credits: Number(e.currentTarget.value) }).then(setU))} /></label>
+        <p class="small muted">Paid changes in the last 30 days: {u.paid_changes_30d}. Names held: {u.held}.</p>
+      </section>
+      <section class="card">
+        <h3>Age ranges</h3>
+        <p class="small muted">Totals only. No answer and "Prefer not to say" count as under 16.</p>
+        <ul class="admin-list small">{Object.entries(ages || {}).map(([k, n]) => <li>{AGE_LABEL[k] || k}: {n}</li>)}</ul>
+      </section>
+      <section class="card">
+        <h3>Practice bots on weekly boards</h3>
+        <p class="small muted">Always marked as bots, never in student figures. They fill weekly groups until enough real students join.</p>
+        <p class="small">{bots.bots} bots · {bots.groups} groups this week · {bots.students_in_groups} students in groups</p>
+        <label class="field"><input type="checkbox" checked={!!st.enabled} onChange={(e) => run(rpc('admin_set_sim_bots', { p: { enabled: e.currentTarget.checked } }).then(setBots))} /> Bots fill empty places</label>
+        <div class="row2">
+          <label class="field">Number of bots<input type="number" min="0" max="20000" value={st.count} onChange={num('count')} /></label>
+          <label class="field">Group size<input type="number" min="5" max="50" value={st.group_size} onChange={num('group_size')} /></label>
+          <label class="field">No bots once a group has this many students<input type="number" min="1" max="50" value={st.drop_at_real} onChange={num('drop_at_real')} /></label>
+        </div>
+        <ErrorBox error={err} />
+      </section>
+    </>
   );
 }
