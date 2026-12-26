@@ -1,4 +1,8 @@
 import { defineConfig } from 'vite';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+
+const sha = (t) => `sha256-${createHash('sha256').update(t, 'utf8').digest('base64')}`;
 
 // Performance report fix 1: the main stylesheet goes inside index.html, so the first paint of the
 // sign-in page no longer waits for a separate CSS download (lazy screens keep their own CSS files).
@@ -17,7 +21,15 @@ function inlineMainCss() {
         delete bundle[file];
         return `<style>${String(css.source).replace(/<\/style/gi, '<\\/style')}</style>`;
       });
+      // The boot script goes inline too (one round trip less before first paint), and the CSP hashes are written
+      // for the host: dist/csp-hashes.json. tests/guard/csp-check.mjs fails the build on any other inline script.
+      const boot = readFileSync(new URL('./boot/boot.js', import.meta.url), 'utf8').trim();
+      src = src.replace('<!--BOOT-->', `<script>${boot}</script>`);
+      const scripts = [...src.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => sha(m[1]));
+      const styles = [...src.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => sha(m[1]));
       html.source = src;
+      this.emitFile({ type: 'asset', fileName: 'csp-hashes.json', source: JSON.stringify({ script: scripts, style: styles,
+        note: "script-src 'self' plus these hashes, never 'unsafe-inline'. style-src needs these hashes or 'unsafe-inline'." }, null, 2) });
     },
   };
 }

@@ -1,7 +1,9 @@
-// Runs before first paint (kept out of index.html so the new host's CSP can be script-src 'self' with no hashes).
-// The saved theme, and whether this device has a session (then the static sign-in form stays hidden).
+// Runs before first paint. The build puts it inside index.html and writes its SHA-256 to dist/csp-hashes.json,
+// so the host's CSP can allow exactly this script (script-src 'self' 'sha256-...', never 'unsafe-inline').
+// Security rule: it only reads localStorage and the address, and never writes their values into the page.
 try {
-  document.documentElement.dataset.theme = localStorage.getItem('cc.theme') || 'light';
+  var t = localStorage.getItem('cc.theme');
+  document.documentElement.dataset.theme = t === 'dark' ? 'dark' : t === 'auto' ? 'auto' : 'light';
   if (localStorage.getItem('sb-huhzbqlixhhvonslybpn-auth-token') || /access_token=|refresh_token=|type=recovery/.test(location.hash)) document.documentElement.classList.add('cc-signed');
 } catch (e) { /* private mode: show the form */ }
 // The static sign-in form never submits by itself (the app takes it over once its code loads).

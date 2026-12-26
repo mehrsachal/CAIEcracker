@@ -1,5 +1,6 @@
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
+import { sb } from './api.js';
 
 // KaTeX (about 300 KB) loads only when a page first shows maths. Until then maths shows as plain text
 // in a placeholder, which upgradeMath() swaps for typeset maths as soon as KaTeX arrives.
@@ -48,6 +49,9 @@ export function escapeHtml(s) {
 // Performance report fix 3: the same text renders to the same HTML, so keep the last few hundred results
 // (marked + DOMPurify were the biggest CPU cost on a question). Cached separately before and after KaTeX arrives.
 const mdCache = new Map();
+export function clearMdCache() { mdCache.clear(); }
+// Security review batch 4: nothing rendered for one student stays in memory after they sign out.
+try { sb?.auth?.onAuthStateChange?.((event) => { if (event === 'SIGNED_OUT') mdCache.clear(); }); } catch (_) { /* tests */ }
 export function md(text, inline = false) {
   const key = `${katex ? 'k' : 'p'}${inline ? 'i' : 'b'}${text ?? ''}`;
   const hit = mdCache.get(key);
