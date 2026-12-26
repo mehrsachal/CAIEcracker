@@ -8,6 +8,7 @@ on:
       must_update: { description: "Older apps stop working, so ask students to update", type: boolean, default: false }
 permissions: { contents: read }
 concurrency: { group: android }
+# The four secrets start APK_SIGN_ on purpose: older branches ask for other names, so they can never read this key.
 # The key is used only in the sign job, which runs no build tools or outside code: just GitHub's own checkout and
 # download steps, pinned, and Android's signer. Nothing here runs for pull requests.
 jobs:
@@ -55,10 +56,10 @@ jobs:
         with: { name: unsigned-apk, path: unsigned }
       - id: apk
         env:
-          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KS_B64: ${{ secrets.APK_SIGN_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.APK_SIGN_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.APK_SIGN_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.APK_SIGN_KEY_PASSWORD }}
           CODE: ${{ needs.build.outputs.code }}
           MUST: ${{ inputs.must_update }}
         run: |
