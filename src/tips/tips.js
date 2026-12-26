@@ -10,7 +10,7 @@ export const TARGET = {
   friend_add: 'friends/people', school_add: 'friends/school', exam_date: 'me/study', mistakes: 'practice/mistakes', topics: 'practice/topics',
   quests: 'home/quests', drills: 'practice/drills', timed_paper: 'practice/papers', ai_check: 'practice/topics', duel_friend: 'arena/duels', vs_bot: 'arena/arena',
   arena: 'arena/arena', boss: 'arena/boss', study_plan: 'home', focus_timer: 'focus', daily_goal: 'me/study', leaderboard: 'arena/board', grade: 'me/stats',
-  share_card: 'me/view', parent_report: 'me/study', school_page: 'friends/school', share_earn: 'earn', photo_left: 'practice/topics', downloads: 'practice/papers',
+  share_card: 'me/stats', parent_report: 'me/study', school_page: 'friends/school', share_earn: 'earn', photo_left: 'practice/topics', downloads: 'practice/papers',
   streak_due: 'home', exam_soon: 'home', idle_topic: 'practice/topics', badge_close: 'me/badges', friend_passed: 'arena/duels',
 };
 export const ICON = {

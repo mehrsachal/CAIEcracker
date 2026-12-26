@@ -242,6 +242,13 @@ const h1 = () => $('#cc-tour h1')?.textContent || '';
   ok(/80%/.test(root.textContent) && /25% left|50 left here/.test(root.textContent), 'Admin shows the goals and where the walkthrough loses people'); ok($$('.bar-row.warn').length === 1, 'and marks the stop that loses more than 15%');
   await click(btn('Turn off')); ok(sent.tour.off.length === 1, 'a stop can be switched off'); await click(btn('Wrong answers count too')); ok(btn('Save') && $$('.fits select').length === 6, 'each tip can be edited'); render(null, root);
 }
+{ // Every tip opens a page that exists: an unknown sub-page silently falls back to the last one the student had open.
+  const read = (f) => fs.readFileSync(path.join(src, 'screens', f), 'utf8');
+  const subs = (f) => [...read(f).match(/SUBS = \[([^\]]*)\]/)[1].matchAll(/'(\w+)'/g)].map((x) => x[1]);
+  const pages = { home: ['quests'], arena: subs('ArenaHome.jsx'), friends: subs('social/Friends.jsx'), me: [...subs('MeTab.jsx'), 'study', 'progress'], practice: ['topics', 'papers', 'mistakes', 'drills'], focus: [], earn: [] };
+  const lost = Object.entries(T.TARGET).filter(([, r]) => { const [tab, sub] = r.split('/'); return !pages[tab] || (sub && !pages[tab].includes(sub)); });
+  ok(!lost.length, `every tip opens a real page${lost.length ? `: ${lost}` : ''}`);
+}
 ok(errors.length === 0, `no stray errors${errors.length ? `: ${errors[0]?.message}` : ''}`);
 fs.rmSync(out, { force: true });
 console.log(bad ? `TOUR AND TIPS: ${bad} FAILED` : 'TOUR AND TIPS ALL GOOD');
