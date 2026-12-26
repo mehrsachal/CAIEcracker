@@ -764,7 +764,7 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resu
 
       {!deferred && !result && (
         <div class="footer">
-          {i > 0 && <Btn kind="quiet" onClick={() => go(i - 1)} aria-label="Back to the last part">‹</Btn>}
+          {i > 0 && <Btn kind="quiet" class="back" onClick={() => go(i - 1)} aria-label="Back to the last part">‹</Btn>}
           <Btn kind="quiet" onClick={skip}>Skip</Btn>
           <Btn onClick={check} disabled={!hasAnswer(q, answer)}>Check</Btn>
         </div>
@@ -779,7 +779,7 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resu
                   {why && <button type="button" class="link" data-feature="play.mark_scheme" onClick={toMarking}>{why}</button>}</span></div>
             </div>
           )}
-          {i > 0 && <Btn kind="quiet" onClick={() => go(i - 1)} aria-label="Back to the last part">‹</Btn>}
+          {i > 0 && <Btn kind="quiet" class="back" onClick={() => go(i - 1)} aria-label="Back to the last part">‹</Btn>}
           {checking && <span class="chip small checking">Checking…</span>}
           <Btn class="block" onClick={next} disabled={phase === 'saving'}>
             {phase === 'saving' ? 'Saving…' : i + 1 < total ? 'Continue' : 'Finish'}

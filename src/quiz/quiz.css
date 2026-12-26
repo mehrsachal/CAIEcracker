@@ -82,11 +82,13 @@
 .fb-row { flex: 1 0 100%; display: flex; align-items: center; gap: 12px; }
 .fb-text { min-width: 0; } .fb-text b { display: block; color: var(--fb); font: 900 19px/24px Nunito, system-ui, sans-serif; }
 .fb-text > span { color: var(--ink); font-weight: 700; } .fb-text .link { color: inherit; min-height: 32px; }
-.footer.fb.ok .btn:not(.btn-quiet) { background: var(--earned); box-shadow: 0 4px 0 color-mix(in srgb, var(--earned) 70%, #000); }
+.footer.fb.ok .btn:not(.btn-quiet) { background: var(--earned); box-shadow: 0 4px 0 color-mix(in srgb, var(--earned) 70%, #000) !important; }
 :root[data-theme="dark"] .footer.fb.ok .btn:not(.btn-quiet) { color: #0E1222; }
 @media (prefers-color-scheme: dark) { :root[data-theme="auto"] .footer.fb.ok .btn:not(.btn-quiet) { color: #0E1222; } }
 @media (prefers-reduced-motion: reduce) { .footer.fb { animation: none; } }
 html[data-motion="off"] .footer.fb { animation: none; }
+.player > .footer .back { flex: 0 0 52px; font-size: 26px; line-height: 1; text-decoration: none; padding: 0; }
+.results .result-list li { grid-template-columns: auto minmax(0, 1fr) auto auto; min-height: 44px; }
 .option.missed { border-color: var(--brand); outline: 0; box-shadow: 0 3px 0 var(--brand); }
 .opt-key { display: none; }
 .option:active:not(:disabled) { transform: translateY(2px); }

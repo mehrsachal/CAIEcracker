@@ -19,7 +19,12 @@ import { Help } from '../../src/screens/Help.jsx';
 import * as SF from '../smoke/support-fixtures.js';
 import { rpcMocks, sb } from '../smoke/mock-api.js';
 
-Object.assign(rpcMocks, { app_support_home: () => SF.home, app_support_get: ({ p_conv }) => (p_conv === 'c-2' ? SF.safe : SF.chat), app_support_person: () => SF.waiting, app_support_close: () => ({ ...SF.chat, status: 'closed' }), app_support_unread: () => 1,
+const duel = (o) => ({ id: 'd', subject_code: '9702', kind: 'link', max_players: 2, status: 'active', done: false, players: 2, opponent: { name: 'ayesha_k' }, ...o });
+Object.assign(rpcMocks, { app_quests: () => ({ reward: 2, claimed: false, quests: [{ label: 'Answer 10 questions', icon: 'target', progress: 10, target: 10, done: true }, { label: 'Practise for 15 minutes', icon: 'clock', progress: 12, target: 15 }, { label: 'Fix 3 mistakes', icon: 'review', progress: 1, target: 3 }] }),
+  app_arena_counts: () => ({ enabled: true, counts: { 9702: { waiting: 3 } } }), app_my_duels: () => [duel({ id: 'a' }), duel({ id: 'b', done: true }), duel({ id: 'c', status: 'finished', result: 'win', score: 9, opponent: { name: 'zainr', score: 7 } })],
+  app_duel_invites: () => [{ from: 'hamza', subject_code: '9702', n: 10, code: 'ABC23456', max_players: 2 }], app_boss: () => [{ subject_code: '9702', solved_pct: 18, tried: 240, reward: 5, mine: null }],
+  app_challenges: () => [{ id: 1, title: '100 questions this month', description: 'Any subject', progress: 40, target: 100, state: 'running', days_left: 5, reward: 5 }],
+ app_support_home: () => SF.home, app_support_get: ({ p_conv }) => (p_conv === 'c-2' ? SF.safe : SF.chat), app_support_person: () => SF.waiting, app_support_close: () => ({ ...SF.chat, status: 'closed' }), app_support_unread: () => 1,
   admin_support_counts: () => SF.counts, admin_support_inbox: () => SF.inbox, admin_support_open: () => SF.kase, admin_support_act: () => SF.kase, admin_support_config: () => SF.config, admin_support_save: () => SF.config, admin_support_log: () => SF.log, admin_support_verify: () => ({ ok: true, lines: 12 }) });
 sb.functions = { ...sb.functions, invoke: async (n) => ({ data: n === 'support' ? { action: 'done', view: SF.chat } : { url: '#' }, error: null }) };
 

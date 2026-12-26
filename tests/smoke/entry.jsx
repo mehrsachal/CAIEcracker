@@ -42,3 +42,4 @@ export { Flag, flagSrc } from '../../src/screens/social/common.jsx';
 export { MsReader, gridOf } from '../../src/quiz/MsReader.jsx';
 export { Earn } from '../../src/screens/Earn.jsx';
 export { shareCalls } from './mock-api.js';
+export { mayShow } from '../../src/nudges.js';

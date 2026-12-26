@@ -192,7 +192,7 @@ export function Home({ me, profile, stats, subject, resumable, home, onStart, on
           </div>
           {qn && qn.n > 0 && (
             <button type="button" class="chest-chip" data-feature="learn.quests" onClick={() => setView('quests')}>
-              <Icon name="badge" size={18} /> Quests {qn.done}/{qn.n}{qn.claimed ? ' · chest opened' : ' · 2 credits for all three'}
+              <Icon name="badge" size={18} /> Quests {qn.done}/{qn.n}{qn.claimed ? ' · chest opened' : ' · 2 credits'}
             </button>
           )}
           <Btn kind="quiet" class="block" onClick={() => go('practice')}>Choose something else</Btn>

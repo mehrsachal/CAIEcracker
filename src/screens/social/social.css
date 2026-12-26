@@ -166,3 +166,6 @@
 .share-row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 .desk-tab-only-inline { display: none !important; }
 @media (min-width: 700px) { .desk-tab-only-inline { display: inline-flex !important; } }
+
+.arena-home .pane-main > .btn.block { margin-bottom: 14px; }
+.soc .s-card.row { padding: 12px 16px; border: 1px solid var(--s-line); }
