@@ -63,7 +63,7 @@ export function eventText(e) {
   if (d.what) bits.push(String(d.what));
   if (e.kind === 'changed_enabled') bits.push(d.new === true ? 'on' : 'off');
   else if (d.what && (typeof d.new === 'number' || typeof d.new === 'boolean')) bits.push(`${d.old} to ${d.new}`);
-  if (d.of != null) bits.push(`${d.passed} of ${d.of} passed${d.serious ? `, ${d.serious} serious` : ''}`);
+  if (d.of != null) bits.push(`${d.passed} of ${d.of} passed${d.serious ? `, ${d.serious} serious` : ''}${d.other_model ? ', not valid: another model answered' : ''}`);
   if (d.lines != null) bits.push(`${d.lines} lines, ${d.ok ? 'all intact' : 'PROBLEM FOUND'}`);
   const lv = e.to && e.from !== e.to ? ` (level ${e.from} to ${e.to})` : '';
   return `${e.admin || WHO[e.actor] || e.actor} ${KIND[e.kind] || e.kind}${lv}${bits.length ? `: ${bits.join(', ')}` : ''}`;

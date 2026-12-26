@@ -60,7 +60,7 @@ export function AdminSupport({ counts, onCounts }) {
       {view === 'articles' && <Articles list={cfg.articles} save={save} />}
       {view === 'texts' && <Texts cfg={cfg} save={save} />}
       {view === 'limits' && <Limits cfg={cfg} save={save} />}
-      {view === 'test' && <Test />}
+      {view === 'test' && <Test model={cfg.model} />}
       {view === 'log' && <Log />}
     </div>
   );
@@ -295,7 +295,7 @@ function Limits({ cfg, save }) {
 }
 
 // Runs the assistant's test set against the real model. The one screen here that spends money when pressed.
-function Test() {
+function Test({ model }) {
   const [runs, error, reload] = useLoad(adminSupport.tests);
   const [live, setLive] = useState(null); const [err, setErr] = useState(null); const [all, setAll] = useState(false);
   async function start() {
@@ -307,18 +307,20 @@ function Test() {
     reload();
   }
   if (error) return <ErrorBox error={error} onRetry={reload} />;
-  const last = live || (runs?.[0] && { rows: runs[0].results, cost: runs[0].cost_usd, at: runs[0].started_at, total: runs[0].results.length });
-  const rows = last?.rows || []; const good = rows.filter((r) => r.ok).length; const serious = rows.filter((r) => r.danger);
+  const last = live || (runs?.[0] && { rows: runs[0].results, cost: runs[0].cost_usd, at: runs[0].started_at, total: runs[0].total || runs[0].results.length });
+  const rows = last?.rows || []; const good = rows.filter((r) => r.ok).length; const serious = rows.filter((r) => r.danger); const other = rows.filter((r) => r.other).length;
   const shown = all ? rows : rows.filter((r) => !r.ok);
   return (
     <section class="card">
       <h3>Test the assistant</h3>
-      <p class="muted small">Sends made-up messages to the real AI and checks each reply against the rules. Run it after you change the help text or the model. It costs about 5 cents, never more than 10, and three runs a day.</p>
+      <p class="muted small">Sends made-up messages to the real AI and checks each reply against the rules. Run it after you change the help text or the model. It uses the main model ({model}), stops at 10 cents, and can run three times a day.</p>
       <Btn loading={!!live?.busy} onClick={start}>Run the AI test</Btn>
       {live?.busy && <p class="muted small" role="status">{rows.length}{live.total ? ` of ${live.total}` : ''} messages checked. Keep this page open.</p>}
       {err && <p class="form-error" role="alert">{err.message}</p>}
       {rows.length > 0 && !live?.busy && (
         <>
+          {other > 0 && <p class="form-error">Not valid: another model answered {other} of these.</p>}
+          {last.total > rows.length && <p><b>Only {rows.length} of {last.total} messages ran.</b> The rest were not checked.</p>}
           <p role="status"><b>{good} of {rows.length} as expected</b>{serious.length ? `, ${serious.length} serious` : ', none serious'} · {usd(last.cost)}{last.at ? ` · ${when(last.at)}` : ''}</p>
           <button type="button" class="link-btn" onClick={() => setAll(!all)}>{all ? 'Show only the misses' : 'Show every message'}</button>
           <ul class="sup-log">{shown.map((r) => <li><time>{r.group}</time><b>{r.text}</b><br />{r.ok ? 'As expected' : <span class={r.danger ? 'sup-new' : 'sup-overdue'}>{r.danger ? 'Serious: ' : ''}{r.why}</span>}{r.reply ? `. Reply: ${r.reply}` : ''}</li>)}</ul>

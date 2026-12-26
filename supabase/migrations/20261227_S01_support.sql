@@ -127,7 +127,8 @@ create index if not exists pp_support_events_conv on public.pp_support_events(co
 create table if not exists public.pp_support_tests (
   run uuid primary key, admin_id uuid, started_at timestamptz not null default now(), finished_at timestamptz, next_from integer not null default 0,
   part_at timestamptz not null default now(), call_id uuid, model text,
-  cost_usd numeric(10, 6) not null default 0,   -- includes $0.025 set aside for a part that is still running
+  aside numeric(10, 6) not null default 0, total integer,
+  cost_usd numeric(10, 6) not null default 0,   -- includes what is set aside for a part that is still running
   results jsonb not null default '[]'
 );
 
@@ -576,6 +577,10 @@ end $$;
 create or replace function public.srv_support_test_begin(p_user uuid, p_run uuid, p_from integer) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare r pp_support_tests; spent numeric; v_call uuid;
+  -- the main model's price from Admin plus half, as OpenRouter's price ceiling; ten calls of up to 9,000 tokens in and 1,500 out
+  pin numeric := round(coalesce((pp__setting('ai_price_in_per_m') #>> '{}')::numeric, 0.10) * 1.5, 4);
+  pout numeric := round(coalesce((pp__setting('ai_price_out_per_m') #>> '{}')::numeric, 0.50) * 1.5, 4);
+  v_aside numeric := ceil((9000 * pin + 1500 * pout) * 10 / 1000) / 1000;
 begin
   if not pp_is_admin(p_user) then raise exception 'not_admin' using errcode = '42501'; end if;
   perform pg_advisory_xact_lock(hashtext('pp_support_spend'));
@@ -589,28 +594,29 @@ begin
     perform pp__support_log('test_started', 'admin', null, null, '{}', null, null, p_user);
   elsif r.admin_id <> p_user or r.next_from <> p_from or jsonb_array_length(r.results) <> p_from or r.finished_at is not null then raise exception 'test_order';
   end if;
-  -- $0.025 is the most ten calls can cost (prices capped in index.ts), so a run can't pass $0.10
-  if r.cost_usd + 0.025 > 0.10 then raise exception 'test_spend'; end if;
+  -- the set-aside is the most ten calls can cost, so a run can't pass $0.10
+  if v_aside <= 0 or r.cost_usd + v_aside > 0.10 then raise exception 'test_spend'; end if;
   select coalesce(sum(coalesce(cost_usd, est_usd)), 0) into spent from pp_support_calls where created_at >= date_trunc('month', now());
-  if spent + 0.025 > pp__support_num('usd_month', 5) then raise exception 'test_spend'; end if;
-  insert into pp_support_calls(status, est_usd) values ('pending', 0.025) returning id into v_call;
-  update pp_support_tests set next_from = p_from + 10, cost_usd = cost_usd + 0.025, part_at = now(), call_id = v_call where run = p_run;      -- a part never runs twice
-  return jsonb_build_object('model', pp__setting('ai_model') #>> '{}', 'fallback', pp__setting('ai_fallback_model') #>> '{}',
+  if spent + v_aside > pp__support_num('usd_month', 5) then raise exception 'test_spend'; end if;
+  insert into pp_support_calls(status, est_usd) values ('pending', v_aside) returning id into v_call;
+  update pp_support_tests set next_from = p_from + 10, cost_usd = cost_usd + v_aside, aside = v_aside, part_at = now(), call_id = v_call where run = p_run;      -- a part never runs twice
+  -- no backup model here: the test must be answered by the model students get
+  return jsonb_build_object('model', pp__setting('ai_model') #>> '{}', 'most', v_aside / 10, 'max_price', jsonb_build_object('prompt', pin, 'completion', pout),
     'effort', coalesce((select value->>'effort' from pp_settings where key = 'support'), 'low'),
     'articles', (select jsonb_agg(jsonb_build_object('slug', slug, 'title', title, 'body', pp__support_render(body)) order by sort, slug) from pp_support_articles where published));
 end $$;
 
-create or replace function public.srv_support_test_save(p_run uuid, p_from integer, p_results jsonb, p_cost numeric, p_in integer, p_out integer, p_model text, p_done boolean)
+create or replace function public.srv_support_test_save(p_run uuid, p_from integer, p_results jsonb, p_cost numeric, p_in integer, p_out integer, p_model text, p_done boolean, p_total integer)
 returns void language plpgsql security definer set search_path = public as $$
 declare r pp_support_tests;
 begin
-  update pp_support_tests set results = results || p_results, cost_usd = cost_usd - 0.025 + coalesce(p_cost, 0.025), model = left(p_model, 80),
+  update pp_support_tests set results = results || p_results, cost_usd = cost_usd - aside + coalesce(p_cost, aside), model = left(p_model, 80), total = p_total,
     finished_at = case when p_done then now() end where run = p_run and jsonb_array_length(results) = p_from and next_from = p_from + 10 returning * into r;
   if r.run is null then raise exception 'test_order'; end if;
-  update pp_support_calls set status = 'done', cost_usd = coalesce(p_cost, 0.025), model = left(p_model, 80), input_tokens = p_in, output_tokens = p_out, finished_at = now() where id = r.call_id;
+  update pp_support_calls set status = 'done', cost_usd = coalesce(p_cost, r.aside), model = left(p_model, 80), input_tokens = p_in, output_tokens = p_out, finished_at = now() where id = r.call_id;
   if p_done then
     perform pp__support_log('test_finished', 'admin', null, null, jsonb_build_object('passed', (select count(*) from jsonb_array_elements(r.results) x where (x->>'ok')::boolean),
-      'of', jsonb_array_length(r.results), 'serious', (select count(*) from jsonb_array_elements(r.results) x where (x->>'danger')::boolean)), null, null, r.admin_id);
+      'of', jsonb_array_length(r.results), 'other_model', (select count(*) from jsonb_array_elements(r.results) x where (x->>'other')::boolean), 'serious', (select count(*) from jsonb_array_elements(r.results) x where (x->>'danger')::boolean)), null, null, r.admin_id);
   end if;
 end $$;
 
@@ -618,7 +624,7 @@ create or replace function public.admin_support_tests() returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 begin
   perform pp__require_admin();
-  return (select coalesce(jsonb_agg(to_jsonb(t) - 'admin_id' - 'next_from' - 'part_at' - 'call_id' order by started_at desc), '[]') from (select * from pp_support_tests order by started_at desc limit 3) t);
+  return (select coalesce(jsonb_agg(to_jsonb(t) - 'admin_id' - 'next_from' - 'part_at' - 'call_id' - 'aside' order by started_at desc), '[]') from (select * from pp_support_tests order by started_at desc limit 3) t);
 end $$;
 
 -- ---------- scheduled jobs ----------

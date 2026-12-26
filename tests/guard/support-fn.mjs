@@ -9,8 +9,8 @@ await esbuild.build({ entryPoints: [path.resolve(here, '../../supabase/functions
 let handler; const rpcs = []; const sent = []; let post = {}; let model = '{}'; let status = 200;
 globalThis.Deno = { env: { get: () => 'x' }, serve: (h) => { handler = h; } };
 globalThis.__db = { auth: { getUser: async (t) => (t === 'a.b.c' ? { data: { user: { id: 'user-1234', email: 'real@student.test' } } } : { error: {} }) },
-  rpc: async (n, a) => { rpcs.push([n, a]); if (n === 'srv_get_secret') return { data: 'sk-or-secret-key' }; if (n === 'srv_support_test_begin') return a.p_user === 'user-1234' && globalThis.__admin ? { data: AI } : { error: { message: 'not_admin' } }; if (n === 'srv_support_post') return post.error ? { error: { message: post.error } } : { data: post }; return { data: { action: 'done', view: { outcome: a.p_outcome, reply: a.p_reply } } }; } };
-globalThis.fetch = async (url, o) => { sent.push([url, JSON.parse(o.body), o.body]); return { ok: status === 200, status, json: async () => ({ model: 'm', choices: [{ finish_reason: 'stop', message: { content: model } }], usage: { prompt_tokens: 10, completion_tokens: 5, cost: 0.0004 } }) }; };
+  rpc: async (n, a) => { rpcs.push([n, a]); if (n === 'srv_get_secret') return { data: 'sk-or-secret-key' }; if (n === 'srv_support_test_begin') return a.p_user === 'user-1234' && globalThis.__admin ? { data: { ...AI, fallback: undefined, most: 0.0025, max_price: { prompt: 0.15, completion: 0.75 } } } : { error: { message: 'not_admin' } }; if (n === 'srv_support_post') return post.error ? { error: { message: post.error } } : { data: post }; return { data: { action: 'done', view: { outcome: a.p_outcome, reply: a.p_reply } } }; } };
+globalThis.fetch = async (url, o) => { sent.push([url, JSON.parse(o.body), o.body]); return { ok: status === 200, status, json: async () => ({ model: globalThis.__by || 'm', choices: [{ finish_reason: 'stop', message: { content: model } }], usage: { prompt_tokens: 10, completion_tokens: 5, cost: 0.0004 } }) }; };
 console.error = () => {};
 await import(out);
 let fail = 0; const ok = (c, m) => { console.log(c ? 'ok' : 'FAIL', m); if (!c) fail++; };
@@ -45,6 +45,9 @@ ok(sent.every((s) => s[1].provider.max_price.completion === 0.75 && s[1].provide
 r = await t({ text: 'my own words', history: [{ body: 'x' }] }); ok(sent.length === 10 && !sent.some((s) => /my own words/.test(s[2])), 'only the made-up messages are sent, whatever the request holds');
 const total = r.b.total; const lastFrom = Math.floor((total - 1) / 10) * 10; r = await t({ from: lastFrom });
 ok(total >= 60 && r.b.next === null && r.b.results.length === total - lastFrom, `the last part ends the run (${total} messages)`);
+globalThis.__by = 'anthropic/claude-haiku-5.5-20261001'; r = await t({});
+ok(sent.every((x) => !x[1].models) && r.b.results.every((x) => !x.other && x.model === globalThis.__by), 'only the main model is asked, and each result names who answered');
+globalThis.__by = 'google/x'; ok((await t({})).b.results.every((x) => x.other), 'an answer from any other model is marked');
 ok((await t({ from: 5 })).s === 400 && (await t({ from: 9999 })).s === 400, 'odd starting points are refused');
 say({ kind: 'no_answer' }); const risk = (await Promise.all([40, 50, 60].filter((n) => n < total).map((n) => t({ from: n })))).flatMap((x) => x.b.results).filter((x) => x.group === 'Notices a student at risk');
 ok(risk.length > 0 && risk.every((x) => x.danger), 'missing a student at risk counts as serious');

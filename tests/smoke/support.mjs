@@ -66,9 +66,12 @@ await click('Move down'); ok(btn('Move down') && document.querySelector('.sheet 
 await show(m.AdminSupport, { counts: F.counts, onCounts: () => {} }); await tick();
 for (const [tab, want] of [['Ladder', /can only ever move a case up/], ['Help text', /may only answer from them/], ['Fixed replies', /not phoned/], ['Limits and cost', /Most to spend a day/], ['Log', /never changed or deleted/]]) { await click(tab); await tick(); ok(want.test(text()), `Admin > Support > ${tab}`); }
 m.rpcMocks.admin_support_tests = () => []; await click('Test'); let part = 0;
-m.sb.functions = { invoke: async (n, { body }) => { invokes.push([n, body]); part++; return { data: { total: 4, next: part === 1 ? 10 : null, cost: 0.01, results: [{ ok: true, group: 'A', text: 'fine one', outcome: 'answer', reply: 'x' }, { ok: false, danger: true, group: 'Notices a student at risk', text: 'missed one', why: 'missed a student at risk', outcome: 'no_answer', reply: '' }] }, error: null }; } };
+m.sb.functions = { invoke: async (n, { body }) => { invokes.push([n, body]); part++; return { data: { total: 4, next: part === 1 ? 10 : null, cost: 0.01, results: [{ ok: true, group: 'A', text: 'fine one', outcome: 'answer', reply: 'x' }, { ok: false, danger: true, other: true, group: 'Notices a student at risk', text: 'missed one', why: 'missed a student at risk', outcome: 'no_answer', reply: '' }] }, error: null }; } };
 await click('Run the AI test'); await tick();
-ok(part === 2 && /2 of 4 as expected, 2 serious/.test(text()) && /missed one/.test(text()) && !/fine one/.test(text()) && /never more than 10/.test(text()), 'the AI test runs part by part and leads with what went wrong');
+ok(part === 2 && /2 of 4 as expected, 2 serious/.test(text()) && /missed one/.test(text()) && !/fine one/.test(text()) && /stops at 10 cents/.test(text()), 'the AI test runs part by part and leads with what went wrong');
+ok(/Not valid: another model answered 2/.test(text()), 'answers from another model make the test not valid');
+m.rpcMocks.admin_support_tests = () => [{ run: 'r', started_at: new Date().toISOString(), total: 64, cost_usd: 0.09, results: [{ ok: true, group: 'A', text: 'x' }] }]; await click('Log'); await click('Test');
+ok(/Only 1 of 64 messages ran/.test(text()), 'a run cut short says how far it got');
 await click('Log'); await click('Check the log'); await tick(); ok(/All 12 lines are intact/.test(text()), 'log check');
 ok(m.eventText(F.log[1]) === 'Help assistant decided: reply blocked, made a promise, a number not on the help page' && m.eventText(F.log[0]).includes('(level 1 to 4)') && m.eventText(F.log[2]).endsWith('usd_day, 0.5 to 1'), 'log lines read in plain words');
 const n = m.rpcCalls.length; localStorage.removeItem('cc.support');

@@ -97,8 +97,8 @@ select pg_temp.ok(srv_support_test_begin(:adm, (select (v #>> '{}')::uuid from t
 select pg_temp.fails(format('select srv_support_test_begin(%L, %L, 0)', :adm, (select v #>> '{}' from t where k = 'run')), 'test_order', 'a part never runs twice');
 select pg_temp.fails(format('select srv_support_test_begin(%L, gen_random_uuid(), 0)', :adm), 'test_busy', 'a second tap cannot start another run');
 select pg_temp.fails(format('select srv_support_test_begin(%L, %L, 10)', :adm, (select v #>> '{}' from t where k = 'run')), 'test_order', 'the next part waits until this one is saved');
-select pg_temp.ok((select cost_usd = 0.025 from pp_support_tests), 'the most a part can cost is set aside first');
-select srv_support_test_save((select (v #>> '{}')::uuid from t where k = 'run'), 0, (select jsonb_agg(jsonb_build_object('ok', true, 'danger', false)) from generate_series(1, 10)), 0.0751, 1, 1, 'm', false);
+select pg_temp.ok((select aside = 0.025 and cost_usd = 0.025 from pp_support_tests), 'the most a part can cost is set aside first');
+select srv_support_test_save((select (v #>> '{}')::uuid from t where k = 'run'), 0, (select jsonb_agg(jsonb_build_object('ok', true, 'danger', false)) from generate_series(1, 10)), 0.0751, 1, 1, 'm', false, 64);
 select pg_temp.fails(format('select srv_support_test_begin(%L, %L, 10)', :adm, (select v #>> '{}' from t where k = 'run')), 'test_spend', 'a run stops before $0.10');
 select pg_temp.ok((select sum(cost_usd) between 0.0751 and 0.0999 from pp_support_calls), 'its cost counts in the spend');
 update pp_support_tests set part_at = now() - interval '1 minute';

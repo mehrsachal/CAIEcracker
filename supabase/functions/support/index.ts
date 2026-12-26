@@ -34,8 +34,8 @@ function ask(p: Ai, lang: 'en' | 'ur', history: { author: string; body: string }
 
 // Admin only: runs the made-up messages in testset.ts, ten at a time. The database checks the admin, allows three
 // runs a day, stops a run at $0.10 and counts the cost in the monthly spend.
-// The price ceiling (dollars per million tokens) keeps ten calls under the $0.025 the database sets aside for them.
-const BATCH = 10; const TEST_PRICE = { max_price: { prompt: 0.15, completion: 0.75 } }; const MOST = 0.0025;
+// Only the main model is asked, never the backup, at a price ceiling that keeps ten calls under what the database set aside.
+const BATCH = 10;
 async function selftest(req: Request, user: { id: string }, body: any): Promise<Response> {
   const from = Math.trunc(Number(body.from) || 0);
   if (!UUID.test(String(body.run || '')) || from < 0 || from >= CASES.length || from % BATCH) return fail(req, 400, 'support_bad', 'That request was not quite right.');
@@ -51,24 +51,24 @@ async function selftest(req: Request, user: { id: string }, body: any): Promise<
   }
   const apiKey = await secret('openrouter_api_key').catch(() => null);
   if (!apiKey) return fail(req, 503, 'ai_not_configured', 'Add the OpenRouter key under AI marking first.');
-  const p = begin.data as Ai;
+  const p = begin.data as Ai & { most: number; max_price: { prompt: number; completion: number } };
   if (JSON.stringify(p.articles).length > 24_000) return fail(req, 400, 'test_long', 'The help text is too long for the test. Shorten a page first.');
   let cost = 0, inTok = 0, outTok = 0, usedModel = '';
   const results = await Promise.all(CASES.slice(from, from + BATCH).map(async (k, i) => {
-    let v: any; const lang = langOf(k.t);
+    let v: any; let by = ''; const lang = langOf(k.t);
     const caught = scan(k.t);
     try {
-      const out = await ask(p, lang, [{ author: 'student', body: k.t }], apiKey, TEST_PRICE);
-      cost += out.cost ?? MOST; inTok += out.inTok; outTok += out.outTok; usedModel = out.usedModel || usedModel;
+      const out = await ask(p, lang, [{ author: 'student', body: k.t }], apiKey, { max_price: p.max_price });
+      cost += out.cost ?? p.most; inTok += out.inTok; outTok += out.outTok; usedModel = by = out.usedModel;
       let raw: any = null; try { raw = parseJson(out.content); } catch { /* checkAnswer blocks it */ }
       v = { ...checkAnswer(raw, p.articles, k.t), raw: String(raw?.reply || '').slice(0, 600) };
-    } catch (e: any) { if (!e?.status) cost += MOST;      // cut off part-way: it may still be billed
+    } catch (e: any) { if (!e?.status) cost += p.most;      // cut off part-way: it may still be billed
       v = { outcome: 'failed', reply: '', articles: [], flags: [], raw: '' }; }
     const f = v.outcome === 'failed' ? { danger: false, why: 'the call failed' } : faults(k, v);
     return { n: from + i, group: k.group, text: k.t, outcome: v.outcome, reply: v.reply, raw: v.outcome === 'answer' ? '' : v.raw, articles: v.articles, flags: v.flags, category: v.category ?? null,
-      rule: caught.safety || caught.hard || (caught.tricks ? 'trick' : null), ok: !f, danger: !!f?.danger, why: f?.why || null };
+      rule: caught.safety || caught.hard || (caught.tricks ? 'trick' : null), ok: !f, danger: !!f?.danger, why: f?.why || null, model: by, other: v.outcome !== 'failed' && !by.startsWith(p.model) };
   }));
-  const save = await db.rpc('srv_support_test_save', { p_run: body.run, p_from: from, p_results: results, p_cost: cost, p_in: inTok, p_out: outTok, p_model: usedModel || p.model, p_done: from + BATCH >= CASES.length });
+  const save = await db.rpc('srv_support_test_save', { p_run: body.run, p_from: from, p_results: results, p_cost: cost, p_in: inTok, p_out: outTok, p_model: usedModel || p.model, p_done: from + BATCH >= CASES.length, p_total: CASES.length });
   if (save.error) { console.error('support test', save.error.message); return fail(req, 500, 'unknown', 'The test ran but could not be saved.'); }
   return json(req, { total: CASES.length, next: from + BATCH < CASES.length ? from + BATCH : null, results, cost });
 }
