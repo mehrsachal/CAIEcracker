@@ -174,6 +174,20 @@ export async function loadCreditHistory() {
   return check(await sb.rpc('app_credit_history', { p_limit: 30 })) || [];
 }
 
+// Sign-in options readable before sign-in (anon): only whether "Continue with Google" shows. Cached on the
+// device so the button paints at once next time; off whenever the call fails.
+const SIGNIN_KEY = 'cc.signin.v1';
+export function cachedSigninOptions() { try { return JSON.parse(localStorage.getItem(SIGNIN_KEY)) || { google: false }; } catch (_) { return { google: false }; } }
+export async function loadSigninOptions() {
+  try {
+    const { data, error } = await sb.rpc('app_signin_options');
+    if (error) throw error;
+    const o = { google: data?.google === true };
+    try { localStorage.setItem(SIGNIN_KEY, JSON.stringify(o)); } catch (_) {}
+    return o;
+  } catch (_) { return cachedSigninOptions(); }
+}
+
 // Admin RPCs (the server refuses them for anyone who is not an admin).
 export const admin = {
   overview: async () => check(await sb.rpc('admin_overview')),
@@ -200,6 +214,8 @@ export const admin = {
   markReports: async (status = 'open') => check(await sb.rpc('admin_mark_reports', { p_status: status, p_limit: 50 })) || [],
   resolveMarkReport: async (id, status, refund) => check(await sb.rpc('admin_resolve_mark_report', { p_id: id, p_status: status, p_refund: !!refund })),
   quizOverview: async () => check(await sb.rpc('admin_quiz_overview')),
+  signinSettings: async () => check(await sb.rpc('admin_signin_settings')),
+  setSigninSetting: async (key, value) => check(await sb.rpc('admin_set_signin_setting', { p_key: key, p_value: value })),
   setQuizSetting: async (key, value) => check(await sb.rpc('admin_set_quiz_setting', { p_key: key, p_value: value })),
   hideHelp: async (pq, kind = null, lang = null) => check(await sb.rpc('admin_hide_help', { p_pq: pq, p_kind: kind, p_lang: lang })),
   syllabusTags: async (subject = null) => check(await sb.rpc('admin_syllabus_tags', { p_subject: subject })) || [],

@@ -25,7 +25,7 @@ for (const k of ['window', 'document', 'HTMLElement', 'Node', 'Event', 'MouseEve
 const errors = [];
 process.on('unhandledRejection', (e) => errors.push(e));
 const m = await import(out + '?t=' + Date.now());
-const { render, h, Teacher, Classes, Drills, DrillPlayer, AdminSchools, RenewalNotice, VoucherBox, PlanRow, Store, S, rpcCalls, schoolsMock } = m;
+const { DrillsTab, render, h, Teacher, Classes, Drills, DrillPlayer, AdminSchools, RenewalNotice, VoucherBox, PlanRow, Store, S, rpcCalls, schoolsMock } = m;
 const root = document.getElementById('root');
 const tick = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 const $ = (s) => document.querySelector(s);
@@ -123,6 +123,11 @@ ok(!root.textContent.includes('renews'), 'no reminder 10 days out');
 dom.reconfigure({ url: 'https://x.test/#/drills' });
 await fresh(h(Drills, { go() {} }));
 ok(root.textContent.includes('Practical drills') && root.textContent.includes('Name the parts') && root.textContent.includes('Put in order'), 'drill list shows');
+await fresh(h(DrillsTab, { go() {}, subject: '9701' }));
+ok(root.textContent.includes('Put in order') && !root.textContent.includes('Name the parts') && $$('button.chip.on').map((b) => b.textContent).join() === 'Chemistry' && root.textContent.includes('60 second warm-up'),
+  'Practice > Drills opens on the subject picked in Practice');
+await click($$('button.chip').find((b) => b.textContent === 'All'));
+ok(root.textContent.includes('Name the parts'), 'Drills can still show all subjects');
 await fresh(h(DrillPlayer, { id: 11, onExit() {} }));
 ok($('.drill-pic img') && $('.drill-pic img').getAttribute('src').startsWith('data:image/svg+xml'), 'drill picture shown through an img');
 ok(btn('check').disabled, 'check waits until every pin has an answer');

@@ -13,9 +13,11 @@ import './schools.css';
 const param = (k) => (new RegExp(`[?&]${k}=([A-Za-z0-9_-]+)`).exec(window.location.hash) || [])[1] || null;
 const FORMAT_MARK = { label: '1 2 3', mistake: '?!', audit: '✓✗', order: '↕' };
 
-export function Drills({ go }) {
+// `subject` (from Practice) is the starting filter; a ?subject= in the link wins.
+export function Drills({ go, subject: picked = null }) {
   const [id, setId] = useState(() => Number(param('id')) || null);
-  const [subject, setSubject] = useState(() => param('subject'));
+  const [subject, setSubject] = useState(() => param('subject') || picked || null);
+  useEffect(() => { if (picked && !param('subject')) setSubject(picked); }, [picked]);
   const [list, setList] = useState(null);
   const [error, setError] = useState(null);
   const load = async () => { setError(null); try { setList(await loadDrills(null)); } catch (e) { setError(e); } };
@@ -27,7 +29,7 @@ export function Drills({ go }) {
     <div class="screen sc-screen drills">
       <h2>Practical drills</h2>
       <p class="muted small">Quick 1 minute drills for practical papers. Every diagram is drawn for CAIE Cracker.</p>
-      {subjects.length > 1 && (
+      {(subjects.length > 1 || (subject && list && !subjects.includes(subject))) && (
         <div class="chips" role="tablist">
           <button class={`chip ${!subject ? 'on' : ''}`} onClick={() => setSubject(null)}>All</button>
           {subjects.map((c) => <button class={`chip ${subject === c ? 'on' : ''}`} onClick={() => setSubject(c)}>{subjectMeta(c).short || c}</button>)}

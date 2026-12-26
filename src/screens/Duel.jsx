@@ -119,29 +119,34 @@ export function DuelPlay({ duelId, onExit }) {
   );
 }
 
-// "Duel a friend": pick a subject, get a link to send.
-export function DuelCreateSheet({ open, onClose, subject: startSubject }) {
-  const [subject, setSubject] = useState(startSubject || SUBJECTS[0]?.code);
+// "Duel a friend": pick a subject, get a link to send. From a friend's profile, `friend` names them and
+// `subjects` (codes) are the ones you both study; without it every subject of yours is offered.
+export function DuelCreateSheet({ open, onClose, subject: startSubject, subjects: only = null, friend = null }) {
+  const offered = only && only.length ? SUBJECTS.filter((s) => only.includes(s.code)).concat(only.filter((c) => !SUBJECTS.some((s) => s.code === c)).map((c) => ({ code: c, short: subjectMeta(c).short || c }))) : SUBJECTS;
+  const [subject, setSubject] = useState(startSubject || offered[0]?.code);
   const [link, setLink] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (!open) { setLink(null); setError(null); } }, [open]);
+  useEffect(() => { if (!offered.some((s) => s.code === subject)) setSubject(offered[0]?.code); }, [only && only.join(',')]);
   const create = async () => {
     setBusy(true); setError(null);
     try { setLink(await duelLinkCreate(subject, null)); } catch (e) { setError(new Error(errText(e))); }
     setBusy(false);
   };
   return (
-    <Sheet open={open} onClose={onClose} title="Duel a friend">
+    <Sheet open={open} onClose={onClose} title={friend ? `Challenge ${friend}` : 'Duel a friend'}>
       <p class="muted small">Same 10 questions, play any time. You see who won once you have both finished.</p>
+      {friend && only && only.length > 0 && !link && <p class="muted small">Subjects you both study:</p>}
       {!link && (
         <>
-          <div class="chips">{SUBJECTS.map((s) => <button class={`chip ${s.code === subject ? 'on' : ''}`} onClick={() => setSubject(s.code)}>{s.short}</button>)}</div>
+          <div class="chips">{offered.map((s) => <button class={`chip ${s.code === subject ? 'on' : ''}`} onClick={() => setSubject(s.code)}>{s.short}</button>)}</div>
           <ErrorBox error={error} />
           <Btn class="block" onClick={create} disabled={busy || !subject}>Make a duel link</Btn>
         </>
       )}
       {link && <LinkCard link={link} />}
+      {link && friend && <p class="muted small">Send the link to {friend}. It works for one friend.</p>}
     </Sheet>
   );
 }

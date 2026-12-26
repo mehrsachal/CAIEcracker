@@ -29,6 +29,8 @@ export const duelLeave = (duelId) => rpc('app_duel_leave', { p_duel: duelId });
 export const duelReact = (duelId, code) => rpc('app_duel_react', { p_duel: duelId, p_code: code });
 export const myDuels = (limit = 20) => rpc('app_my_duels', { p_limit: limit });
 export const duelLinkCreate = (subject, topicId = null) => rpc('app_duel_link_create', { p_subject: subject, p_topic: topicId });
+// Subjects a friend and I both study (friends only), for "Challenge" on their profile.
+export const duelSharedSubjects = async (user) => (await rpc('app_duel_shared_subjects', { p_user: user })) || [];
 export const duelLinkInfo = (code) => rpc('app_duel_link_info', { p_code: code });
 export const duelLinkJoin = (code) => rpc('app_duel_link_join', { p_code: code });
 export function duelLink(code) { return `${location.origin}${location.pathname}#/duel/${encodeURIComponent(code)}`; }

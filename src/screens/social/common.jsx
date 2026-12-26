@@ -3,12 +3,20 @@ import { REPORT_REASONS, blockUser, countryName, friendRemove, report } from '..
 import { Btn, Sheet } from '../../ui.jsx';
 import './social.css';
 
-// Small flag tag. The design calls for an SVG flag sprite (spec 05); until that sprite lands this shows the
-// two-letter code with the country name for screen readers. Flag emoji are avoided on purpose (Windows and
-// some Android phones don't draw them).
+// Small flag (spec 05): a 16 x 12 SVG picture for the ~40 countries where CAIE is common (public/flags, from the
+// MIT licensed flag-icons set), loaded lazily by the browser and never part of the JS bundle. Other countries show
+// the two-letter tag. Flag emoji are avoided on purpose (Windows and some Android phones don't draw them).
+export const FLAG_PICS = new Set(('AE AF AR BD BH BN BR BW CA DE EG ES FR GB GH ID IN IR JO KE KW LB LK MU MV MY NA NG NP OM PK QA SA SG TR TZ UG US ZA ZM ZW').split(' '));
+export function flagSrc(cc) {
+  const c = String(cc || '').toUpperCase();
+  return FLAG_PICS.has(c) ? `./flags/${c.toLowerCase()}.svg` : null;
+}
 export function Flag({ cc }) {
   if (!cc) return null;
-  return <span class="flag" data-cc={cc} title={countryName(cc)} aria-label={countryName(cc)}>{cc}</span>;
+  const src = flagSrc(cc);
+  const name = countryName(cc);
+  if (src) return <img class="flag-img" src={src} alt={name} title={name} width="16" height="12" loading="lazy" decoding="async" />;
+  return <span class="flag" data-cc={cc} title={name} aria-label={name}>{cc}</span>;
 }
 
 export function Avatar({ who, big }) {

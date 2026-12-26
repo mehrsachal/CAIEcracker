@@ -274,6 +274,7 @@ main { padding: 0 16px 24px; }
 .proof { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 14px; list-style: none; padding: 0; margin: 14px 0 4px; font: var(--t-small); font-weight: 700; color: var(--ink); }
 .proof li::before { content: '✓'; color: var(--earned); margin-right: 4px; font-weight: 900; }
 .auth-links a { color: var(--ink); }
+.auth-or { margin: 10px 0 12px; }
 
 @media (prefers-reduced-motion: reduce) {
   .ring-fill, .btn, .skel-bar::after, .skel-btn::after { transition: none !important; animation: none !important; }

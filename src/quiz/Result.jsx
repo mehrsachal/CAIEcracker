@@ -81,6 +81,9 @@ export function Results({ data, onDone, onRetry, onNext, onShare, ghostLine = nu
     }
   });
   const pending = attempts.filter((a) => { const c = checks[a.past_question_id]; return c && (c.state === 'queued' || c.state === 'running'); }).length;
+  // Comparison lines (percentiles, ghost, school) are worked out nightly, so AI marks still on the way, or that
+  // landed after saving, only reach them tomorrow.
+  const linesLater = pending > 0 || Object.keys(late).length > 0;
   const marks = sessionMarks ?? Number(res.marks_awarded);
   const max = Number(res.marks_max);
   const pct = max ? Math.round((marks / max) * 100) : 0;
@@ -127,6 +130,7 @@ export function Results({ data, onDone, onRetry, onNext, onShare, ghostLine = nu
         </div>
       )}
       {cfg.mode === 'paper' && cfg.paperCode && <GhostSlot paperCode={cfg.paperCode} />}
+      {linesLater && <p class="lines-later muted small center">Your comparison lines update tomorrow.</p>}
       {(res.rewards || []).map((r) => <div class="card line line-reward">{r.streak} day streak: {r.credits} free credit{r.credits === 1 ? '' : 's'} added.</div>)}
 
       <div class="result-actions">

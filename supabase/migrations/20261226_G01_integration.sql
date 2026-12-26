@@ -4,6 +4,11 @@
 -- 2. pp__ready_parts (engine: first quiz, Today's practice, crash mode): also skips parts whose syllabus point
 --    an admin marked retired (D03), like app_questions does. A part-level tag wins over its topic's tag in
 --    app_questions; here any retired tag on the part or its topic leaves it out (stricter, never shows retired).
+-- 3. Google sign-in switch (google_signin, off by default): app_signin_options() is the one thing readable before
+--    sign-in (anon), and says only whether to show "Continue with Google". Admin turns it on in Admin > Settings once
+--    the Google provider is set up in Supabase Auth.
+-- 4. app_duel_shared_subjects(friend): the open subjects both friends study, for "Challenge" on a friend's
+--    profile. Friends only; returns codes, nothing else about the friend.
 -- No DROP, DELETE or CREATE EXTENSION in this file.
 
 create or replace function public.app_questions(p_subject text, p_unit_id integer default null, p_topic_id integer default null,
@@ -75,3 +80,53 @@ language sql stable security definer set search_path = public as $$
   from parts p left join last_try lt on lt.past_question_id = p.past_question_id
 $$;
 revoke execute on function public.pp__ready_parts(uuid, text[]) from public, anon, authenticated;
+
+-- 3. Google sign-in switch.
+insert into public.pp_settings(key, value, is_public) values ('google_signin', 'false'::jsonb, false)
+on conflict (key) do nothing;
+
+-- Readable before sign-in: only the on/off for the Google button, nothing else from pp_settings.
+create or replace function public.app_signin_options()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('google', coalesce((select value = 'true'::jsonb from pp_settings where key = 'google_signin'), false));
+$$;
+revoke execute on function public.app_signin_options() from public;
+grant execute on function public.app_signin_options() to anon, authenticated;
+
+create or replace function public.admin_signin_settings()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  perform pp__require_admin();
+  return jsonb_build_object('google_signin', coalesce((select value = 'true'::jsonb from pp_settings where key = 'google_signin'), false));
+end $$;
+revoke execute on function public.admin_signin_settings() from public, anon;
+grant execute on function public.admin_signin_settings() to authenticated;
+
+create or replace function public.admin_set_signin_setting(p_key text, p_value jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare uid uuid := pp__require_admin();
+begin
+  if p_key <> 'google_signin' then raise exception 'Unknown setting %', p_key; end if;
+  if jsonb_typeof(p_value) <> 'boolean' then raise exception 'Use on or off'; end if;
+  insert into pp_settings(key, value, is_public, updated_at, updated_by)
+  values (p_key, p_value, false, now(), uid)
+  on conflict (key) do update set value = excluded.value, updated_at = now(), updated_by = uid;
+  return admin_signin_settings();
+end $$;
+revoke execute on function public.admin_set_signin_setting(text, jsonb) from public, anon;
+grant execute on function public.admin_set_signin_setting(text, jsonb) to authenticated;
+
+-- 4. Subjects a student and a friend both study (open for the student), for the duel sheet on the friend's profile.
+create or replace function public.app_duel_shared_subjects(p_user uuid)
+returns text[] language plpgsql stable security definer set search_path = public as $$
+declare uid uuid := auth.uid(); r text[];
+begin
+  if uid is null then raise exception 'Sign in first' using errcode = '42501'; end if;
+  if p_user is null or p_user = uid or not pp__are_friends(uid, p_user) then return '{}'::text[]; end if;
+  select coalesce(array_agg(c order by c), '{}'::text[]) into r
+  from unnest((select subjects from pp_profiles where user_id = uid)) c
+  where c = any((select subjects from pp_profiles where user_id = p_user)) and pp__subject_open(c, uid);
+  return r;
+end $$;
+revoke execute on function public.app_duel_shared_subjects(uuid) from public, anon;
+grant execute on function public.app_duel_shared_subjects(uuid) to authenticated;

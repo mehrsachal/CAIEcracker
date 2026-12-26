@@ -7,3 +7,4 @@ export { RenewalNotice, VoucherBox, PlanRow } from '../../src/screens/Billing.js
 export { Store } from '../../src/screens/Store.jsx';
 export * as S from '../../src/api/schools.js';
 export { rpcCalls, schoolsMock } from './mock-api.js';
+export { DrillsTab } from '../../src/screens/DrillsTab.jsx';

@@ -36,3 +36,5 @@ export { parseSchoolCsv, suggestCountry, dropCache } from '../../src/api/social.
 export { drawCard, TEMPLATES } from '../../src/share.js';
 export { feedLine, paperLabel } from '../../src/screens/social/feedline.js';
 export { quizCalls } from './mock-api.js';
+export { oauthCalls, signinCalls, rpcMocks, rpcCalls } from './mock-api.js';
+export { Flag, flagSrc } from '../../src/screens/social/common.jsx';

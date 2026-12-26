@@ -78,6 +78,18 @@ export function ProfileView({ username, go }) {
   const [p, setP] = useState(null);
   const [err, setErr] = useState(null);
   const [menu, setMenu] = useState(false);
+  const [duel, setDuel] = useState(null); // { Sheet, subjects } once "Challenge" is pressed
+  const [duelBusy, setDuelBusy] = useState(false);
+  // "Challenge": the arena's duel link sheet, loaded only when pressed, offering the subjects you both study.
+  async function challenge() {
+    setDuelBusy(true);
+    try {
+      const [m, api] = await Promise.all([import('../Duel.jsx'), import('../../api/arena.js')]);
+      let subjects = [];
+      try { subjects = await api.duelSharedSubjects(p.user_id); } catch (_) { subjects = []; }
+      setDuel({ Sheet: m.DuelCreateSheet, subjects, open: true });
+    } catch (e) { setErr(e); } finally { setDuelBusy(false); }
+  }
   const load = () => { setErr(null); profileView({ username }).then(setP).catch(setErr); };
   useEffect(load, [username]);
   const act = async (fn) => { try { await fn(); load(); } catch (e) { setErr(e); } };
@@ -90,6 +102,7 @@ export function ProfileView({ username, go }) {
       {rel === 'requested' && <span class="tag">Request sent</span>}
       {rel === 'asked_you' && <Btn onClick={() => act(() => friendRespond(p.user_id, true))}>Accept</Btn>}
       {rel === 'friend' && <span class="tag">Friends</span>}
+      {rel === 'friend' && !p.bot && p.user_id && <Btn kind="secondary" loading={duelBusy} onClick={challenge}>Challenge</Btn>}
       {p.user_id && <Btn kind="ghost" aria-label="More" onClick={() => setMenu(true)}>…</Btn>}
     </div>
   );
@@ -99,6 +112,7 @@ export function ProfileView({ username, go }) {
       {!p.visible ? <div class="s-card center"><p>This profile is private.</p>{actions}</div> : <ProfileCard p={p} actions={actions} />}
       <PersonMenu open={menu} who={{ user_id: p.user_id, username: p.username, name: p.name || p.username }} isFriend={rel === 'friend'} context="profile"
         onClose={() => setMenu(false)} onChanged={load} />
+      {duel && <duel.Sheet open={duel.open} subjects={duel.subjects} friend={p.name || p.username} onClose={() => setDuel({ ...duel, open: false })} />}
     </div>
   );
 }

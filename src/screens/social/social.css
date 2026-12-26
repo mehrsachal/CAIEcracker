@@ -17,6 +17,7 @@
 .soc .avatar-c { width: 40px; height: 40px; border-radius: 999px; display: grid; place-items: center; font-weight: 900; color: var(--s-ink); background: var(--s-soft); flex: none; }
 .soc .avatar-c.big { width: 72px; height: 72px; font-size: 30px; }
 .soc .avatar-c.bot { background: var(--s-pencil); }
+.flag-img { display: inline-block; width: 16px; height: 12px; vertical-align: middle; margin-left: 4px; border-radius: 2px; box-shadow: 0 0 0 1px var(--s-line, rgba(0,0,0,.12)); object-fit: cover; }
 .soc .flag { display: inline-block; font-size: 11px; font-weight: 800; line-height: 14px; padding: 0 4px; border-radius: 3px; border: 1px solid var(--s-line); color: var(--s-ink); vertical-align: middle; margin-left: 4px; }
 .soc .tag { display: inline-block; font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--s-surface-2); margin: 0 4px 4px 0; }
 .soc .tag.bot { background: var(--s-pencil); color: var(--s-ink); }

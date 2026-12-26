@@ -145,8 +145,10 @@ render(null, root); await tick();
   ok(fin && !fin.attempts[0].ai_check_id, 'finish never waits for the AI');
   render(h(Results, { data: fin, onDone() {}, onRetry() {} }), root); await tick();
   ok($('.pending-ai') && $('.pending-ai').textContent.includes('1 answer still being checked'), 'result shows answers still being checked');
+  ok($('.lines-later') && $('.lines-later').textContent === 'Your comparison lines update tomorrow.', 'quiet comparison line while AI marking waits');
   rel(); globalThis.__aiHold = null; await tick(60);
   ok(quizCalls.some((c) => c[0] === 'attach' && c[1] === 'x') && !$('.pending-ai') && $('.result-score').textContent.includes('5/9'), 'late AI mark attached and the score updates in place');
+  ok($('.lines-later'), 'comparison line stays once the mark landed after saving');
 }
 
 // Paper mode
@@ -466,7 +468,7 @@ ok(root.textContent.includes('Most free credits per user a month') && root.textC
   await click(btn('compete')); await tick(60);
   ok(!btn('region') && btn('friends') && btn('school'), 'only friends and school boards');
   ok(root.textContent.includes('Counts auto-marked and AI-checked marks only') && $('.board-row.me'), 'board note and my row pinned');
-  ok(root.textContent.includes('AE'), 'flag shows on board when shown');
+  ok($('img.flag-img[src="./flags/ae.svg"]'), 'flag shows on board when shown');
   // People: search, add, requests, suggestions with dismiss, friends with study time and mini grid
   await click(btn('people')); await tick(60);
   const inputs = $$('input');
@@ -594,5 +596,62 @@ ok(root.textContent.includes('Read wrong') || root.textContent.includes('Deserve
 await click(btn('upheld, refund')); await tick(30);
 ok(quizCalls.some((c) => c[0] === 'resolve' && c[1] === 7 && c[2] === 'upheld' && c[3] === true), 'admin upholds with refund');
 ok(root.textContent.includes('2 Kinematics') && root.textContent.includes('AI help for students'), 'syllabus tags and help settings shown');
+
+// uxfix: flag pictures, Google sign-in switch, comparison line, Challenge on a friend's profile
+{
+  const { Flag, flagSrc, oauthCalls, signinCalls, rpcMocks, rpcCalls, ProfileView } = m;
+  if (typeof globalThis.location === 'undefined') Object.defineProperty(globalThis, 'location', { value: dom.window.location, configurable: true, writable: true });
+  render(null, root); await tick();
+  render(h('div', null, h(Flag, { cc: 'PK' }), h(Flag, { cc: 'FI' })), root); await tick();
+  const img = $('img.flag-img');
+  ok(img && img.getAttribute('src') === './flags/pk.svg' && img.getAttribute('alt') === 'Pakistan' && img.getAttribute('loading') === 'lazy', 'flag picture: lazy img with the country name as alt');
+  { let typed = 0; render(h('input', { type: 'text', onChange: () => { typed += 1; } }), root); await tick();
+    $('input').dispatchEvent(new dom.window.Event('input', { bubbles: true })); await tick();
+    ok(typed === 1, 'onChange on a text input still fires on each key without preact/compat (compat-lite)'); }
+  render(h('div', null, h(Flag, { cc: 'PK' }), h(Flag, { cc: 'FI' })), root); await tick();
+  ok($('span.flag') && $('span.flag').textContent === 'FI' && flagSrc('fi') === null && flagSrc('ae') === './flags/ae.svg', 'flag falls back to the two-letter tag outside the set');
+
+  // Google button: hidden while the switch is off, shown and calling Supabase OAuth when on
+  render(null, root); await tick();
+  globalThis.__google = false;
+  render(h(Auth, {}), root); await tick();
+  ok(!btn('continue with google'), 'no Google button while google_signin is off');
+  render(null, root); await tick();
+  globalThis.__google = true;
+  render(h(Auth, {}), root); await tick();
+  ok(btn('continue with google') && $('button[type=submit]').className.includes('btn-secondary'), 'Google button first when on, email button secondary');
+  await click(btn('continue with google'));
+  ok(oauthCalls.length === 1 && oauthCalls[0].provider === 'google' && oauthCalls[0].options.redirectTo === 'https://x.test/', 'Google button calls signInWithOAuth with the app address');
+  render(null, root); await tick();
+  globalThis.__google = false;
+  render(h(Admin, { me: { is_admin: true } }), root); await tick(30);
+  await click($$('button').find((b) => b.textContent.trim() === 'Settings')); await tick(60);
+  ok(root.textContent.includes('Turn on only after Google sign-in is set up in Supabase'), 'admin Google sign-in toggle with its note');
+  const gsel = $('.google-signin-card select');
+  gsel.value = '1'; gsel.dispatchEvent(new dom.window.Event('change', { bubbles: true })); await tick(30);
+  ok(signinCalls.some((c) => c[0] === 'google_signin' && c[1] === true), 'admin switches Google sign-in on');
+  globalThis.__google = false;
+
+  // Result: AI part still waiting shows the quiet comparison line; a plain result does not
+  render(null, root); await tick();
+  render(h(Results, { data: { res: { marks_awarded: 1, marks_max: 2 }, attempts: [{ past_question_id: Q[0].past_question_id, marks_awarded: 1, answer: { text: 'x' } }], questions: [Q[0]], cfg: { mode: 'lesson' } }, onDone() {}, onRetry() {} }), root); await tick();
+  ok(!root.textContent.includes('comparison lines update tomorrow'), 'no comparison line when nothing waits for AI');
+
+  // Challenge on a friend's profile opens the duel link sheet with the shared subjects
+  render(null, root); await tick();
+  rpcMocks.app_duel_shared_subjects = ({ p_user }) => (p_user === 'u-ali_r' ? ['9701'] : []);
+  rpcMocks.app_duel_link_create = ({ p_subject }) => ({ duel_id: 1, code: 'ABCD12', n: 10, subject: p_subject });
+  render(h(ProfileView, { username: 'ali_r', go() {} }), root); await tick(60);
+  await click(btn('challenge')); await tick(60);
+  const sheetChips = [...document.querySelectorAll('.sheet .chip')].map((b) => b.textContent);
+  ok(document.body.textContent.includes('Challenge Ali') && sheetChips.join('|') === 'Chemistry', `challenge sheet offers the subjects you both study (got ${sheetChips})`);
+  await click([...document.querySelectorAll('.sheet button')].find((b) => b.textContent.includes('Make a duel link'))); await tick(40);
+  ok(rpcCalls.some((c) => c[0] === 'app_duel_link_create' && c[1].p_subject === '9701'), 'duel link made for the shared subject');
+  document.querySelectorAll('.sheet-backdrop').forEach((el) => el.click()); await tick();
+  render(null, root); await tick();
+  render(h(ProfileView, { username: 'sara_k', go() {} }), root); await tick(60);
+  ok(!btn('challenge'), 'no Challenge on your own profile');
+  render(null, root); await tick();
+}
 console.log(errors.length ? `ERRORS: ${errors.map(String).join(' | ')}` : 'ALL GOOD');
 process.exit(errors.length ? 1 : 0);

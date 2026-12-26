@@ -647,7 +647,32 @@ function AppSettings() {
         <SettingRow k="app_url" label="App address (used after checkout)" type="text" settings={s.settings} onSaved={setS} />
         <p class="muted tiny">Free credits, streak rewards and limits are under Admin {">"} Credits.</p>
       </section>
+      <GoogleSignin />
     </>
+  );
+}
+
+// The "Continue with Google" button on the sign-in page. Off by default.
+function GoogleSignin() {
+  const [d, error, reload, setD] = useLoad(() => admin.signinSettings());
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  if (error) return <ErrorBox error={error} onRetry={reload} />;
+  if (!d) return <Spinner />;
+  async function set(on) {
+    setBusy(true); setErr(null);
+    try { setD(await admin.setSigninSetting('google_signin', on)); } catch (e) { setErr(e); } finally { setBusy(false); }
+  }
+  return (
+    <section class="card google-signin-card">
+      <div class="setting-row">
+        <label>Google sign-in button
+          <select value={d.google_signin ? '1' : ''} disabled={busy} onChange={(e) => set(e.target.value === '1')}><option value="1">On</option><option value="">Off</option></select>
+        </label>
+        <p class="muted tiny">Turn on only after Google sign-in is set up in Supabase (Authentication, Sign In / Providers, Google, with the app address in the redirect list).</p>
+        {err && <p class="form-error small">{String(err.message || err)}</p>}
+      </div>
+    </section>
   );
 }
 

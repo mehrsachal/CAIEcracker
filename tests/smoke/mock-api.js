@@ -63,10 +63,15 @@ const SOC = {
   app_my_invite: () => ({ code: 'ABC1234' }),
 };
 // RPC calls go to handlers that a test registers (rpcMocks[name] = (args) => data), then to the social fixtures; unknown names fail.
+export const oauthCalls = [];
+// Google sign-in switch: tests set globalThis.__google = true to turn the button on.
+export function cachedSigninOptions() { return { google: globalThis.__google === true }; }
+export async function loadSigninOptions() { return { google: globalThis.__google === true }; }
+export const signinCalls = [];
 export const rpcMocks = {};
 export const rpcCalls = [];
 export const sb = {
-  auth: { signOut() {} },
+  auth: { signOut() {}, async signInWithOAuth(o) { oauthCalls.push(o); return { data: {}, error: null }; } },
   async rpc(name, args) {
     socialCalls.push([name, args]);
     rpcCalls.push([name, args]);
@@ -236,3 +241,6 @@ sb.storage = { from: () => ({
   createSignedUrl: async (path) => ({ data: { signedUrl: `https://example.supabase.co/sign/${path}` }, error: null }),
 }) };
 sb.functions = { invoke: async (name, { body }) => { schoolsMock.invokes.push([name, body]); return { data: { url: 'https://billing.stripe.com/p/session/x' }, error: null }; } };
+
+admin.signinSettings = async () => ({ google_signin: globalThis.__google === true });
+admin.setSigninSetting = async (k, v) => { signinCalls.push([k, v]); globalThis.__google = v; return { google_signin: v }; };

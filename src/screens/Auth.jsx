@@ -1,5 +1,5 @@
-import { useState } from 'preact/hooks';
-import { SUBJECT_META, sb } from '../api.js';
+import { useEffect, useState } from 'preact/hooks';
+import { SUBJECT_META, cachedSigninOptions, loadSigninOptions, sb } from '../api.js';
 import { Btn } from '../kit.jsx';
 
 // Whatever a visitor typed into the static sign-in form (index.html) before the scripts arrived.
@@ -18,6 +18,20 @@ export function Auth() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const [err, setErr] = useState(null);
+  // "Continue with Google" (spec 08) shows only when Admin has switched google_signin on.
+  const [google, setGoogle] = useState(() => cachedSigninOptions().google === true);
+  useEffect(() => { let live = true; loadSigninOptions().then((o) => { if (live) setGoogle(o.google === true); }); return () => { live = false; }; }, []);
+
+  async function withGoogle() {
+    setBusy(true); setErr(null); setMsg(null);
+    try {
+      const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: redirect() } });
+      if (error) throw error;
+    } catch (ex) {
+      setErr(ex.message || String(ex));
+      setBusy(false);
+    }
+  }
 
   async function submit(e) {
     e.preventDefault();
@@ -64,6 +78,12 @@ export function Auth() {
       </div>
       <form class="card auth-card" onSubmit={submit}>
         <h2>{titles[mode]}</h2>
+        {google && (mode === 'signin' || mode === 'signup') && (
+          <>
+            <Btn type="button" class="block google-btn" disabled={busy} onClick={withGoogle}>Continue with Google</Btn>
+            <p class="auth-or muted tiny center">or use your email</p>
+          </>
+        )}
         {mode === 'signup' && (
           <label>Name<input value={name} onInput={(e) => setName(e.target.value)} autocomplete="name" placeholder="What should we call you?" /></label>
         )}
@@ -74,7 +94,7 @@ export function Auth() {
         )}
         {err && <p class="form-error">{err}</p>}
         {msg && <p class="form-ok">{msg}</p>}
-        <Btn type="submit" disabled={busy} class="block">
+        <Btn type="submit" kind={google && (mode === 'signin' || mode === 'signup') ? 'secondary' : 'primary'} disabled={busy} class="block">
           {busy ? 'Please wait…' : mode === 'signin' ? 'Sign in' : mode === 'signup' ? 'Sign up' : mode === 'magic' ? 'Email me a link' : 'Send reset link'}
         </Btn>
         <div class="auth-links">
