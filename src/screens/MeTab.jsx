@@ -6,6 +6,7 @@ import { MeEngine } from '../engine/me.jsx';
 import { MeSocial } from './social/Me.jsx';
 import { SocialSettings } from './social/Settings.jsx';
 import { PlanRow, RenewalNotice } from './Billing.jsx';
+import { AndroidRow } from '../marketing/lazy.jsx';
 import { Classes } from './Classes.jsx';
 import { Teacher } from './Teacher.jsx';
 import { Profile } from './Profile.jsx';
@@ -30,6 +31,7 @@ export function MeTab(props) {
         <ListRow lead={<Icon name="chart" />} title="Progress and history" sub="Weak spots, marks by topic and past quizzes" onClick={() => go('me/progress')} />
         <ListRow lead={<Icon name="coin" />} title="Credits and plan" trail={<span class="num">{me?.credits ?? 0}</span>} onClick={() => go('store')} />
         <PlanRow me={me} go={go} />
+        <AndroidRow page="me" />
         <ListRow lead={<Icon name="friends" />} title="My classes" sub="Join a class with your teacher's code" onClick={() => go('me/classes')} />
         <ListRow lead={<Icon name="paper" />} title="I'm a teacher" onClick={() => go('me/teacher')} />
         <ListRow lead={<Icon name="me" />} title="Profile and privacy" sub="Username, flag, school and who sees what" onClick={() => go('me/settings')} />

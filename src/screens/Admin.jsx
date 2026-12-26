@@ -19,6 +19,7 @@ const TABS = [
   { id: 'quiz', label: 'Quiz and reports' },
   { id: 'arena', label: 'Arena and bots' },
   { id: 'schools', label: 'Schools and drills' },
+  { id: 'marketing', label: 'Marketing' },
   { id: 'settings', label: 'Settings' },
 ];
 
@@ -54,11 +55,23 @@ export function Admin({ me }) {
       {tab === 'settings' && <AppSettings />}
       {tab === 'arena' && <AdminArena />}
       {tab === 'schools' && <LazySchools />}
+      {tab === 'marketing' && <LazyMarketing />}
     </div>
   );
 }
 
 // Loaded only when the tab opens, so the rest of Admin stays small.
+let MarketingComp = null;
+function LazyMarketing() {
+  const [, force] = useState(0);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    if (!MarketingComp) import('./AdminMarketing.jsx').then((m) => { MarketingComp = m.AdminMarketing; force((n) => n + 1); }).catch(setError);
+  }, []);
+  if (error) return <ErrorBox error={new Error('This section could not load. Reload the app.')} />;
+  return MarketingComp ? <MarketingComp /> : <Spinner />;
+}
+
 let SchoolsComp = null;
 function LazySchools() {
   const [, force] = useState(0);

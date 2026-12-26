@@ -1,4 +1,5 @@
 import { render } from 'preact';
+import { MarketingHost, pageFor } from './marketing/lazy.jsx';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import './styles.css';
 import './shell.css';
@@ -85,7 +86,7 @@ function App() {
   if (session === undefined) return <BootFrame />;
   if (session === 'stuck') return <Stuck />;
   if (recovery && session) return <NewPassword onDone={() => setRecovery(false)} />;
-  if (!session) return <Auth />;
+  if (!session) return <><Auth /><MarketingHost page="landing" signedIn={false} /></>;
   return <Signed user={session.user} />;
 }
 
@@ -313,6 +314,7 @@ function Signed({ user }) {
     <div class="app">
       <Ribbon streak={profile?.streak} credits={me?.credits ?? 0} />
       <OfflineBar />
+      <MarketingHost page={pageFor(`#/${tab}`, true)} signedIn />
       <main>
         {error && <ErrorBox error={error} onRetry={() => setError(null)} />}
         {loadingPlay && <div class="overlay" role="status" aria-label="Getting your questions"><SkeletonFor shape="list" /></div>}

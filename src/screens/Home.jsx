@@ -1,6 +1,7 @@
 // Home (screen spec 01): one decision, "Start today's practice". Paints from the boot cache; the
 // engine's home payload (HOME_DATA slot) arrives after paint and updates numbers in place.
 import { useEffect, useState } from 'preact/hooks';
+import { MkHomeCard } from '../marketing/lazy.jsx';
 import { SUBJECTS, localDate, subjectMeta } from '../api.js';
 import { Btn, ListRow, Nib, NudgeCard, Ring, Sheet, SubjectTile } from '../kit.jsx';
 import { Icon } from '../icons.jsx';
@@ -147,6 +148,7 @@ export function Home({ me, profile, stats, subject, resumable, home, onStart, on
     <div class="screen home">
       <div class="home-main">
         <p class="greet">{greeting()}{name ? `, ${name}` : ''}</p>
+        <MkHomeCard page="home" />
         <section class="card today-card">
           <div class="today-top">
             <Ring value={todayMin / goal} size={120} stroke={10}

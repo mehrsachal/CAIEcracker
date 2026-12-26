@@ -1,6 +1,7 @@
 // Result-screen lines from the engine (spec 03 §result, C1, C5, C9, C10). Everything comes in the
 // pp_complete_session response under `engine`; this makes no calls of its own.
 import { subjectMeta } from '../api.js';
+import { examTimerOn } from '../marketing/lazy.jsx';
 import { Ring } from '../ui.jsx';
 import { badgeCaption, countdownCaption, examName } from './home.jsx';
 import { BadgeIcon } from '../icons-more.jsx';
@@ -43,6 +44,7 @@ export function ResultLines({ engine, max = 3, onPractise }) {
           );
         }
         if (l.kind === 'countdown') {
+          if (!examTimerOn()) return null;
           const cd = l.countdown;
           return <section class="card eng-line"><div>{cd.days > 1 && <b>{cd.days} </b>}{countdownCaption(cd) || examName(cd)}</div></section>;
         }

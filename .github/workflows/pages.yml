@@ -37,15 +37,42 @@ jobs:
           test -f dist/mascot/nib-happy.svg
           # no real secret keys in the published files
           ! grep -rIlE "sk_(live|test)_[A-Za-z0-9]{12,}|whsec_[A-Za-z0-9]{12,}|sb_secret_[A-Za-z0-9_-]{12,}|\"role\":\"service_role\"" dist
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request'
+        with:
+          name: site-dist
+          path: dist
+          retention-days: 1
+
+  site:
+    name: Site with the Android app
+    needs: [test, android]
+    # The site goes out even if the Android build fails; it just keeps the APK button hidden.
+    if: always() && github.event_name != 'pull_request' && needs.test.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: site-dist
+          path: dist
+      - name: Signed APK, when there is one
+        if: needs.android.outputs.signed == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: site-apk
+          path: dist/app
+      - name: Check
+        run: |
+          test -f dist/index.html
+          if [ -f dist/app/caie-cracker.apk ]; then echo "::notice::Serving the signed APK ($(du -h dist/app/caie-cracker.apk | cut -f1))"; else echo "::notice::No signed APK yet, so the Android button stays hidden"; fi
+      - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
   deploy:
     name: Deploy to GitHub Pages
-    needs: test
-    if: github.event_name != 'pull_request'
+    needs: site
+    if: always() && github.event_name != 'pull_request' && needs.site.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -64,6 +91,8 @@ jobs:
     name: Android app (Trusted Web Activity)
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    outputs:
+      signed: ${{ steps.apk.outputs.signed }}
     defaults:
       run:
         working-directory: android
@@ -103,10 +132,28 @@ jobs:
           ANDROID_VERSION_CODE: ${{ github.run_number }}
           ANDROID_VERSION_NAME: 1.0.${{ github.run_number }}
         run: |
-          gradle --no-daemon bundleRelease assembleDebug > "$RUNNER_TEMP/gradle.log" 2>&1 || {
+          gradle --no-daemon bundleRelease assembleRelease assembleDebug > "$RUNNER_TEMP/gradle.log" 2>&1 || {
             grep -E "What went wrong|Could not|error:|> |FAILURE|not found|Exception" "$RUNNER_TEMP/gradle.log" | head -n 25 | sed 's/^/::error::/'
             exit 1; }
           tail -n 5 "$RUNNER_TEMP/gradle.log"
+      - name: Signed APK for the website
+        id: apk
+        run: |
+          f=app/build/outputs/apk/release/app-release.apk
+          if [ -n "$ANDROID_KEYSTORE_PATH" ] && [ -f "$f" ] && "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$f" >/dev/null 2>&1; then
+            mkdir -p site-apk && cp "$f" site-apk/caie-cracker.apk
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Signed APK ready for the website"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No signing key yet, so the website keeps the Android button hidden"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.apk.outputs.signed == 'true' && github.event_name != 'pull_request'
+        with:
+          name: site-apk
+          path: android/site-apk/caie-cracker.apk
+          retention-days: 1
       - name: Clean up the key
         if: always()
         run: rm -f "$RUNNER_TEMP/upload.jks"

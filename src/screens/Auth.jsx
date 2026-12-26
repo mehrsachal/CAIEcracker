@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { SUBJECT_META, cachedSigninOptions, loadSigninOptions, sb } from '../api.js';
 import { Btn } from '../kit.jsx';
+import { AndroidRow } from '../marketing/lazy.jsx';
 
 // Whatever a visitor typed into the static sign-in form (index.html) before the scripts arrived.
 let typed = null;
@@ -106,6 +107,7 @@ export function Auth() {
         {mode === 'signup' && <p class="muted tiny center">By creating an account you agree to the <a href="#/terms">terms</a> and <a href="#/privacy">privacy policy</a>.</p>}
         <p class="legal-links tiny center"><a href="#/terms">Terms</a> · <a href="#/privacy">Privacy</a> · <a href="#/refunds">Refunds</a> · <a href="#/contact">Contact</a></p>
       </form>
+      <AndroidRow page="landing" />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 // Home pieces from the engine (spec 01). Small on purpose: no charts, no KaTeX, no images. The shell places
 // them; each paints from the cached home_v1 payload first and updates in place when the fresh one lands.
 import { useEffect, useState } from 'preact/hooks';
+import { examTimerOn } from '../marketing/lazy.jsx';
 import { subjectMeta } from '../api.js';
 import { Btn, Nib, Ring, SubjectTile } from '../ui.jsx';
 import { BadgeIcon } from '../icons-more.jsx';
@@ -148,6 +149,7 @@ export function countdownCaption(cd) {
 
 export function CountdownTile({ home, onTap }) {
   const cd = home?.countdown;
+  if (!examTimerOn()) return null;
   const unset = !cd || cd.status === 'unset';
   const big = cd?.status === 'ok' && cd.days > 1;
   return (

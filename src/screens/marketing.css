@@ -1,0 +1,25 @@
+/* Admin > Marketing (lazy chunk) */
+.mk-admin .row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.mk-admin .row2 { display: flex; gap: 10px; flex-wrap: wrap; } .mk-admin .row2 > * { flex: 1; min-width: 120px; }
+.mk-admin .field { display: block; font-weight: 700; font-size: .9rem; margin: 10px 0; } .mk-admin .field input, .mk-admin .field select, .mk-admin .field textarea { margin-top: 4px; }
+.mk-admin .check { display: flex; align-items: center; gap: 8px; margin: 8px 0; } .mk-admin .check input { width: auto; display: inline; }
+.mk-admin .check.inline { display: inline-flex; margin: 4px 10px 4px 0; }
+.mk-admin .mt { margin-top: 16px; } .mk-admin h4 { margin: 16px 0 6px; }
+.mk-admin .admin-list li { display: block; cursor: default; }
+.mk-admin .table-wrap { overflow-x: auto; } .mk-admin table { border-collapse: collapse; width: 100%; } .mk-admin th, .mk-admin td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+.mk-admin th:first-child, .mk-admin td:first-child { text-align: left; }
+.mk-admin .form .btn { margin: 6px 6px 0 0; }
+.gantt { overflow-x: auto; }
+.gantt-head, .gantt-row { display: flex; align-items: center; min-width: 560px; }
+.gantt-label { width: 150px; flex: none; font-size: .82rem; font-weight: 700; padding-right: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gantt-row.banner .gantt-label { padding-left: 12px; font-weight: 600; color: var(--muted); }
+.gantt-track { position: relative; flex: 1; height: 28px; }
+.gantt-head .gantt-track { height: 20px; }
+.gantt-month { position: absolute; top: 0; font-size: .75rem; color: var(--muted); padding-left: 3px; }
+.gantt-grid { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line); }
+.gantt-today { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--red); z-index: 2; }
+.gantt-bar { position: absolute; top: 5px; height: 18px; border: 0; border-radius: 6px; cursor: pointer; padding: 0; z-index: 1; }
+.gantt-row.banner .gantt-bar { top: 10px; height: 8px; opacity: .7; }
+.gantt-bar.off { opacity: .3; background-image: repeating-linear-gradient(45deg, transparent 0 4px, rgba(255,255,255,.6) 4px 8px); }
+.gantt-mark { position: absolute; top: 6px; width: 12px; height: 12px; margin-left: -6px; transform: rotate(45deg); background: var(--ink); border-radius: 2px; }
+.mk-admin .legend { display: flex; flex-wrap: wrap; gap: 10px; } .mk-admin .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: middle; }
