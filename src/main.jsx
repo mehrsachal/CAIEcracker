@@ -7,7 +7,9 @@ import { ErrorBox } from './kit.jsx';
 import { clearResume, loadResume } from './resume.js';
 import { lazyScreen, SkeletonFor, whenIdle } from './shell/lazy.jsx';
 import { OfflineBar, Ribbon, TabBar, useRoute } from './shell/Shell.jsx';
-import { ArenaScreen, FriendsScreen, HOME_DATA, MeScreen, ProgressScreen } from './shell/slots.jsx';
+import { ArenaScreen, DuelScreen, FriendsScreen, HOME_DATA, MeScreen, ProgressScreen, WarmupScreen } from './shell/slots.jsx';
+import { patchHomeFromResult } from './shell/adapters.js';
+import { logEvent } from './api/engine.js';
 import { Auth, NewPassword, setTyped } from './screens/Auth.jsx';
 import { Home } from './screens/Home.jsx';
 
@@ -15,7 +17,13 @@ import { Home } from './screens/Home.jsx';
 const Practice = lazyScreen(() => import('./screens/Practice.jsx'), 'Practice', 'grid');
 const Player = lazyScreen(() => import('./screens/Player.jsx'), 'Player', 'list');
 const Results = lazyScreen(() => import('./screens/Player.jsx'), 'Results', 'list');
-const Onboarding = lazyScreen(() => import('./screens/Onboarding.jsx'), 'Onboarding', 'list');
+// Setup (spec 08): three screens, then the first quiz starts straight away.
+const Setup = lazyScreen(() => import('./engine/setup.jsx'), 'Setup', 'list');
+// Pages that open without signing in: a parent's weekly report link and a public student profile.
+const ParentReportPage = lazyScreen(() => import('./engine/parent.jsx'), 'ParentReportPage', 'list');
+const PublicProfile = lazyScreen(() => import('./screens/social/Me.jsx'), 'PublicProfile', 'list');
+// Renewal reminder (schools helper): loads only for students with a plan.
+const RenewalNotice = lazyScreen(() => import('./screens/Billing.jsx'), 'RenewalNotice', 'none');
 const ComingSoon = lazyScreen(() => import('./screens/ComingSoon.jsx'), 'ComingSoon', 'list');
 const Legal = lazyScreen(() => import('./screens/Legal.jsx'), 'Legal', 'list');
 const Admin = lazyScreen(() => import('./screens/Admin.jsx'), 'Admin', 'list');
@@ -36,6 +44,17 @@ function firstSession() {
   const m = (location.hash || '').match(/^#\/join\/([A-Za-z0-9]{4,12})/);
   if (m) { try { localStorage.setItem('cc.invite', m[1].toUpperCase()); } catch (_) { /* private mode */ } location.hash = '#/home'; }
 })();
+
+// A parent's weekly report link (#/report/TOKEN) opens without signing in.
+function reportToken() {
+  const m = (location.hash || '').match(/^#\/report\/([A-Za-z0-9_-]{32})/);
+  return m ? m[1] : null;
+}
+// A shared profile link (#/u/username) opens without signing in, as far as the student allows.
+function publicUsername() {
+  const m = (location.hash || '').match(/^#\/u\/([a-z0-9_.]{3,20})$/);
+  return m ? m[1] : null;
+}
 
 function legalPage() {
   const m = (location.hash || '').match(/^#\/(terms|privacy|refunds|contact)\b/);
@@ -58,6 +77,10 @@ function App() {
   const [legal, setLegal] = useState(legalPage());
   useEffect(() => { const f = () => setLegal(legalPage()); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
   if (legal && !session) return <Legal page={legal} onBack={() => { location.hash = '#/home'; }} />;
+  const report = reportToken();
+  if (report) return <ParentReportPage token={report} />;
+  const pub = session === null && publicUsername();
+  if (pub) return <PublicProfile username={pub} />;
   if (session === undefined) return <BootFrame />;
   if (session === 'stuck') return <Stuck />;
   if (recovery && session) return <NewPassword onDone={() => setRecovery(false)} />;
@@ -97,7 +120,16 @@ function useHomePayload(uid, ctx) {
       try { localStorage.setItem(key, JSON.stringify(h)); } catch (_) { /* full */ }
     }).catch(() => { /* keep cached */ });
   }, [key]);
-  return [home, refresh];
+  // Patch the cached payload in place (after a set the result already knows today's minutes).
+  const patch = useCallback((p) => {
+    if (!p) return;
+    setHome((h) => {
+      const next = { ...(h || {}), ...Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)) };
+      try { localStorage.setItem(key, JSON.stringify(next)); } catch (_) { /* full */ }
+      return next;
+    });
+  }, [key]);
+  return [home, refresh, patch];
 }
 
 function Signed({ user }) {
@@ -116,7 +148,7 @@ function Signed({ user }) {
   const [play, setPlay] = useState(null); // {cfg, questions}
   const [loadingPlay, setLoadingPlay] = useState(false);
   const [result, setResult] = useState(null);
-  const [home, refreshHome] = useHomePayload(uid, () => ({ user, profile, subject }));
+  const [home, refreshHome, patchHome] = useHomePayload(uid, () => ({ user, profile, subject }));
 
   const setSubject = (c) => { try { localStorage.setItem('cc.subject', c); } catch (_) { /* ignore */ } setSubjectState(c); };
 
@@ -176,7 +208,10 @@ function Signed({ user }) {
   async function start(cfg) {
     setLoadingPlay(true); setError(null);
     try {
-      const qs = await loadQuestions({
+      // The engine's today set arrives with its questions already picked (cfg.questions).
+      const pre = Array.isArray(cfg.questions) ? cfg.questions : null;
+      if (pre) { const { questions: _q, ...rest } = cfg; cfg = rest; }
+      const qs = pre ? [...pre] : await loadQuestions({
         subject: cfg.subject, unitId: cfg.unitId ?? null, topicId: cfg.topicId ?? null,
         dmin: cfg.dmin ?? 1, dmax: cfg.dmax ?? 5, limit: cfg.limit ?? 6, mode: cfg.qmode || 'new',
         components: cfg.components || null, kind: cfg.kind || null,
@@ -193,7 +228,8 @@ function Signed({ user }) {
     } finally { setLoadingPlay(false); }
   }
 
-  async function finishOnboarding(patch) {
+  // Setup's last screen: save the profile, then open the first quiz (fetched while screen 3 was open).
+  async function finishOnboarding(patch, extra = null) {
     setSavingOnb(true); setError(null);
     try {
       const pr = await saveProfile(user, patch);
@@ -201,6 +237,12 @@ function Signed({ user }) {
       const list = applyMySubjects(pr.subjects);
       setSubjectList([...list]);
       if (list.length) setSubject(list[0].code);
+      const qs = (extra?.questions || []).filter((q) => q && Array.isArray(q.stem_blocks) && q.stem_blocks.length);
+      if (qs.length) {
+        logEvent('first_quiz_start', 'setup');
+        clearResume();
+        setPlay({ cfg: { mode: 'lesson', subject: extra.subject, title: 'First quiz', firstQuiz: true, limit: qs.length }, questions: qs });
+      }
     } catch (e) { setError(e); } finally { setSavingOnb(false); }
   }
 
@@ -230,20 +272,32 @@ function Signed({ user }) {
 
   if (play) {
     return <Player cfg={play.cfg} questions={play.questions} resume={play.resume || null} me={me} onCredits={setCredits} onExit={() => { setPlay(null); setResumable(loadResume()); refreshMe(); }}
-      onFinished={(d) => { setPlay(null); setResult(d); setProfile(d.res.profile); if (d.res.credits != null) setCredits(d.res.credits); refresh(); }} />;
+      onFinished={(d) => {
+        setPlay(null); setResult(d); if (d.res.profile) setProfile(d.res.profile); if (d.res.credits != null) setCredits(d.res.credits);
+        patchHome(patchHomeFromResult(uid, d.res.engine));
+        if (play.cfg.firstQuiz) logEvent('first_quiz_done', 'result');
+        refresh();
+      }} />;
   }
   if (result) {
-    return <Results data={result} me={me} onCredits={setCredits} onDone={() => { setResult(null); window.scrollTo(0, 0); }} onRetry={() => { const c = result.cfg; setResult(null); start(c); }}
-      onNext={(next) => { const c = next || result.cfg; setResult(null); start(c); }} />;
+    const first = !!result.cfg.firstQuiz;
+    const again = (c) => { if (first) logEvent('first_result_action', 'result', { action: 'more' }); setResult(null); start(c); };
+    return <Results data={result} me={me} onCredits={setCredits}
+      onDone={() => { if (first) logEvent('first_result_action', 'result', { action: 'home' }); setResult(null); window.scrollTo(0, 0); }}
+      onRetry={() => again({ ...result.cfg, firstQuiz: false })}
+      onNext={(next) => again(next || { ...result.cfg, firstQuiz: false })}
+      onShare={(input) => { import('./screens/social/shareLoader.js').then((m) => m.lazyShare()).then((open) => open(input)).catch(() => {}); }} />;
   }
   if (!topics) return error ? <Stuck error={error} onRetry={boot} /> : <BootFrame />;
-  if (profile && !profile.onboarded_at) return <Onboarding profile={profile} saving={savingOnb} onDone={finishOnboarding} />;
+  if (profile && !profile.onboarded_at) return <Setup profile={profile} saving={savingOnb} onDone={finishOnboarding} />;
 
   const { tab, sub } = route;
   const locked = subjects.length === 0;
   // Props every tab slot receives (see src/screens/SHELL.md).
   const shared = { user, me, profile, setProfile, stats, topics, ready, subject, setSubject, go, onStart: start, refreshMe };
-  const tabFor = tab === 'store' ? 'me' : tab;
+  const tabFor = { store: 'me', arena: 'friends', duel: 'friends', duelplay: 'friends', warmup: 'practice' }[tab] || tab;
+  const sub0 = me?.subscription;
+  const renewSoon = !!(sub0 && ['active', 'trialing', 'past_due'].includes(sub0.status) && !sub0.cancel_at_period_end && sub0.current_period_end);
   return (
     <div class="app">
       <Ribbon streak={profile?.streak} credits={me?.credits ?? 0} />
@@ -252,6 +306,7 @@ function Signed({ user }) {
         {error && <ErrorBox error={error} onRetry={() => setError(null)} />}
         {loadingPlay && <div class="overlay" role="status" aria-label="Getting your questions"><SkeletonFor shape="list" /></div>}
         {locked && (tab === 'home' || tab === 'practice') && <ComingSoon me={me} profile={profile} go={go} />}
+        {!locked && tab === 'home' && renewSoon && <RenewalNotice me={me} />}
         {!locked && tab === 'home' && <Home me={me} profile={profile} stats={stats} subject={subject} resumable={resumable} home={home} onStart={start} onResume={resume} go={go} />}
         {!locked && tab === 'practice' && <Practice subject={subject} setSubject={setSubject} onAddSubject={addSubject} topics={topics} ready={ready} stats={stats} profile={profile} me={me}
           view={sub || 'topics'} resumable={resumable} onStart={start} onStartPaper={startPaper} onResume={resume} go={go} paperAccess={me?.papers_access !== false}
@@ -265,6 +320,8 @@ function Signed({ user }) {
         )}
         {tab === 'me' && sub !== 'progress' && <MeScreen {...shared} subpage={sub} />}
         {tab === 'arena' && <ArenaScreen {...shared} subpage={sub} />}
+        {(tab === 'duel' || tab === 'duelplay') && <DuelScreen kind={tab === 'duelplay' ? 'play' : 'link'} id={sub} go={go} />}
+        {tab === 'warmup' && <WarmupScreen subjects={subjects.map((x) => x.code)} onClose={() => go('practice/drills')} />}
         {tab === 'store' && <Store me={me} refreshMe={refreshMe} />}
         {tab === 'admin' && <Admin me={me} />}
         {['terms', 'privacy', 'refunds', 'contact'].includes(tab) && <Legal page={tab} onBack={() => go('me')} />}

@@ -212,16 +212,18 @@ export function StudySettings({ user, settings, onSaved }) {
   );
 }
 
-// Countdown plus the auto study plan (C7), opened from Home's countdown tile.
-export function StudyPlanSheet({ open, onClose }) {
+// Countdown plus the auto study plan (C7), opened from Home's countdown tile. The shell's sheet holds
+// StudyPlanBody; StudyPlanSheet wraps it in its own sheet for screens outside the shell.
+export function StudyPlanBody({ onClose }) {
   const [plan, setPlan] = useState(null);
   const [err, setErr] = useState(null);
-  useEffect(() => { if (open) loadStudyPlan().then(setPlan).catch(setErr); }, [open]);
+  useEffect(() => { loadStudyPlan().then(setPlan).catch(setErr); }, []);
   const cd = plan?.countdown;
   return (
-    <Sheet open={open} onClose={onClose} title="Your study plan">
+    <div class="eng-plan">
       <ErrorBox error={err} />
-      {cd && cd.status !== 'ok' && <p class="muted">Set your next exam in Me › Study to get a plan.</p>}
+      {!plan && !err && <div class="eng-placeholder" style={{ minHeight: '160px' }} aria-busy="true" />}
+      {cd && cd.status !== 'ok' && <p class="muted">Set your next exam in Me to get a plan.</p>}
       {cd?.status === 'ok' && (
         <>
           <p><b>{cd.days}</b> {countdownCaption(cd)}</p>
@@ -234,7 +236,15 @@ export function StudyPlanSheet({ open, onClose }) {
           </ol>
         </>
       )}
-      <Btn kind="secondary" class="block" onClick={onClose}>Close</Btn>
+      {onClose && <Btn kind="secondary" class="block" onClick={onClose}>Close</Btn>}
+    </div>
+  );
+}
+
+export function StudyPlanSheet({ open, onClose }) {
+  return (
+    <Sheet open={open} onClose={onClose} title="Your study plan">
+      {open && <StudyPlanBody onClose={onClose} />}
     </Sheet>
   );
 }

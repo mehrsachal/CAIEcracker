@@ -59,12 +59,19 @@ export function OfflineBar() {
 }
 
 // Hash routes: #/tab or #/tab/sub. Old routes from the five-tab app redirect to their new home.
-export const REDIRECTS = { learn: 'practice', papers: 'practice/papers', progress: 'me/progress', profile: 'me', dashboard: 'home' };
-const EXTRA = ['store', 'admin', 'arena', 'terms', 'privacy', 'refunds', 'contact'];
+// Feature screens' own routes land inside the four tabs (a query such as ?code= or ?subject= is kept).
+export const REDIRECTS = {
+  learn: 'practice', papers: 'practice/papers', progress: 'me/progress', profile: 'me', dashboard: 'home',
+  settings: 'me/settings', classes: 'me/classes', teacher: 'me/teacher', drills: 'practice/drills',
+  compete: 'friends/compete', school: 'friends/school', u: 'friends/u',
+};
+const EXTRA = ['store', 'admin', 'arena', 'duel', 'duelplay', 'warmup', 'terms', 'privacy', 'refunds', 'contact'];
 export function parseRoute(hash) {
-  const raw = String(hash || '').replace(/^#\/?/, '').split('?')[0] || 'home';
+  const full = String(hash || '').replace(/^#\/?/, '');
+  const query = full.includes('?') ? full.slice(full.indexOf('?')) : '';
+  const raw = full.split('?')[0] || 'home';
   const [first, ...rest] = raw.split('/');
-  if (REDIRECTS[first]) return { redirect: REDIRECTS[first] + (rest.length ? `/${rest.join('/')}` : '') };
+  if (REDIRECTS[first]) return { redirect: REDIRECTS[first] + (rest.length ? `/${rest.join('/')}` : '') + query };
   const known = TABS.some((t) => t.id === first) || EXTRA.includes(first);
   if (!known) return { tab: 'home', sub: '', route: 'home' };
   return { tab: first, sub: rest.join('/'), route: raw };

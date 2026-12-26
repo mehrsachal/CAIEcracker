@@ -17,9 +17,9 @@ const TABS = [
   { id: 'engine', label: 'Engine' },
   { id: 'moderation', label: 'Moderation' },
   { id: 'quiz', label: 'Quiz and reports' },
-  { id: 'settings', label: 'Settings' },
   { id: 'arena', label: 'Arena and bots' },
   { id: 'schools', label: 'Schools and drills' },
+  { id: 'settings', label: 'Settings' },
 ];
 
 const when = (t) => (t ? new Date(t).toLocaleString() : '—');
@@ -645,7 +645,7 @@ function AppSettings() {
       <BusinessInfo s={s} setS={setS} />
       <section class="card">
         <SettingRow k="app_url" label="App address (used after checkout)" type="text" settings={s.settings} onSaved={setS} />
-        <p class="muted tiny">Free credits, streak rewards and limits are under Admin > Credits.</p>
+        <p class="muted tiny">Free credits, streak rewards and limits are under Admin {">"} Credits.</p>
       </section>
     </>
   );

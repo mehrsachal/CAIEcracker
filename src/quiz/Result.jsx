@@ -10,13 +10,61 @@
 // Props: ghostLine ({ kind: 'ghost', text }) from the arena helper (E12, papers only), onShare, onNext.
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Btn, Nib } from '../ui.jsx';
+import { subjectMeta } from '../api.js';
+import { isAuto } from '../marking.js';
 import { aiAll, aiSubscribe } from './aiStore.js';
 import { pacingLine, pickLines } from './lines.js';
 import { track } from './track.js';
 import { ReviewSheet, partLabel } from '../screens/Player.jsx';
+import { predictedLine } from '../engine/result.jsx';
+import { badgeCaption, nextActionCfg } from '../engine/home.jsx';
+
+// The engine's lines (pp_complete_session → res.engine) in this screen's shapes. Slots already filled win.
+export function withEngine(res, cfg) {
+  const e = res?.engine;
+  if (!e) return res;
+  const out = { ...res };
+  const practise = (a) => ({ mode: 'weak', subject: a.subject_code, topicId: a.topic_id ?? null, components: a.component != null ? [a.component] : null,
+    dmin: 1, dmax: 5, limit: 5, title: a.label });
+  if (!out.lines) {
+    out.lines = (e.lines || []).filter((l) => !(e.first_quiz && l.kind === 'peer')).map((l) => {
+      if (l.kind === 'badge' && l.badge) return { kind: 'badge', text: `${l.badge.name} earned${l.badge.description ? `. ${l.badge.description}` : ''}` };
+      if (l.kind === 'peer') return { kind: 'peer', text: l.text, action: l.action ? { label: l.action.label, cfg: practise(l.action) } : undefined };
+      if (l.kind === 'next_badge' && l.badge) return { kind: 'next_badge', text: badgeCaption(l.badge) };
+      return null;
+    }).filter(Boolean);
+  }
+  if (!out.predicted) {
+    const p = predictedLine(e);
+    if (p) out.predicted = { line: p.title, target: p.text || null, subject_line: p.note || null };
+  }
+  if (!out.next_action) { const n = nextActionCfg(e, cfg?.subject); if (n) out.next_action = n; }
+  if (out.peak == null) out.peak = !!e.share_peak;
+  return out;
+}
+
+// What the share card needs from a finished set (social share sheet). Self-marked sets say so and carry no percentile.
+export function shareInput(data) {
+  const { res, attempts, questions, cfg } = data;
+  const byId = new Map(questions.map((q) => [q.past_question_id, q]));
+  const selfMarked = attempts.some((a) => { const q = byId.get(a.past_question_id); return q && !isAuto(q) && !a.ai_check_id; });
+  const subject = subjectMeta(cfg.subject).name;
+  const score = Number(res.marks_awarded); const max = Number(res.marks_max);
+  return cfg.mode === 'paper'
+    ? { template: 'paper', score, max, grade: res.engine?.predicted?.status === 'ok' ? res.engine.predicted.grade : null, subject, selfMarked }
+    : { template: 'result', score, max, subject, selfMarked };
+}
+
+// Ghost compare (friends' earlier runs of the same paper, arena helper) loads in its own chunk after the result shows.
+function GhostSlot({ paperCode }) {
+  const [C, setC] = useState(null);
+  useEffect(() => { let on = true; import('../screens/Ghost.jsx').then((m) => { if (on) setC(() => m.GhostCompare); }).catch(() => {}); return () => { on = false; }; }, []);
+  return C ? <C paperCode={paperCode} /> : null;
+}
 
 export function Results({ data, onDone, onRetry, onNext, onShare, ghostLine = null, me = null, onCredits }) {
-  const { res, attempts, questions, cfg } = data;
+  const { attempts, questions, cfg } = data;
+  const res = useMemo(() => withEngine(data.res, cfg), [data.res]);
   const [open, setOpen] = useState(null);
   const [checks, setChecks] = useState(() => aiAll());
   useEffect(() => { track('result_view', { mode: cfg.mode }); return aiSubscribe((c) => setChecks(c)); }, []);
@@ -78,13 +126,14 @@ export function Results({ data, onDone, onRetry, onNext, onShare, ghostLine = nu
           ))}
         </div>
       )}
+      {cfg.mode === 'paper' && cfg.paperCode && <GhostSlot paperCode={cfg.paperCode} />}
       {(res.rewards || []).map((r) => <div class="card line line-reward">{r.streak} day streak: {r.credits} free credit{r.credits === 1 ? '' : 's'} added.</div>)}
 
       <div class="result-actions">
         {next
           ? <Btn class="block" onClick={() => { track('result_action', { kind: 'next' }); (onNext || onRetry)?.(next.cfg); }}>{next.label}</Btn>
           : cfg.mode !== 'paper' && <Btn class="block" onClick={() => { track('result_action', { kind: 'more' }); onRetry?.(); }}>Do 5 more</Btn>}
-        {res.peak && onShare && <Btn kind="secondary" class="block" onClick={() => { track('share_open', {}); onShare(data); }}>Share</Btn>}
+        {res.peak && onShare && <Btn kind="secondary" class="block" onClick={() => { track('share_open', {}); onShare(shareInput(data)); }}>Share</Btn>}
         <Btn kind="quiet" class="block" onClick={onDone}>Done</Btn>
       </div>
 

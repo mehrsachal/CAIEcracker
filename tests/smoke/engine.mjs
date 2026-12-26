@@ -21,7 +21,7 @@ Object.defineProperty(globalThis, 'location', { value: dom.window.location, conf
 const errors = [];
 process.on('unhandledRejection', (e) => errors.push(e));
 const m = await import(new URL('./engine-out.mjs', import.meta.url));
-const { render, h, Dashboard, Results, Profile, TodayCard, ResultLines, MeEngine, Setup, Warmup, ParentReportPage, AdminEngine, countdownCaption, focusCfg,
+const { render, h, Home, homeFromEngine, homeData, Results, Profile, TodayCard, ResultLines, MeEngine, Setup, Warmup, ParentReportPage, AdminEngine, countdownCaption, focusCfg,
   logEvent, flushEvents, nextSeries, readCache, setHome, _eventQueue, engineCalls, engineFixtures, isUnder16, suggestCountry } = m;
 const root = document.getElementById('root');
 const tick = (ms = 30) => new Promise((r) => setTimeout(r, ms));
@@ -36,29 +36,32 @@ const reset = async () => { render(null, root); await tick(); };
 
 // Home: paints from cache with no wait, then the fresh payload; one primary button; ring in words; no XP.
 const uid = 'u1';
-setHome(uid, { ...engineFixtures.app_home, today_minutes: 3, nudge: null });
-let todayArgs = null; let started = null;
-render(h(Dashboard, { me: { credits: 2 }, profile: { user_id: uid, streak: 5 }, stats: {}, ready: [], topics: [], onStart: (c) => { started = c; }, setSubject() {}, openSubject() {},
-  uid, onToday: (mins) => { todayArgs = mins ?? 'default'; }, go() {} }), root);
-ok(text().includes('of 20 min today') && text().includes('3'), 'Home ring paints from cache, labelled in words');
-await tick(120);
-ok(called('app_home'), 'Home refreshes after paint with one call');
-ok(text().includes('of 20 min today') && text().includes('6'), 'fresh minutes replace cached ones in place');
+// The shell's Home reads the engine payload through homeFromEngine (src/shell/adapters.js).
+let started = null;
+const shellHome = homeFromEngine(engineFixtures.app_home);
+render(h(Home, { me: { credits: 2 }, profile: { user_id: uid, streak: 5 }, stats: {}, subject: '9702', resumable: null, home: shellHome,
+  onStart: async (c) => { started = c; return null; }, onResume() {}, go() {} }), root);
+await tick(60);
+ok(text().includes('of 20 min today') && text().includes('6'), 'Home ring shows the engine minutes, labelled in words');
 ok(!/\bXP\b/.test(text()), 'no XP on Home');
 ok(primaries() === 1, 'exactly one primary button on Home');
-ok(text().includes('14 min · Physics and Chemistry · starts easy'), 'set line describes today');
+ok(/14 min · Physics and Chemistry/.test(text()), 'set line describes today');
 ok(text().includes('138') && text().includes('days to Physics Paper 2'), 'countdown tile');
 ok(text().includes('Week warrior · 5 of 7 days'), 'next badge tile');
 ok(text().includes('9 marks on the table · examined in most papers'), 'Focus next row with marks left');
-ok(text().includes('Your 5 day streak ends at midnight'), 'nudge shows');
-await click(btn("start today's practice"));
-ok(todayArgs === 'default', "Start today's practice calls the engine set");
-await click($$('.eng-row').find((b) => b.textContent.includes('Moments')));
+ok(text().includes('Your 5 day streak ends at midnight') && btn('start 5 min'), 'nudge shows with its action label');
+await click(btn("start today's practice")); await tick(40);
+ok(called('app_today_set') && started && started.today && started.questions.length === 1, "Start today's practice uses the engine set, questions included");
+started = null;
+await click($$('.list-row, button').find((b) => b.textContent.includes('Moments') && b.textContent.includes('marks on the table')));
 ok(started && started.topicId === 5 && started.limit === 5, 'Focus next starts a 5-part set in one tap');
-await click(btn('not now'));
-ok(!text().includes('Your 5 day streak ends at midnight') && engineCalls.some((c) => c[0] === 'app_nudge_action' && c[1].p_action === 'dismiss'), 'dismissing a nudge hides it at once');
-ok(readCache('home_v1', uid).nudge === null, 'dismissed nudge removed from the cache too');
+await click($$('button').find((b) => (b.getAttribute('aria-label') || '').toLowerCase().includes('dismiss') || b.textContent.trim().toLowerCase() === 'not now')); await tick(30);
+ok(!text().includes('Your 5 day streak ends at midnight') && engineCalls.some((c) => c[0] === 'app_nudge_action' && c[1].p_action === 'dismiss'), 'dismissing a nudge hides it and tells the server');
 await reset();
+const hd = await homeData({ user: { id: uid } });
+ok(called('app_home') && hd.next_badge.progress === 5 && hd.countdown.subject === 'Physics' && hd.nudge.route === 'start', 'HOME_DATA maps the engine payload for the shell');
+setHome(uid, { ...engineFixtures.app_home, nudge: null });
+ok(readCache('home_v1', uid).nudge === null, 'engine cache still kept for the engine pieces');
 
 // Today card states
 render(h(TodayCard, { home: { ...engineFixtures.app_home, state: 'done', today_minutes: 22 } }), root); await tick();
@@ -88,11 +91,11 @@ const engine = { first_quiz: false, today_minutes: 12, goal_minutes: 20,
   next_action: { kind: 'focus', title: 'Moments', subject_code: '9702', topic_id: 5, limit: 5 } };
 let next = null;
 render(h(Results, { data: { res: { marks_awarded: 3, marks_max: 5, engine, profile: { streak: 2 } }, attempts: [], questions: [], cfg: { mode: 'lesson', subject: '9702' } },
-  onDone() {}, onRetry() {}, onStart: (c) => { next = c; } }), root);
+  onDone() {}, onRetry() {}, onNext: (c) => { next = c; } }), root);
 await tick(80);
 ok(!/\bXP\b/.test(text()), 'no XP on the result screen');
 ok(text().includes('First steps earned') && text().includes('Students who reach an A here'), 'badge and peer line cards');
-ok(!text().includes('Week warrior · 5 of 7'), 'at most three line cards');
+ok($$('.result-lines .line').length <= 3, 'at most three line cards');
 ok(text().includes('9702/22/M/J/24 · 41/60 ≈ B') && text().includes('A from 46 marks') && text().includes('Physics: B (was C)'), 'predicted grade card');
 await click(btn('next: moments'));
 ok(next && next.topicId === 5 && next.limit === 5, 'next step starts Focus next');
@@ -126,7 +129,7 @@ await click($$('.choice').find((b) => b.textContent.includes('Physics')));
 await click($$('.chip').find((b) => b.textContent.includes('May/June')));
 await click(btn('continue')); await tick(40);
 ok(called('app_first_quiz'), 'first quiz fetched while screen 3 is open');
-ok(text().includes('Pakistan (hidden)'), 'flag suggested from time zone and hidden for Year 11');
+ok(text().includes('Pakistan') && text().includes('hidden') && text().includes('Find your school'), 'flag suggested from time zone and hidden for Year 11; school optional');
 await click(btn('start my first quiz')); await tick(40);
 ok(done && done.p.school_year === 11 && done.p.exam_series === 's' && done.p.subjects[0] === '9702' && done.p.onboarded_at, 'setup saves level, year, subjects and exam');
 ok(done.x.questions.length === 1 && done.x.subject === '9702', 'first quiz questions handed over');

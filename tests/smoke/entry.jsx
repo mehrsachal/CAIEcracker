@@ -21,7 +21,7 @@ export { ComingSoon } from '../../src/screens/ComingSoon.jsx';
 export { SubjectSheet } from '../../src/screens/Learn.jsx';
 export { Blocks } from '../../src/ui.jsx';
 export { setSubjects, SUBJECT_META, accessCalls } from './mock-api.js';
-export { Onboarding } from '../../src/screens/Onboarding.jsx';
+export { Setup } from '../../src/engine/setup.jsx';
 export { loadResume, clearResume } from '../../src/screens/Player.jsx';
 export { applyMySubjects } from './mock-api.js';
 export { Legal } from '../../src/screens/Legal.jsx';

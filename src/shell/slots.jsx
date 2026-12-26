@@ -1,31 +1,40 @@
-// Slots other helpers fill. Each one is a single line: point it at your own file and export name.
-// Props and data shapes are described in src/screens/SHELL.md. Keep the shell's placeholders working
-// until your file exists, so the app never shows a blank tab.
+// Slots the feature screens fill. Props and data shapes are described in src/screens/SHELL.md.
+// Every screen here is lazy (its own chunk, with a skeleton and an error state).
 import { lazyScreen } from './lazy.jsx';
+import { eventSink, homeData, nudgeEvent, practiceData, todaySet } from './adapters.js';
+import { setEventSink } from './events.js';
 
-// ---- Tabs (social helper: src/screens/Friends*.jsx, Me*.jsx) ----
-export const FriendsScreen = lazyScreen(() => import('./placeholders.jsx'), 'FriendsPlaceholder', 'list');
-export const MeScreen = lazyScreen(() => import('./placeholders.jsx'), 'MePlaceholder', 'list');
+// ---- Tabs: Friends (social, with the arena's Compete inside), Me (social, engine and schools pieces) ----
+export const FriendsScreen = lazyScreen(() => import('../screens/FriendsTab.jsx'), 'FriendsTab', 'list');
+export const MeScreen = lazyScreen(() => import('../screens/MeTab.jsx'), 'MeTab', 'list');
 
-// ---- Full-screen live arena, route #/arena (arena helper). Realtime connects only inside this screen. ----
-export const ArenaScreen = lazyScreen(() => import('./placeholders.jsx'), 'ArenaPlaceholder', 'list');
+// ---- Full-screen live arena, route #/arena. Realtime connects only inside this screen. ----
+export const ArenaScreen = lazyScreen(() => import('../screens/FriendsTab.jsx'), 'ArenaTab', 'list');
+// Duels by link (#/duel/CODE) and a duel in play (#/duelplay/ID), full screen like the arena.
+export const DuelScreen = lazyScreen(() => import('../screens/FriendsTab.jsx'), 'DuelTab', 'list');
 
 // ---- Screens the shell already has (lazy, with skeleton and error state) ----
 export const ProgressScreen = lazyScreen(() => import('../screens/Progress.jsx'), 'Progress', 'list');
 export const PapersView = lazyScreen(() => import('../screens/Papers.jsx'), 'Papers', 'list');
+// 60 second warm-up decks (engine), #/warmup.
+export const WarmupScreen = lazyScreen(() => import('../engine/warmup.jsx'), 'Warmup', 'list');
 
-// ---- Home (engine helper) ----
-// HOME_DATA: null, or (ctx) => Promise<home_v1 payload>. Called once after Home paints, on idle, never before.
-// ctx = { user, profile, subject }. The result is cached on the device and shown first next time.
-export const HOME_DATA = null;
-// TODAY_SET: null, or (home, ctx) => cfg for onStart (see SHELL.md). null uses the shell's simple set.
-export const TODAY_SET = null;
+// ---- Home (engine) ----
+// HOME_DATA: called once after Home paints, on idle, never before; cached on the device.
+export const HOME_DATA = homeData;
+// TODAY_SET: the engine builds today's set and sends its questions with it.
+export const TODAY_SET = todaySet;
+// Nudge tap and dismiss counters (server side rest of 7 days per kind).
+export const NUDGE_EVENT = nudgeEvent;
 // Study plan sheet body, opened from the countdown tile. Props: { home, go, onClose, onStart }.
-export const StudyPlanBody = lazyScreen(() => import('./placeholders.jsx'), 'StudyPlanPlaceholder', 'list');
+export const StudyPlanBody = lazyScreen(() => import('../engine/me.jsx'), 'StudyPlanBody', 'list');
 
-// ---- Practice (engine helper for data, schools helper for drills) ----
-// PRACTICE_DATA: null, or (subject, ctx) => Promise<practice_v1 payload>. Called after Practice paints.
-export const PRACTICE_DATA = null;
-// DRILLS: null hides the Drills segment. Otherwise { has: (subject) => boolean, View: lazy component }.
-// View props: { subject, onStartDrill, go }.
-export const DRILLS = null;
+// ---- Practice (engine grid data, schools' practical drills plus engine warm-ups) ----
+export const PRACTICE_DATA = practiceData;
+export const DRILLS = {
+  has: () => true,
+  View: lazyScreen(() => import('../screens/DrillsTab.jsx'), 'DrillsTab', 'grid'),
+};
+
+// ---- Events: the shell's queue sends through the engine's batcher ----
+setEventSink(eventSink);

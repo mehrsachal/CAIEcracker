@@ -1,5 +1,6 @@
 export { render, h } from 'preact';
-export { Dashboard } from '../../src/screens/Dashboard.jsx';
+export { Home } from '../../src/screens/Home.jsx';
+export { homeFromEngine, homeData } from '../../src/shell/adapters.js';
 export { Results } from '../../src/screens/Player.jsx';
 export { Profile } from '../../src/screens/Profile.jsx';
 export { TodayCard, NudgeCard, CountdownTile, NextBadgeTile, FocusNext, countdownCaption, focusCfg } from '../../src/engine/home.jsx';

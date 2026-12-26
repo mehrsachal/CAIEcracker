@@ -5,7 +5,7 @@ import { SUBJECTS, localDate, subjectMeta } from '../api.js';
 import { Btn, ListRow, Nib, NudgeCard, Ring, Sheet, SubjectTile } from '../kit.jsx';
 import { Icon } from '../icons.jsx';
 import { track } from '../shell/events.js';
-import { StudyPlanBody, TODAY_SET } from '../shell/slots.jsx';
+import { NUDGE_EVENT, StudyPlanBody, TODAY_SET } from '../shell/slots.jsx';
 
 function greeting() {
   const h = new Date().getHours();
@@ -28,6 +28,7 @@ function normFocus(r) {
     topic_id: r.topic_id ?? r.id ?? null, unit_id: r.unit_id ?? null, subject_code: r.subject_code,
     title: r.title || r.topic_title || 'Topic', open_mistakes: Number(r.open_mistakes || 0),
     marks_left: r.marks_left != null ? Number(r.marks_left) : (max ? Math.max(0, max - marks) : null), freq_label: r.freq_label || null,
+    component: r.component ?? null,
   };
 }
 // Accepts the spec shape {date, subject, paper, days} and the engine's {status, days, date, ...}.
@@ -175,7 +176,7 @@ export function Home({ me, profile, stats, subject, resumable, home, onStart, on
               {focus.map((t) => (
                 <ListRow lead={<SubjectTile subject={subjectMeta(t.subject_code)} />} title={t.title}
                   sub={[t.marks_left != null ? `${t.marks_left} marks on the table` : null, t.open_mistakes ? `${t.open_mistakes} to fix` : null, t.freq_label].filter(Boolean).join(' · ')}
-                  onClick={() => { track('focus_tap', { topic: t.topic_id }); onStart({ mode: 'weak', subject: t.subject_code, topicId: t.topic_id, unitId: t.unit_id, dmin: 1, dmax: 5, limit: 5, title: t.title, qmode: t.open_mistakes ? 'mistakes' : 'new' }); }} />
+                  onClick={() => { track('focus_tap', { topic: t.topic_id }); onStart({ mode: 'weak', subject: t.subject_code, topicId: t.topic_id, unitId: t.unit_id, components: t.component != null ? [t.component] : null, dmin: 1, dmax: 5, limit: 5, title: t.title, qmode: t.open_mistakes ? 'mistakes' : 'new' }); }} />
               ))}
             </section>
           </div>
@@ -185,8 +186,8 @@ export function Home({ me, profile, stats, subject, resumable, home, onStart, on
       <div class="home-side">
         {nudge && (
           <NudgeCard text={nudge.text} action={nudge.action} tone={nudge.tone || 'brand'}
-            onAction={() => { track('nudge_tap', { id: nudge.id, kind: nudge.kind }); if (nudge.route === 'start') startSet('short'); else if (nudge.route) go(nudge.route); }}
-            onDismiss={() => { track('nudge_dismiss', { id: nudge.id, kind: nudge.kind }); restNudge(nudge.kind); setNudgeGone(true); }} />
+            onAction={() => { track('nudge_tap', { id: nudge.id, kind: nudge.kind }); NUDGE_EVENT?.('tap', nudge); setNudgeGone(true); if (nudge.route === 'start') startSet('short'); else if (nudge.cfg) onStart(nudge.cfg); else if (nudge.route) go(nudge.route); }}
+            onDismiss={() => { track('nudge_dismiss', { id: nudge.id, kind: nudge.kind }); NUDGE_EVENT?.('dismiss', nudge); restNudge(nudge.kind); setNudgeGone(true); }} />
         )}
         <div class="half-tiles">{countdownTile}{badgeTile}</div>
         {home?.radar && <p class="muted small radar">{home.radar}</p>}
