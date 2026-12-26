@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Bar, Btn, ErrorBox, Sheet, Spinner } from '../ui.jsx';
 import { SUBJECTS, subjectMeta } from '../api.js';
-import { arenaCounts, bossAnswer, bossStart, claimChallenge, loadBoss, loadChallenges, myDuels } from '../api/arena.js';
+import { arenaCounts, bossAnswer, bossStart, claimChallenge, duelInvites, loadBoss, loadChallenges, myDuels } from '../api/arena.js';
 import { BotTag, DuelQuestion, errText } from './arena-ui.jsx';
 import { DuelCreateSheet } from './Duel.jsx';
 
@@ -12,6 +12,7 @@ export function Compete({ subject, go }) {
   const [duels, setDuels] = useState(null);
   const [boss, setBoss] = useState(null);
   const [challenges, setChallenges] = useState(null);
+  const [invites, setInvites] = useState([]);
   const [error, setError] = useState(null);
   const [pickSubject, setPickSubject] = useState(subject || SUBJECTS[0]?.code);
   const [duelSheet, setDuelSheet] = useState(false);
@@ -23,6 +24,7 @@ export function Compete({ subject, go }) {
     myDuels(10).then(setDuels).catch((e) => setError(e));
     loadBoss().then(setBoss).catch(() => setBoss([]));
     loadChallenges().then(setChallenges).catch(() => setChallenges([]));
+    duelInvites().then(setInvites).catch(() => setInvites([]));
   };
   useEffect(load, []);
 
@@ -41,9 +43,22 @@ export function Compete({ subject, go }) {
         <Btn class="block" disabled={counts?.enabled === false || !pickSubject} onClick={() => go(`arena?s=${pickSubject}`)}>Enter arena</Btn>
       </section>
 
+      {invites.length > 0 && (
+        <section class="card">
+          <h3>Duels waiting for you</h3>
+          {invites.map((v) => (
+            <div class="row-line">
+              <div><b>{v.rematch ? `${v.from} wants a rematch` : `${v.from} challenged you`}</b><br />
+                <small class="muted">{subjectMeta(v.subject_code).short} · {v.n} questions{v.max_players > 2 ? ` · ${v.players} of ${v.max_players} players` : ''}</small></div>
+              <Btn kind="secondary" onClick={() => go(`duel/${v.code}`)}>Play</Btn>
+            </div>
+          ))}
+        </section>
+      )}
+
       <section class="card tap" onClick={() => setDuelSheet(true)} role="button">
-        <b>Duel a friend</b>
-        <p class="muted small">Same 10 questions, play any time</p>
+        <b>Duel friends</b>
+        <p class="muted small">Same 10 questions, play any time, 2 to 4 players</p>
       </section>
       <DuelCreateSheet open={duelSheet} onClose={() => { setDuelSheet(false); myDuels(10).then(setDuels).catch(() => {}); }} subject={pickSubject} />
 
@@ -71,8 +86,12 @@ function DuelRow({ d, go }) {
   const o = d.opponent;
   const s = subjectMeta(d.subject_code).short;
   let line;
+  const group = d.max_players > 2;
   if (d.status === 'expired') line = 'No one took this duel';
-  else if (d.status === 'finished') {
+  else if (group) {
+    line = d.status === 'finished' ? (d.result === 'win' ? `Won a ${d.max_players}-player duel` : d.result === 'draw' ? `Tied for 1st of ${d.max_players}` : `${d.max_players}-player duel finished`)
+      : !d.done ? `Your turn · ${d.players} of ${d.max_players} players` : `Waiting · ${d.players} of ${d.max_players} players`;
+  } else if (d.status === 'finished') {
     const sc = `${d.score ?? 0}–${o?.score ?? 0}`;
     line = d.result === 'win' ? `Won ${sc} vs ${o?.name}` : d.result === 'draw' ? `Draw ${sc} vs ${o?.name}` : `Lost ${sc} vs ${o?.name}`;
   } else if (!o) line = 'Waiting for a friend to join';
@@ -83,7 +102,7 @@ function DuelRow({ d, go }) {
     <div class="list-row">
       <div class="grow">
         <b>{line}</b> {o?.is_bot && <BotTag />}
-        <p class="muted small">{s} · {d.kind === 'live' ? 'Arena' : 'Duel by link'}{d.credited > 0 ? ` · +${d.credited} credit` : ''}</p>
+        <p class="muted small">{s} · {d.kind === 'live' ? 'Arena' : group ? 'Group duel' : 'Duel by link'}{d.credited > 0 ? ` · +${d.credited} credit` : ''}</p>
       </div>
       {d.kind === 'link' && d.status !== 'expired' && <Btn kind="secondary" onClick={open}>{!d.done ? 'Play' : 'Open'}</Btn>}
     </div>

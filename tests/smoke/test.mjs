@@ -655,10 +655,10 @@ ok(root.textContent.includes('2 Kinematics') && root.textContent.includes('AI he
   rpcMocks.app_duel_link_create = ({ p_subject }) => ({ duel_id: 1, code: 'ABCD12', n: 10, subject: p_subject });
   render(h(ProfileView, { username: 'ali_r', go() {} }), root); await tick(60);
   await click(btn('challenge')); await tick(60);
-  const sheetChips = [...document.querySelectorAll('.sheet .chip')].map((b) => b.textContent);
+  const sheetChips = [...document.querySelectorAll('.sheet .chip:not(.seat)')].map((b) => b.textContent);
   ok(document.body.textContent.includes('Challenge Ali') && sheetChips.join('|') === 'Chemistry', `challenge sheet offers the subjects you both study (got ${sheetChips})`);
-  await click([...document.querySelectorAll('.sheet button')].find((b) => b.textContent.includes('Make a duel link'))); await tick(40);
-  ok(rpcCalls.some((c) => c[0] === 'app_duel_link_create' && c[1].p_subject === '9701'), 'duel link made for the shared subject');
+  await click([...document.querySelectorAll('.sheet button')].find((b) => b.textContent.includes('Send to Ali'))); await tick(40);
+  ok(rpcCalls.some((c) => c[0] === 'app_duel_link_create' && c[1].p_subject === '9701' && c[1].p_invite?.length === 1), 'challenge sent to the friend for the shared subject');
   document.querySelectorAll('.sheet-backdrop').forEach((el) => el.click()); await tick();
   render(null, root); await tick();
   render(h(ProfileView, { username: 'sara_k', go() {} }), root); await tick(60);

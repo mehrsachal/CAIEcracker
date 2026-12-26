@@ -113,7 +113,7 @@ export function ProfileView({ username, go }) {
       {!p.visible ? <div class="s-card center"><p>This profile is private.</p>{actions}</div> : <ProfileCard p={p} actions={actions} />}
       <PersonMenu open={menu} who={{ user_id: p.user_id, username: p.username, name: p.name || p.username }} isFriend={rel === 'friend'} context="profile"
         onClose={() => setMenu(false)} onChanged={load} />
-      {duel && <duel.Sheet open={duel.open} subjects={duel.subjects} friend={p.name || p.username} onClose={() => setDuel({ ...duel, open: false })} />}
+      {duel && <duel.Sheet open={duel.open} subjects={duel.subjects} friend={p.name || p.username} friendId={p.user_id} onClose={() => setDuel({ ...duel, open: false })} />}
     </div>
   );
 }

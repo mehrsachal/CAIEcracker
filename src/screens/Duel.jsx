@@ -34,11 +34,12 @@ export function DuelLinkPage({ code, onExit }) {
       <h1>{info.from} challenged you</h1>
       <p class="muted">{s.short} · {info.n} multiple choice questions · {info.per_q_s} seconds each</p>
       {info.status !== 'active' && <p>This duel has ended. Start your own from Compete.</p>}
-      {info.full && <p>This duel already has two players.</p>}
+      {info.max_players > 2 && !info.full && <p class="small muted">{info.players} of {info.max_players} players have joined.</p>}
+      {info.full && <p>This duel is full.</p>}
       {!info.open_for_me && <p>This subject is not open for your account yet.</p>}
       {info.status === 'active' && !info.full && info.open_for_me && (
         <>
-          <p class="small muted">You see who won once you have both finished.</p>
+          <p class="small muted">You see who won once everyone has finished.</p>
           <Btn class="block" onClick={join} disabled={busy}>Play the duel</Btn>
         </>
       )}
@@ -90,13 +91,14 @@ export function DuelPlay({ duelId, onExit }) {
   if (!cur) return <Spinner label="Getting your questions…" />;
   if (cur.done) {
     if (!st) return <Spinner />;
-    if (st.status !== 'active') return <MatchResult st={st} onLobby={null} onAgain={onExit} againLabel="Done" />;
-    const opp = st.players.find((p) => !p.me);
+    if (st.status !== 'active') return <MatchResult st={st} onLobby={null} onAgain={onExit} againLabel="Done" onRematch={(id) => { location.hash = `#/duelplay/${id}`; }} />;
+    const waiting = st.players.filter((p) => !p.me && !p.done).map((p) => p.name);
+    const others = st.players.filter((p) => !p.me).length;
     return (
       <div class="screen arena center">
         <Nib mood="happy" class="center" />
         <h2>Your turn is done</h2>
-        <p class="muted">{opp ? `Waiting for ${opp.name} to finish.` : 'Waiting for your friend to play.'} You will see who won, and the answers, once you have both finished.</p>
+        <p class="muted">{waiting.length ? `Waiting for ${waiting.join(', ')} to finish.` : others ? 'Waiting for the last seats to fill.' : 'Waiting for your friend to play.'} You will see who won, and the answers, once everyone has finished.</p>
         {st.link_code && <LinkCard link={{ code: st.link_code, n: st.n }} />}
         <Btn class="block" onClick={onExit}>Done</Btn>
       </div>
@@ -121,32 +123,39 @@ export function DuelPlay({ duelId, onExit }) {
 
 // "Duel a friend": pick a subject, get a link to send. From a friend's profile, `friend` names them and
 // `subjects` (codes) are the ones you both study; without it every subject of yours is offered.
-export function DuelCreateSheet({ open, onClose, subject: startSubject, subjects: only = null, friend = null }) {
+export function DuelCreateSheet({ open, onClose, subject: startSubject, subjects: only = null, friend = null, friendId = null }) {
   const offered = only && only.length ? SUBJECTS.filter((s) => only.includes(s.code)).concat(only.filter((c) => !SUBJECTS.some((s) => s.code === c)).map((c) => ({ code: c, short: subjectMeta(c).short || c }))) : SUBJECTS;
   const [subject, setSubject] = useState(startSubject || offered[0]?.code);
+  const [seats, setSeats] = useState(2);
   const [link, setLink] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (!open) { setLink(null); setError(null); } }, [open]);
+  useEffect(() => { if (!open) { setLink(null); setError(null); setSeats(2); } }, [open]);
   useEffect(() => { if (!offered.some((s) => s.code === subject)) setSubject(offered[0]?.code); }, [only && only.join(',')]);
   const create = async () => {
     setBusy(true); setError(null);
-    try { setLink(await duelLinkCreate(subject, null)); } catch (e) { setError(new Error(errText(e))); }
+    try { setLink(await duelLinkCreate(subject, null, seats, friendId ? [friendId] : null)); } catch (e) { setError(new Error(errText(e))); }
     setBusy(false);
   };
+  const extra = seats - (friendId ? 2 : 1);
   return (
-    <Sheet open={open} onClose={onClose} title={friend ? `Challenge ${friend}` : 'Duel a friend'}>
-      <p class="muted small">Same 10 questions, play any time. You see who won once you have both finished.</p>
+    <Sheet open={open} onClose={onClose} title={friend ? `Challenge ${friend}` : 'Duel friends'}>
+      <p class="muted small">Same 10 questions, play any time. You see who won once everyone has finished.</p>
       {friend && only && only.length > 0 && !link && <p class="muted small">Subjects you both study:</p>}
       {!link && (
         <>
           <div class="chips">{offered.map((s) => <button class={`chip ${s.code === subject ? 'on' : ''}`} onClick={() => setSubject(s.code)}>{s.short}</button>)}</div>
+          <p class="muted small">Players</p>
+          <div class="chips" role="radiogroup" aria-label="Players">{[2, 3, 4].map((n) => <button role="radio" aria-checked={n === seats} class={`chip seat ${n === seats ? 'on' : ''}`} onClick={() => setSeats(n)}>{n}</button>)}</div>
           <ErrorBox error={error} />
-          <Btn class="block" onClick={create} disabled={busy || !subject}>Make a duel link</Btn>
+          <Btn class="block" onClick={create} disabled={busy || !subject}>{friendId ? `Send to ${friend}` : 'Make a duel link'}</Btn>
         </>
       )}
-      {link && <LinkCard link={link} />}
-      {link && friend && <p class="muted small">Send the link to {friend}. It works for one friend.</p>}
+      {link && friendId && <p class="small"><b>{friend} can find it on Compete.</b></p>}
+      {link && (!friendId || extra > 0) && <LinkCard link={link} />}
+      {link && (friendId ? extra > 0 && <p class="muted small">Send the link to {extra} more friend{extra === 1 ? '' : 's'} to fill the seats.</p>
+                         : <p class="muted small">The link works for {seats - 1} friend{seats === 2 ? '' : 's'}.</p>)}
     </Sheet>
   );
 }
+

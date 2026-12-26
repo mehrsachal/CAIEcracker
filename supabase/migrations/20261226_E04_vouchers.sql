@@ -3,7 +3,7 @@
 -- start and end dates, new accounts only. Students need a confirmed email to redeem.
 -- Credit vouchers add credits at once through pp__credit (kind 'voucher').
 -- Percent vouchers are held on the student's account until checkout; the billing function applies the
--- discount to a Stripe checkout and the webhook marks it used. (Safepay discounts: a follow-up.)
+-- discount to a Stripe checkout and the webhook marks it used. (Safepay packs: M01.)
 
 create table if not exists public.pp_vouchers (
   id bigint generated always as identity primary key,

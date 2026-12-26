@@ -15,12 +15,12 @@ await esbuild.build({
   } }],
 });
 const dom = new JSDOM('<!doctype html><div id="root"></div>', { url: 'https://x.test/', pretendToBeVisual: true });
-for (const k of ['window', 'document', 'HTMLElement', 'Node', 'Event', 'MouseEvent', 'InputEvent', 'localStorage', 'requestAnimationFrame', 'cancelAnimationFrame', 'getComputedStyle', 'Image']) Object.defineProperty(globalThis, k, { value: dom.window[k], configurable: true, writable: true });
+for (const k of ['window', 'document', 'HTMLElement', 'Node', 'Event', 'MouseEvent', 'InputEvent', 'localStorage', 'requestAnimationFrame', 'cancelAnimationFrame', 'getComputedStyle', 'Image', 'location', 'navigator']) Object.defineProperty(globalThis, k, { value: dom.window[k], configurable: true, writable: true });
 globalThis.window.confirm = () => true;
 const errors = [];
 process.on('unhandledRejection', (e) => errors.push(e));
 const m = await import(new URL('./arena.out.mjs', import.meta.url));
-const { Compete, Arena, DuelLinkPage, AdminArena, GhostCompare, ghostLines, render, h, rpcMocks, rpcCalls, sb } = m;
+const { Compete, Arena, DuelLinkPage, DuelCreateSheet, MatchResult, AdminArena, GhostCompare, ghostLines, render, h, rpcMocks, rpcCalls, sb } = m;
 const root = document.getElementById('root');
 const tick = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -128,6 +128,31 @@ await click(btn('Play the duel'), 80);
 ok(text().includes('Question 5'), 'joining serves the first question');
 await click($$('.option')[1], 80);
 ok(text().includes('Your turn is done') && !text().includes('The answer was'), 'duel by link shows no answers until both finish');
+render(null, root); await tick();
+
+// ---------- Group duels, friend challenge, rematch (release 9) ----------
+rpcMocks.app_duel_link_create = () => ({ duel_id: 'G', code: 'GRP23456', n: 10, max_players: 3, invited: 1 });
+render(h(DuelCreateSheet, { open: true, onClose() {}, friend: 'Sara', friendId: 'u-2', subjects: ['9702'] }), root); await tick(40);
+const sheetBtn = (t) => Array.from(dom.window.document.querySelectorAll('.sheet button')).find((b) => b.textContent === t);
+await click(sheetBtn('3'));
+await click(sheetBtn('Send to Sara'), 60);
+const mk = called('app_duel_link_create').slice(-1)[0][1];
+ok(mk.p_max === 3 && mk.p_invite.length === 1 && mk.p_invite[0] === 'u-2', 'a challenge from a profile invites that friend, with the seats picked');
+ok(dom.window.document.body.textContent.includes('Sara can find it on Compete') && dom.window.document.body.textContent.includes('1 more friend'), 'the sheet says where the friend sees it and that one seat is left for the link');
+render(null, root); await tick();
+const grp = { id: 'G', kind: 'link', status: 'finished', counts: true, n: 10, subject_code: '9702', players: [
+  { player_id: 1, me: true, name: 'Ali', score: 6, result: 'loss' }, { player_id: 2, me: false, name: 'Sara', score: 8, result: 'win' }, { player_id: 3, me: false, name: 'Omar', score: 4, result: 'loss' }] };
+rpcMocks.app_duel_rematch_info = () => ({ state: 'offered', from: 'Sara' });
+rpcMocks.app_duel_rematch = () => ({ duel_id: 'R', code: 'REM23456', made: false });
+let opened = null;
+render(h(MatchResult, { st: grp, onAgain() {}, onRematch: (id) => { opened = id; } }), root); await tick(60);
+ok(text().includes('You came 2nd of 3') && $$('.group-rank li').length === 3, 'a group duel ranks everyone');
+ok(text().includes('Sara wants a rematch'), 'the rematch someone asked for shows on the results');
+await click(btn('Play the rematch'), 60);
+ok(opened === 'R', 'taking the rematch opens the new duel');
+render(null, root); await tick();
+render(h(MatchResult, { st: { ...grp, players: [grp.players[0], { ...grp.players[1], is_bot: true }], counts: false }, onAgain() {}, onRematch() {} }), root); await tick(40);
+ok(!text().includes('rematch'), 'no rematch against a practice bot');
 render(null, root); await tick();
 
 // ---------- Admin: bots and demo preview ----------

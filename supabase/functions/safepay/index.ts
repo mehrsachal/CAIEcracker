@@ -86,9 +86,13 @@ Deno.serve(async (req) => {
       const { data: adm } = await db.from('pp_admins').select('user_id').eq('user_id', user.id).maybeSingle();
       if (!adm) return fail(req, 403, 'sandbox_admin_only', 'Paying in rupees is being tested and opens soon.');
     }
+    // A percent voucher the student redeemed comes off here; the database works out the price, not the browser.
+    const qt = await db.rpc('srv_safepay_quote', { p_user: user.id, p_plan: plan.id });
+    const amountPaisa = Number((qt.data as any)?.amount_paisa);
+    if (qt.error || !Number.isInteger(amountPaisa) || amountPaisa <= 0) return fail(req, 500, 'order_failed', 'Could not start the payment.');
     const init = await fetch(`${HOSTS[e].api}/order/v1/init`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ client: apiKey, amount: plan.price_cents / 100, currency: String(plan.currency || 'pkr').toUpperCase(), environment: e }),
+      body: JSON.stringify({ client: apiKey, amount: amountPaisa / 100, currency: String(plan.currency || 'pkr').toUpperCase(), environment: e }),
     });
     const d: any = await init.json().catch(() => ({}));
     const tracker = String(d?.data?.token || '');
@@ -96,7 +100,7 @@ Deno.serve(async (req) => {
       console.error('safepay init failed', init.status, JSON.stringify(d).slice(0, 300));
       return fail(req, 502, 'safepay_failed', 'Safepay could not start the payment. Try again in a moment.');
     }
-    const ord = await db.rpc('srv_safepay_order', { p_tracker: tracker, p_user: user.id, p_plan: plan.id });
+    const ord = await db.rpc('srv_safepay_order', { p_tracker: tracker, p_user: user.id, p_plan: plan.id, p_amount: amountPaisa });
     if (ord.error) return fail(req, 500, 'order_failed', 'Could not start the payment.');
     const back = `${FN_URL}?cb=1&tracker=${encodeURIComponent(tracker)}`;
     const q = new URLSearchParams({
