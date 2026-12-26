@@ -54,8 +54,10 @@ let popWatch = false;
 function watchPops() {
   if (popWatch) return;
   popWatch = true;
-  window.addEventListener('popstate', (e) => { if (ownBacks > 0) { ownBacks -= 1; e.ccOwn = true; } });
+  // Capture phase, added when this module loads, so it marks the event before any screen's own popstate handler sees it.
+  window.addEventListener('popstate', (e) => { if (ownBacks > 0) { ownBacks -= 1; e.ccOwn = true; } }, { capture: true });
 }
+if (typeof window !== 'undefined') watchPops();
 // Renders its children into a <div> at the end of <body> (what preact/compat's createPortal did, without
 // pulling the whole compat layer into the main bundle; the app uses no context, so a separate root is fine).
 function BodyPortal({ children }) {

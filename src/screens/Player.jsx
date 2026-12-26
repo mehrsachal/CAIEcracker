@@ -460,7 +460,8 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resu
   // Back (Android back, swipe back) opens the leave sheet instead of leaving the app.
   useEffect(() => {
     try { history.pushState({ ccQuiz: 1 }, ''); } catch (_) { /* ignore */ }
-    const onPop = () => { try { history.pushState({ ccQuiz: 1 }, ''); } catch (_) { /* ignore */ } setLeave(true); };
+    // A sheet closing itself calls history.back(); that is not the phone's Back button (kit.jsx marks it ccOwn).
+    const onPop = (e) => { if (e?.ccOwn) return; try { history.pushState({ ccQuiz: 1 }, ''); } catch (_) { /* ignore */ } setLeave(true); };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);

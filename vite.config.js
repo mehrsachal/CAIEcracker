@@ -18,7 +18,7 @@ function inlineMainCss() {
       src = src.replace(/<link rel="stylesheet"[^>]*href="\.\/(assets\/index-[^"]+\.css)"[^>]*>/, (tag, file) => {
         const css = bundle[file];
         if (!css || css.type !== 'asset') return tag;
-        delete bundle[file];
+        // The file stays published as well, and lazy chunks no longer list it (see modulePreload below).
         return `<style>${String(css.source).replace(/<\/style/gi, '<\\/style')}</style>`;
       });
       // The boot script goes inline too (one round trip less before first paint), and the CSP hashes are written
@@ -37,6 +37,10 @@ function inlineMainCss() {
 export default defineConfig({
   base: './',
   esbuild: { jsx: 'automatic', jsxImportSource: 'preact' },
-  build: { outDir: 'dist', chunkSizeWarningLimit: 1500 },
+  build: {
+    outDir: 'dist', chunkSizeWarningLimit: 1500,
+    // The main stylesheet is already inside index.html, so no lazy screen should wait to preload it again.
+    modulePreload: { resolveDependencies: (_file, deps) => deps.filter((d) => !/(^|\/)assets\/index-[^/]+\.css$|^\.?\/?index-[^/]+\.css$/.test(d)) },
+  },
   plugins: [inlineMainCss()],
 });
