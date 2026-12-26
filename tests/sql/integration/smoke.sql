@@ -7,8 +7,8 @@ grant all on r to authenticated;
 
 insert into auth.users(id, email) values ('aaaaaaaa-0000-0000-0000-0000000000a1', 'a@test.invalid'), ('aaaaaaaa-0000-0000-0000-0000000000b2', 'b@test.invalid');
 select pp__setup_user(id, split_part(email, '@', 1)) from auth.users where email like '%@test.invalid';
-update pp_profiles set school_year = 12, level = 'A', subjects = '{9702}', onboarded_at = now() where user_id = 'aaaaaaaa-0000-0000-0000-0000000000a1';
-update pp_profiles set school_year = 12, level = 'O', subjects = '{9702}', onboarded_at = now() where user_id = 'aaaaaaaa-0000-0000-0000-0000000000b2';
+update pp_profiles set school_year = 12, level = 'A', age_range = '16_17', subjects = '{9702}', onboarded_at = now() where user_id = 'aaaaaaaa-0000-0000-0000-0000000000a1';
+update pp_profiles set school_year = 12, level = 'O', age_range = '16_17', subjects = '{9702}', onboarded_at = now() where user_id = 'aaaaaaaa-0000-0000-0000-0000000000b2';
 insert into qb_subjects(code, name, access) values ('9702', 'Physics', 'all') on conflict (code) do nothing;
 insert into qb_topics(id, subject_code, code, parent_id, title, sort) values
  (9001,'9702','1',null,'Physical quantities',1),(9002,'9702','1.1',9001,'SI units',1),(9003,'9702','1.2',9001,'Errors',2);
@@ -74,11 +74,11 @@ insert into auth.users(id, email) values
   ('cccccccc-0000-0000-0000-0000000000a7', 'a7@h1.invalid');
 select pp__setup_user(id, split_part(email, '@', 1)) from auth.users where email like '%@h1.invalid';
 select pg_temp.ok((select not is_searchable from pp_profiles where user_id = 'cccccccc-0000-0000-0000-0000000000c3'), 'B2-H1 a new profile (no school year yet) starts hidden from username search');
-update pp_profiles set school_year = 12, level = 'A' where user_id in ('cccccccc-0000-0000-0000-0000000000e5', 'cccccccc-0000-0000-0000-0000000000a7');
+update pp_profiles set school_year = 12, level = 'A', age_range = '16_17' where user_id in ('cccccccc-0000-0000-0000-0000000000e5', 'cccccccc-0000-0000-0000-0000000000a7');
 select pg_temp.ok((select is_searchable from pp_profiles where user_id = 'cccccccc-0000-0000-0000-0000000000e5'), 'B2-H1 moving to Year 12 A Level turns search on (16+ default)');
 update pp_profiles set school_year = 10, level = 'O' where user_id in ('cccccccc-0000-0000-0000-0000000000c3', 'cccccccc-0000-0000-0000-0000000000d4', 'cccccccc-0000-0000-0000-0000000000f6');
 select pg_temp.ok((select not is_searchable from pp_profiles where user_id = 'cccccccc-0000-0000-0000-0000000000c3'), 'B2-H1 under-16 stays hidden from search by default');
-update pp_profiles set school_year = 12, level = 'A' where user_id = 'cccccccc-0000-0000-0000-0000000000d4';
+update pp_profiles set school_year = 12, level = 'A', age_range = '16_17' where user_id = 'cccccccc-0000-0000-0000-0000000000d4';
 update pp_profiles set school_year = 10, level = 'O' where user_id = 'cccccccc-0000-0000-0000-0000000000d4';
 select pg_temp.ok((select not is_searchable from pp_profiles where user_id = 'cccccccc-0000-0000-0000-0000000000d4'), 'B2-H1 moving back under 16 turns search off again');
 -- the under-16s turn search on themselves, so the tests below check the extra rules, not the switch
@@ -456,7 +456,7 @@ select pg_temp.ok(not exists (select 1 from pp_sms_log where phone_hash like '%3
 insert into auth.users(id, email, email_confirmed_at, created_at) values ('dddddddd-0000-0000-0000-0000000000d1', 's1@test.invalid', now() - interval '5 days', now() - interval '5 days')
   on conflict do nothing;
 select pp__setup_user('dddddddd-0000-0000-0000-0000000000d1', 's1');
-update pp_profiles set school_year = 13, level = 'A', invite_code = 'SHARE42' where user_id = 'dddddddd-0000-0000-0000-0000000000d1';
+update pp_profiles set school_year = 13, level = 'A', age_range = '18_plus', invite_code = 'SHARE42' where user_id = 'dddddddd-0000-0000-0000-0000000000d1';
 select pg_temp.ok(not pp__is_minor('dddddddd-0000-0000-0000-0000000000d1'), 'Q01 test student is 16+');
 update pp_settings set value = 'true' where key = 'ai_enabled';
 select pg_temp.ok(pp__share_url_key('instagram', 'https://www.instagram.com/reel/AbC123xyz/?igsh=track') = 'AbC123xyz', 'Q01 an Instagram reel link is reduced to the post, keeping its case');
@@ -503,3 +503,80 @@ select pg_temp.ok((select status from pp_share_posts where id = ((select v from 
 select pg_temp.ok((srv_share_expire()->'delete_paths') = '[]'::jsonb, 'Q01 nothing younger than 30 days is deleted');
 update pp_share_posts set created_at = now() - interval '31 days' where id = ((select v from r where k = 'sp1')->>'post_id')::uuid;
 select pg_temp.ok(jsonb_array_length(srv_share_expire()->'delete_paths') = 1, 'Q01 screenshots older than 30 days are listed for deleting');
+
+-- U01: usernames, age range, referral codes
+insert into auth.users(id, email, email_confirmed_at) values ('eeeeeeee-0000-0000-0000-0000000000e1', 'u1@u01.invalid', now()), ('eeeeeeee-0000-0000-0000-0000000000e2', 'u2@u01.invalid', now());
+select pp__setup_user('eeeeeeee-0000-0000-0000-0000000000e1', null), pp__setup_user('eeeeeeee-0000-0000-0000-0000000000e2', null);
+select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e1');
+set role authenticated;
+select pg_temp.ok((app_username_check('')->>'ok')::boolean is false and jsonb_array_length(app_username_check('')->'suggestions') = 3, 'U01 the check offers three free names');
+select pg_temp.ok((app_username_check('cracker_fan')->>'why') = 'not_allowed', 'U01 staff-like names are refused');
+select pg_temp.ok((app_social_me()->>'username_price')::int = 0, 'U01 choosing the first name is free');
+select app_set_username('first_name1');
+select pg_temp.ok((app_social_me()->>'username_price')::int = 0 and (app_social_me()->>'username') = 'first_name1', 'U01 after sign-up the first change is still free');
+select app_set_username('second_name1');
+select pg_temp.ok((app_social_me()->>'username_can_change')::boolean is false, 'U01 one change a day');
+reset role;
+update pp_profiles set username_changed_at = now() - interval '2 days' where user_id = 'eeeeeeee-0000-0000-0000-0000000000e1';
+select pp__credit('eeeeeeee-0000-0000-0000-0000000000e1', 30, 'admin', 'u01-test', 'test');
+select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e1');
+set role authenticated;
+select pg_temp.ok((app_social_me()->>'username_price')::int = 19, 'U01 after the free change, a change costs 19 credits');
+select pg_temp.fails($q$select app_set_username('third_name1')$q$, 'costs 19 credits', 'U01 a paid change needs the price the student saw');
+reset role;
+select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e2');
+set role authenticated;
+select pg_temp.fails($q$select app_set_username('first_name1')$q$, 'taken', 'U01 an old name is held for its owner for 30 days');
+select app_set_username('taker2');
+reset role;
+select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e1');
+set role authenticated;
+select pg_temp.fails($q$select app_set_username('taker2', 19)$q$, 'taken', 'U01 a taken name refuses before charging');
+select app_set_username('third_name1', 19);
+reset role;
+select pg_temp.ok((select coalesce(sum(delta), 0) from pp_credit_ledger where user_id = 'eeeeeeee-0000-0000-0000-0000000000e1' and kind = 'username') = -19, 'U01 one paid change charged 19, the refused one nothing');
+update pp_profiles set username_changed_at = now() - interval '2 days' where user_id = 'eeeeeeee-0000-0000-0000-0000000000e1';
+select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e1');
+set role authenticated;
+select pg_temp.fails($q$select app_set_username('fourth_name1', 19)$q$, 'need 19 credits', 'U01 too few credits: a kind message, nothing changes');
+select pg_temp.ok(app_social_me()->>'username' = 'third_name1', 'U01 the name stays when the change fails');
+reset role;
+-- Admin removes the name: it is held from everyone, and the new one is free without using the free change.
+insert into pp_reports(reporter, target_user, reason) values ('eeeeeeee-0000-0000-0000-0000000000e2', 'eeeeeeee-0000-0000-0000-0000000000e1', 'rude_name') returning id \gset rep_
+select pg_temp.as_user('cccccccc-0000-0000-0000-0000000000e5');
+set role authenticated;
+select admin_report_action(:rep_id, 'clear_username');
+reset role;
+select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e1');
+set role authenticated;
+select pg_temp.ok((app_social_me()->>'username_price')::int = 0 and (app_basics_needed()->>'username')::boolean, 'U01 after an admin removes a name the new one is free and is asked for');
+select pg_temp.fails($q$select app_set_username('third_name1')$q$, 'taken', 'U01 a removed name can''t be taken back');
+-- Age range
+select pg_temp.ok((app_basics_needed()->>'age_range')::boolean, 'U01 existing students are asked their age range');
+select app_set_age_range('18_plus');
+reset role;
+update pp_profiles set school_year = 13, level = 'A' where user_id = 'eeeeeeee-0000-0000-0000-0000000000e1';
+select pg_temp.ok(not pp__is_minor('eeeeeeee-0000-0000-0000-0000000000e1'), 'U01 18 or over in Year 13 counts as 16+');
+update pp_profiles set school_year = 11 where user_id = 'eeeeeeee-0000-0000-0000-0000000000e1';
+select pg_temp.ok(pp__is_minor('eeeeeeee-0000-0000-0000-0000000000e1'), 'U01 when age and year clash the stricter wins');
+update pp_profiles set school_year = 13 where user_id = 'eeeeeeee-0000-0000-0000-0000000000e1';
+select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e1');
+set role authenticated;
+select app_set_age_range('na');
+select pg_temp.ok((select under16 from pp_profiles where user_id = 'eeeeeeee-0000-0000-0000-0000000000e1'), 'U01 prefer not to say counts as under 16');
+select app_set_age_range('16_17');
+select app_set_age_range('na');
+select pg_temp.fails($q$select app_set_age_range('18_plus')$q$, 'ask support', 'U01 a second change to an older range goes through support');
+select pg_temp.fails($q$update pp_profiles set age_range = '18_plus' where user_id = 'eeeeeeee-0000-0000-0000-0000000000e1'$q$, '', 'U01 students can''t set the age range directly');
+-- Referral codes
+select pg_temp.ok((app_claim_invite('SHARE42')->>'ok')::boolean and app_claim_invite('SHARE42')->>'reason' = 'already', 'U01 a referral code counts once');
+reset role;
+select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e2');
+set role authenticated;
+select pg_temp.ok(app_claim_invite((select invite_code from pp_profiles where user_id = 'eeeeeeee-0000-0000-0000-0000000000e2'))->>'reason' in ('own', 'bad_code'), 'U01 a student can''t use their own code');
+set role anon;
+select pg_temp.ok((app_invite_preview('SHARE42')->>'ok')::boolean and app_invite_preview('SHARE42') ? 'by' and not (app_invite_preview('SHARE42') ? 'user_id'), 'U01 before sign-up the code shows only the inviter''s username');
+select pg_temp.ok(app_invite_preview('NOSUCHCODE')->>'reason' = 'bad_code', 'U01 an unknown code gets a kind no');
+select app_invite_preview('X1') from generate_series(1, 20);
+select pg_temp.ok(app_invite_preview('SHARE42')->>'reason' = 'slow', 'U01 guesses are limited per connection');
+reset role;

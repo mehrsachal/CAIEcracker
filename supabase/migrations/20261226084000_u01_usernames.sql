@@ -209,3 +209,124 @@ update public.pp_support_articles set body = replace(body,
   'You can change your username once every 30 days and your school 30 days after the last change.',
   'You choose a username when you sign up. Your first change is free. After that, each change costs credits, and you can change it at most once a day. Your school can be changed 30 days after the last change.')
 where slug = 'username';
+
+-- ---------- Age range (Sachal 26 Dec, "Ask age range and school year") ----------
+-- Asked at set-up and once from existing students: no birth date. It decides the under-16 rules together with the school
+-- year, and the stricter of the two wins. No answer and "Prefer not to say" count as under 16. Nobody else sees it.
+alter table public.pp_profiles add column if not exists age_range text check (age_range is null or age_range in ('u13', '13_15', '16_17', '18_plus', 'na'));
+alter table public.pp_profiles add column if not exists age_range_loosened boolean not null default false;
+do $$
+declare e text := $e$((school_year is null) or (school_year <> all (array[12, 13])) or (coalesce(level, '') = any (array['O', 'both']))
+                     or (coalesce(age_range, '') <> all (array['16_17', '18_plus'])))$e$;
+begin
+  if current_setting('server_version_num')::int >= 170000 then
+    execute 'alter table public.pp_profiles alter column under16 set expression as (' || e || ')';
+  else   -- the local test database (PostgreSQL 16) has no SET EXPRESSION
+    alter table public.pp_profiles drop column under16;
+    execute 'alter table public.pp_profiles add column under16 boolean generated always as (' || e || ') stored';
+  end if;
+end $$;
+update public.pp_profiles set is_searchable = false where under16 and is_searchable;
+
+create or replace function public.pp__age_rank(p text) returns int language sql immutable as $$
+  select case p when '18_plus' then 3 when '16_17' then 2 when '13_15' then 1 else 0 end
+$$;
+
+create or replace function public.app_set_age_range(p_range text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); p pp_profiles;
+begin
+  if uid is null then raise exception 'Sign in required' using errcode = '42501'; end if;
+  if p_range is null or p_range not in ('u13', '13_15', '16_17', '18_plus', 'na') then raise exception 'Pick one of the age ranges.'; end if;
+  perform pp__setup_user(uid, null);
+  select * into p from pp_profiles where user_id = uid for update;
+  if p.age_range is not distinct from p_range then return jsonb_build_object('ok', true); end if;
+  -- The first answer is free. After that, a change to an older range is allowed once; later ones go through support.
+  if p.age_range is not null and pp__age_rank(p_range) > pp__age_rank(p.age_range) then
+    if p.age_range_loosened then raise exception 'To change your age range again, ask support in Help.'; end if;
+    update pp_profiles set age_range_loosened = true where user_id = uid;
+  end if;
+  update pp_profiles set age_range = p_range, updated_at = now() where user_id = uid;
+  update pp_profiles set is_searchable = false where user_id = uid and under16 and is_searchable;
+  return jsonb_build_object('ok', true);
+end $$;
+revoke execute on function public.app_set_age_range(text) from public, anon;
+grant execute on function public.app_set_age_range(text) to authenticated;
+
+-- What a student still has to tell us (asked once at their next visit): a username and an age range.
+create or replace function public.app_basics_needed() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('username', p.username is null, 'age_range', p.age_range is null)
+  from pp_profiles p where p.user_id = auth.uid()
+$$;
+revoke execute on function public.app_basics_needed() from public, anon;
+grant execute on function public.app_basics_needed() to authenticated;
+
+-- Admin: totals only, never per student.
+create or replace function public.admin_age_totals() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  perform pp__require_admin();
+  return (select coalesce(jsonb_object_agg(k, n), '{}'::jsonb) from (
+    select coalesce(age_range, 'not_asked') k, count(*) n from pp_profiles where not coalesce(is_bot, false) group by 1) x);
+end $$;
+revoke execute on function public.admin_age_totals() from public, anon;
+grant execute on function public.admin_age_totals() to authenticated;
+
+-- ---------- Referral code at sign-up (Sachal 26 Dec, "Show option to add referral code when signing up, auto filled if from an invite link") ----------
+create table if not exists public.pp_rate_anon (key text primary key, window_start timestamptz not null, n int not null);
+alter table public.pp_rate_anon enable row level security;
+revoke all on public.pp_rate_anon from anon, authenticated;
+
+-- Before sign-up: who invited them, by username only. Limited per connection, so codes can't be fished for names.
+create or replace function public.app_invite_preview(p_code text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare c text := upper(btrim(coalesce(p_code, ''))); t pp_profiles; n int;
+  k text := 'invite:' || md5(coalesce(split_part(coalesce((current_setting('request.headers', true))::jsonb ->> 'x-forwarded-for', ''), ',', 1), 'none'));
+begin
+  insert into pp_rate_anon as r (key, window_start, n) values (k, now(), 1)
+  on conflict (key) do update set n = case when r.window_start < now() - interval '1 hour' then 1 else r.n + 1 end,
+    window_start = case when r.window_start < now() - interval '1 hour' then now() else r.window_start end
+  returning r.n into n;
+  if n > 20 then return jsonb_build_object('ok', false, 'reason', 'slow'); end if;
+  if c !~ '^[0-9A-Z]{4,24}$' then return jsonb_build_object('ok', false, 'reason', 'bad_code'); end if;
+  select * into t from pp_profiles where invite_code = c and not coalesce(is_bot, false);
+  if t.user_id is not null then
+    return jsonb_build_object('ok', true, 'by', t.username, 'credits', coalesce((pp__rule(array['invite', 'invitee']) #>> '{}')::int, 5));
+  end if;
+  if exists (select 1 from pp_vouchers where code = c) then return jsonb_build_object('ok', false, 'reason', 'voucher'); end if;
+  if exists (select 1 from pp_class_codes where code = c) then return jsonb_build_object('ok', false, 'reason', 'class'); end if;
+  return jsonb_build_object('ok', false, 'reason', 'bad_code');
+end $$;
+revoke execute on function public.app_invite_preview(text) from public;
+grant execute on function public.app_invite_preview(text) to anon, authenticated;
+
+-- After sign-in (or later from Credits within 7 days): one inviter per student, never themselves or a bot.
+create or replace function public.app_claim_invite(p_code text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); inv uuid; made timestamptz; c text := upper(btrim(coalesce(p_code, '')));
+begin
+  if uid is null then raise exception 'Sign in required' using errcode = '42501'; end if;
+  perform pp__code_guard(uid, 'invite');
+  if exists (select 1 from pp_invites where invitee = uid) then return jsonb_build_object('ok', false, 'reason', 'already'); end if;
+  select created_at into made from auth.users where id = uid;
+  if made < now() - interval '7 days' then return jsonb_build_object('ok', false, 'reason', 'too_late'); end if;
+  if c ~ '^[0-9A-Z]{7,12}$' then select user_id into inv from pp_profiles where invite_code = c and not coalesce(is_bot, false); end if;
+  if inv is null then
+    insert into pp_code_tries(user_id, kind) values (uid, 'invite');
+    if exists (select 1 from pp_vouchers where code = c) then return jsonb_build_object('ok', false, 'reason', 'voucher'); end if;
+    if exists (select 1 from pp_class_codes where code = c) then return jsonb_build_object('ok', false, 'reason', 'class'); end if;
+    return jsonb_build_object('ok', false, 'reason', 'bad_code');
+  end if;
+  if inv = uid then return jsonb_build_object('ok', false, 'reason', 'own'); end if;
+  insert into pp_invites(invitee, inviter) values (uid, inv) on conflict do nothing;
+  return jsonb_build_object('ok', true, 'by', (select username from pp_profiles where user_id = inv));
+end $$;
+
+create or replace function public.app_referral_status() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('can_add', not exists (select 1 from pp_invites where invitee = auth.uid())
+           and (select created_at from auth.users where id = auth.uid()) > now() - interval '7 days')
+$$;
+revoke execute on function public.app_referral_status() from public, anon;
+grant execute on function public.app_referral_status() to authenticated;
