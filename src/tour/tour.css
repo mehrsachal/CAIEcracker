@@ -1,0 +1,64 @@
+/* First walkthrough: over the app, under sheets and the picture viewer. One column on a phone, a centred card on a laptop. */
+#cc-tour { position: fixed; inset: 0; z-index: 40; background: var(--bg); overflow: auto; overscroll-behavior: contain; }
+.tour { min-height: 100%; display: flex; flex-direction: column; max-width: 640px; margin: 0 auto; padding: 0 16px calc(20px + env(safe-area-inset-bottom)); }
+.tour-top { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px; background: var(--bg); padding: calc(10px + env(safe-area-inset-top)) 0 10px; }
+.tour-dots { flex: 1; display: flex; gap: 4px; min-width: 0; }
+.tour-dots i { flex: 1; height: 8px; border-radius: 99px; background: var(--line); }
+.tour-dots .done { background: var(--earned); } .tour-dots .now { background: var(--pencil); }
+.tour-skip { font: 800 15px/1 Nunito, system-ui, sans-serif; color: var(--ink); background: none; border: 0; min-width: 48px; min-height: 48px; cursor: pointer; border-radius: 12px; }
+.tour-body { flex: 1; display: flex; flex-direction: column; gap: 12px; padding-top: 8px; text-align: center; animation: tour-in 220ms ease-out; }
+.tour-body h1 { font: var(--t-display); margin: 4px 0 0; outline: none; }
+.tour-body p { margin: 0; }
+.tour-body > .btn, .tour-foot > .btn { margin-top: 4px; }
+.tour-body > .tour-main { margin-top: auto; }
+.tour-body > .tour-main ~ .btn { margin-top: 0; }
+.tour-hero { flex: 0 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 18px 0; color: var(--ink); font-size: 1.1rem; }
+.tour-medal { width: 112px; height: 112px; border-radius: 50%; display: grid; place-items: center; background: var(--pencil); color: #1B2145; animation: tour-pop 420ms cubic-bezier(.2, 1.4, .4, 1); }
+.tour-flame { display: inline-flex; gap: 6px; align-items: center; justify-content: center; color: var(--partial); }
+.tour-score { font: var(--t-score); font-variant-numeric: tabular-nums; }
+.tour-q { text-align: left; }
+.tour-q .options { margin-top: 12px; }
+.tour-foot { position: sticky; bottom: 0; background: var(--bg); padding: 10px 0 4px; display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
+.tour-verdict { display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 800; }
+.tour-verdict.ok { color: var(--earned); }
+.tour-vs { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; }
+.tour-bot .tag { font-style: normal; font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 99px; background: var(--pencil); color: #1B2145; }
+.tour-rows, .tour-board { text-align: left; }
+.tour-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.tour-row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tour .btn.mini, .sheet .btn.mini { min-height: 44px; padding: 8px 16px; }
+.tour-link input { text-align: center; font-size: 15px; text-overflow: ellipsis; }
+.tour-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tour-ways .btn { font-size: 15px; padding: 12px 10px; min-width: 0; }
+.tour-code b { font-size: 1.25rem; letter-spacing: .08em; white-space: nowrap; user-select: all; }
+.tour-avatars { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; justify-items: center; }
+.tour-avatars button { background: none; border: 3px solid transparent; border-radius: 50%; padding: 3px; cursor: pointer; display: grid; }
+.tour-avatars .sel { border-color: var(--brand); }
+.tour .flag-row { text-align: left; }
+.tour-quests, .tour-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; text-align: left; }
+.tour-quests li { display: flex; gap: 10px; align-items: center; color: var(--muted); font-weight: 700; justify-self: center; }
+.tour-quests .done { color: var(--earned); }
+.tour-hero.chest.open svg { animation: tour-pop 420ms cubic-bezier(.2, 1.4, .4, 1); }
+.tour-cards li { display: flex; align-items: center; gap: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 10px 14px; }
+.tour-cards .ic { flex: none; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand); }
+.tour-cards b { display: block; } .tour-cards small { font: var(--t-small); color: var(--muted); }
+.tour .kbd, .tour .on-wide { display: none; }
+.tour .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 340px) { .tour-ways { grid-template-columns: 1fr; } }
+/* Laptop and shared computer (1366 x 768): a card in the middle, everything reachable without scrolling. */
+@media (min-width: 900px) {
+  #cc-tour { background: var(--surface-2); }
+  .tour { max-width: 760px; min-height: 0; margin: clamp(12px, 5vh, 56px) auto; padding: 0 40px 28px; background: var(--bg); border: 1px solid var(--line); border-radius: 24px; }
+  .tour-top { border-radius: 24px 24px 0 0; padding-top: 14px; }
+  .tour-body { gap: 14px; min-height: 380px; }
+  .tour-body > .btn, .tour-foot > .btn { max-width: 360px; width: 100%; align-self: center; }
+  .tour-ways { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .tour-avatars { grid-template-columns: repeat(6, 1fr); }
+  .tour-cards { grid-template-columns: 1fr 1fr; }
+  .tour-q .options:not(.letters) { grid-template-columns: 1fr 1fr; }
+  .tour .kbd { display: inline; font: var(--t-caption); margin-left: 8px; padding: 2px 8px; border: 1px solid var(--line-strong); border-radius: 6px; }
+}
+@media (min-width: 1024px) { .tour .on-wide { display: inline; } .tour .on-phone { display: none; } }
+@keyframes tour-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes tour-pop { from { transform: scale(.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .tour-body, .tour-medal, .tour-hero.chest.open svg { animation: none; } }
