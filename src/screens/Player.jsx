@@ -13,6 +13,7 @@ import { HintLadder, KeywordBingo, SyllabusBadge } from '../quiz/Aids.jsx';
 import { hasTools, trapLine } from '../quiz/lines.js';
 import { track } from '../quiz/track.js';
 import '../quiz/quiz.css';
+import { MsReader, gridOf } from '../quiz/MsReader.jsx';
 
 export { Results } from '../quiz/Result.jsx';
 
@@ -233,12 +234,20 @@ export function SelfMark({ q, ticks, setTicks, autoMarks, readOnly = false }) {
   return (
     <div class="selfmark">
       {ans && !/^Option /.test(ans) && <div class="model"><b>Answer:</b> <Md text={ans} inline /></div>}
-      {imgs.length > 0 && (
+      {imgs.length > 0 && (imgs.some(gridOf) ? (
+        <>
+          <MsReader blocks={imgs} guidanceDefault={readOnly} />
+          <details class="ms-original">
+            <summary>View the original mark scheme</summary>
+            <div class="paper-sheet ms-sheet"><Blocks blocks={imgs} /></div>
+          </details>
+        </>
+      ) : (
         <details class="ms-original" open>
           <summary>View the original mark scheme</summary>
           <div class="paper-sheet ms-sheet"><Blocks blocks={imgs} /></div>
         </details>
-      )}
+      ))}
       {tickable.length > 0 && !readOnly ? (
         <>
           <p class="small muted">{autoMarks != null ? 'Earned some method marks? Tick the points you got.' : 'Tick each mark scheme point your answer has.'}</p>
