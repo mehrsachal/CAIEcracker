@@ -40,7 +40,7 @@ export function Compete({ subject, go }) {
           <p aria-live="polite"><b>{waiting}</b> {waiting === 1 ? 'student' : 'students'} waiting in {meta.short}</p>
         )}
         <div class="chips">{SUBJECTS.map((s) => <button class={`chip ${s.code === pickSubject ? 'on' : ''}`} onClick={() => setPickSubject(s.code)}>{s.short}</button>)}</div>
-        <Btn class="block" disabled={counts?.enabled === false || !pickSubject} onClick={() => go(`arena?s=${pickSubject}`)}>Enter arena</Btn>
+        <Btn class="block" disabled={counts?.enabled === false || !pickSubject} onClick={() => go(`arena/live?s=${pickSubject}`)}>Enter arena</Btn>
       </section>
 
       {invites.length > 0 && (
@@ -82,7 +82,7 @@ export function Compete({ subject, go }) {
   );
 }
 
-function DuelRow({ d, go }) {
+export function DuelRow({ d, go }) {
   const o = d.opponent;
   const s = subjectMeta(d.subject_code).short;
   let line;
@@ -109,7 +109,7 @@ function DuelRow({ d, go }) {
   );
 }
 
-function BossCard({ b, onTry }) {
+export function BossCard({ b, onTry }) {
   const s = subjectMeta(b.subject_code);
   return (
     <section class="card boss-card">
@@ -123,7 +123,7 @@ function BossCard({ b, onTry }) {
   );
 }
 
-function BossSheet({ subject, onClose }) {
+export function BossSheet({ subject, onClose }) {
   const [q, setQ] = useState(null);
   const [res, setRes] = useState(null);
   const [pick, setPick] = useState(null);
@@ -151,7 +151,7 @@ function BossSheet({ subject, onClose }) {
   );
 }
 
-function ChallengeRow({ c, onClaimed }) {
+export function ChallengeRow({ c, onClaimed }) {
   const [msg, setMsg] = useState(null);
   const done = c.progress >= c.target;
   const claim = async () => {

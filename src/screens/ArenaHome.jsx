@@ -1,0 +1,112 @@
+// Arena tab (design spec 11, section 4): Clip's hero card with one big "Enter arena", three mode tiles, the
+// weekly group board, then duels, the boss question and challenges. The subject comes from the top bar.
+// Plain reads on open; the live connection starts only in the arena itself (#/arena/live).
+import { useEffect, useState } from 'preact/hooks';
+import { Btn, ErrorBox, Sheet, Spinner } from '../ui.jsx';
+import { Icon } from '../icons-more.jsx';
+import { subjectMeta } from '../api.js';
+import { arenaCounts, duelInvites, loadBoss, loadChallenges, myDuels } from '../api/arena.js';
+import { leaderboard } from '../api/social.js';
+import { Clip } from '../mascots.jsx';
+import { RematchBox } from './arena-ui.jsx';
+import { DuelCreateSheet } from './Duel.jsx';
+import { BossCard, BossSheet, ChallengeRow, DuelRow } from './Compete.jsx';
+import { Board } from './social/Friends.jsx';
+import './social/social.css';
+
+const daysToMonday = () => { const d = new Date().getDay(); return d === 1 ? 7 : (8 - d) % 7; };
+
+export function ArenaHome({ subject, go }) {
+  const [counts, setCounts] = useState(null);
+  const [duels, setDuels] = useState(null);
+  const [boss, setBoss] = useState(null);
+  const [challenges, setChallenges] = useState(null);
+  const [invites, setInvites] = useState([]);
+  const [board, setBoard] = useState(null);
+  const [error, setError] = useState(null);
+  const [sheet, setSheet] = useState(null); // 'duel' | 'rematch' | 'bot'
+  const [bossOpen, setBossOpen] = useState(null);
+
+  const load = () => {
+    setError(null);
+    arenaCounts().then(setCounts).catch(() => setCounts({ enabled: true, counts: {} }));
+    myDuels(10).then(setDuels).catch((e) => setError(e));
+    loadBoss().then(setBoss).catch(() => setBoss([]));
+    loadChallenges().then(setChallenges).catch(() => setChallenges([]));
+    duelInvites().then(setInvites).catch(() => setInvites([]));
+  };
+  useEffect(load, []);
+  useEffect(() => { setBoard(null); leaderboard('league', subject || null).then(setBoard).catch(() => setBoard({ rows: [] })); }, [subject]);
+
+  const meta = subject ? subjectMeta(subject) : null;
+  const waiting = counts?.counts?.[subject]?.waiting || 0;
+  const closed = counts?.enabled === false;
+  const last = (duels || []).find((d) => d.status === 'finished' && d.opponent && !d.opponent.is_bot);
+  const enter = () => go(`arena/live?s=${subject}`);
+  return (
+    <div class="screen arena-home soc">
+      <ErrorBox error={error} onRetry={load} />
+      <section class="arena-hero">
+        <Clip size={64} class="hero-mascot" />
+        <span class="live-pill"><i aria-hidden="true" />Live now</span>
+        <h2>Arena</h2>
+        <p class="hero-sub">10 quick questions, live</p>
+        <p class="hero-who" aria-live="polite">{closed ? 'The arena is closed right now.' : waiting > 0 ? `${waiting} ${waiting === 1 ? 'student' : 'students'} waiting in ${meta?.short || 'this subject'}` : 'Be the first in'}</p>
+        {meta && <p class="hero-subj"><Icon name="practice" size={16} /> {meta.name} {meta.level === 'O' ? 'O Level' : 'A Level'} <span class="muted-on-dark">· change it at the top</span></p>}
+        <Btn class="block btn-chunky" disabled={closed || !subject} onClick={enter}>Enter arena</Btn>
+      </section>
+
+      <div class="mode-tiles">
+        <button class="mode-tile" onClick={() => setSheet('duel')}><span class="mt-ic blue"><Icon name="friends" /></span>Duel a friend</button>
+        <button class="mode-tile" disabled={!last} onClick={() => setSheet('rematch')}><span class="mt-ic amber"><Icon name="review" /></span>Rematch</button>
+        <button class="mode-tile" disabled={closed} onClick={() => setSheet('bot')}><span class="mt-ic purple"><Icon name="bot" /></span>Vs a bot</button>
+      </div>
+      <DuelCreateSheet open={sheet === 'duel'} onClose={() => { setSheet(null); myDuels(10).then(setDuels).catch(() => {}); }} subject={subject} />
+      <Sheet open={sheet === 'rematch'} onClose={() => setSheet(null)} title={last ? `Rematch ${last.opponent.name}` : 'Rematch'}>
+        {last ? <RematchBox duelId={last.id} onOpen={(id) => { setSheet(null); go(`duelplay/${id}`); }} /> : <p class="muted">Play a match first.</p>}
+      </Sheet>
+      <Sheet open={sheet === 'bot'} onClose={() => setSheet(null)} title="Play a practice bot">
+        <p>Enter the arena and wait 20 seconds. If no student is free, you can play a practice bot.</p>
+        <p class="small muted">Bot matches are labelled, unranked and give no rewards.</p>
+        <Btn class="block" onClick={() => { setSheet(null); enter(); }}>Enter arena</Btn>
+      </Sheet>
+
+      {invites.length > 0 && (
+        <section class="s-card">
+          <h3>Duels waiting for you</h3>
+          {invites.map((v) => (
+            <div class="row">
+              <div class="grow"><b>{v.rematch ? `${v.from} wants a rematch` : `${v.from} challenged you`}</b>
+                <small>{subjectMeta(v.subject_code).short} · {v.n} questions{v.max_players > 2 ? ` · ${v.players} of ${v.max_players} players` : ''}</small></div>
+              <Btn kind="secondary" onClick={() => go(`duel/${v.code}`)}>Play</Btn>
+            </div>
+          ))}
+        </section>
+      )}
+
+      <section class="s-card league-card">
+        <div class="league-h">
+          <svg class="shield" viewBox="0 0 44 48" aria-hidden="true"><path d="M22 2 40 8v14c0 12-8 20-18 24C12 42 4 34 4 22V8Z" fill="var(--pencil, #FFC93C)" /><path d="M22 12l3 7 7 .6-5.4 4.6 1.7 7L22 27.4 15.7 31.2l1.7-7L12 19.6l7-.6Z" fill="#fff" /></svg>
+          <div class="grow"><b>Your group this week</b><small>{meta ? `${meta.short} · ` : ''}{daysToMonday()} {daysToMonday() === 1 ? 'day' : 'days'} left</small></div>
+        </div>
+        {!board ? <Spinner /> : <Board board={board} />}
+        <p class="small muted">Rewards and badges go by rank among real students. Bots are marked.</p>
+      </section>
+
+      {duels && duels.length > 0 && (
+        <section class="s-card">
+          <h3>Your duels</h3>
+          {duels.map((d) => <DuelRow d={d} go={go} />)}
+        </section>
+      )}
+      {boss === null ? <Spinner /> : boss.map((b) => <BossCard b={b} onTry={() => setBossOpen(b.subject_code)} />)}
+      <BossSheet subject={bossOpen} onClose={() => { setBossOpen(null); loadBoss().then(setBoss).catch(() => {}); }} />
+      {challenges && challenges.length > 0 && (
+        <section class="s-card">
+          <h3>Challenges</h3>
+          {challenges.map((c) => <ChallengeRow c={c} onClaimed={() => loadChallenges().then(setChallenges)} />)}
+        </section>
+      )}
+    </div>
+  );
+}

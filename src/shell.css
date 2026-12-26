@@ -294,3 +294,65 @@ main { padding: 0 16px 24px; }
 .empty-card, .friends-empty { text-align: center; } .friends-empty .nib, .empty-card .nib { margin: 0 auto; display: block; }
 .board-row, .lb-row { padding-right: 12px; }
 .result-row, .res-row { flex-wrap: nowrap; } .result-row > :last-child, .res-row > :last-child { flex: 0 0 auto; }
+
+/* ---------- Livelier pass (design spec 11) ---------- */
+/* Chunky primary buttons: a darker 4 px base that drops on press. */
+.btn-primary:not(:disabled) { box-shadow: 0 4px 0 var(--brand-press) !important; transition: transform .08s, box-shadow .08s; }
+.btn-primary:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 0 0 var(--brand-press) !important; }
+/* Top bar: subject switcher, streak, credits, Help */
+.cc-ribbon { border-bottom: 2px solid var(--line); }
+.subj-switch { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 8px 4px 4px; border: 2px solid var(--line); border-radius: 14px;
+  background: var(--surface); color: var(--ink); font: 900 14px/1 Nunito, system-ui, sans-serif; cursor: pointer; max-width: 52vw; }
+.subj-switch .subj-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.help-btn { width: 40px; height: 40px; border-radius: 12px; border: 2px solid var(--line); background: var(--surface); color: var(--brand); display: grid; place-items: center; cursor: pointer; margin-left: 2px; }
+.mob-only { display: flex; }
+.opt-list { display: grid; gap: 10px; }
+.opt { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; border: 2px solid var(--line); border-radius: 16px; background: var(--surface);
+  box-shadow: 0 3px 0 var(--line); color: var(--ink); font: 800 15px/1.25 Nunito, system-ui, sans-serif; text-align: left; cursor: pointer; }
+.opt .t { flex: 1; min-width: 0; } .opt small { display: block; font-weight: 700; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.opt.sel { border-color: var(--blue, #2F7CF6); box-shadow: 0 3px 0 var(--blue, #2F7CF6); }
+.opt-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: #fff; background: var(--muted); flex: none; }
+.opt-ic.blue { background: #2F7CF6; } .opt-ic.amber { background: #F08A24; } .opt-ic.green { background: #22B573; } .opt-ic.purple { background: #8B5CF6; }
+.opt.add .opt-ic { background: var(--surface-2); color: var(--ink); }
+.help-head { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; }
+.help-head p { margin: 0; }
+.safe-box { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 14px; padding: 12px; border-radius: 14px; font-weight: 700; font-size: 14px;
+  background: color-mix(in srgb, #22B573 12%, transparent); color: var(--ink); }
+/* Bottom bar: five icon tabs, the Arena raised in the middle, a count on Friends */
+.tabs .tab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.tab .tab-icon { position: relative; width: 48px; height: 40px; border-radius: 12px; border: 2px solid transparent; }
+.tab.on .tab-icon { background: var(--brand-soft); border-color: color-mix(in srgb, var(--brand) 40%, transparent); }
+.tab.on .tab-icon svg { width: 26px; height: 26px; }
+.tab.centre .tab-icon { width: 58px; height: 58px; margin-top: -26px; border-radius: 50%; background: var(--brand); color: #fff; border: 4px solid var(--surface); box-shadow: 0 5px 0 var(--brand-press); }
+.tab.centre.on .tab-icon { border-color: var(--surface); }
+.tab.centre .tab-icon svg { width: 28px; height: 28px; }
+.dotn { position: absolute; top: -6px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--brand); color: #fff;
+  font: 900 11px/18px Nunito, system-ui, sans-serif; text-align: center; border: 2px solid var(--surface); }
+.dot1 { position: absolute; top: 2px; right: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--brand); }
+@media (min-width: 1024px) {
+  .cc-ribbon { display: flex; position: static; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; border: 0; padding: 16px 32px 0; }
+  .cc-ribbon .rib-stat, .mob-only { display: none; }
+  .tabs .tab-label { position: static; width: auto; height: auto; clip: auto; }
+  .tab.centre .tab-icon { width: 30px; height: 30px; margin: 0; border: 0; box-shadow: none; background: none; color: inherit; }
+}
+/* Arena tab */
+.arena-hero { position: relative; overflow: hidden; border-radius: 22px; padding: 18px; margin: 8px 0 14px; color: #fff; background: linear-gradient(160deg, #2A3170 0%, #1B2145 70%); }
+.arena-hero h2 { color: #fff; font-size: 26px; margin: 10px 0 2px; }
+.arena-hero .hero-mascot { position: absolute; right: 14px; top: 14px; }
+.arena-hero .hero-sub { margin: 0; opacity: .85; font-weight: 700; }
+.arena-hero .hero-who { margin: 12px 0 6px; font-weight: 800; }
+.arena-hero .hero-subj { display: flex; align-items: center; gap: 6px; margin: 0 0 14px; font-weight: 800; font-size: 14px; }
+.arena-hero .muted-on-dark { opacity: .7; font-weight: 700; }
+.live-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.12); font: 900 12px/1 Nunito, system-ui, sans-serif; letter-spacing: .6px; text-transform: uppercase; }
+.live-pill i { width: 8px; height: 8px; border-radius: 50%; background: #3DDC84; animation: cc-blink 1.2s infinite; }
+@keyframes cc-blink { 50% { opacity: .3; } }
+.mode-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+.mode-tile { padding: 10px 6px; border: 2px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: 0 4px 0 var(--line); color: var(--ink);
+  font: 900 13px/1.2 Nunito, system-ui, sans-serif; text-align: center; cursor: pointer; }
+.mode-tile:disabled { opacity: .5; cursor: default; }
+.mt-ic { width: 40px; height: 40px; margin: 0 auto 6px; border-radius: 12px; display: grid; place-items: center; color: #fff; }
+.mt-ic.blue { background: #2F7CF6; } .mt-ic.amber { background: #F08A24; } .mt-ic.purple { background: #8B5CF6; }
+.league-h { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.league-h .shield { width: 40px; height: 44px; flex: none; }
+.league-h small { display: block; color: var(--muted); font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .live-pill i, .btn-primary { animation: none !important; transition: none !important; } }

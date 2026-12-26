@@ -294,11 +294,14 @@ ok(parseRoute('#/learn').redirect === 'practice' && parseRoute('#/papers').redir
 ok(parseRoute('#/practice/papers').tab === 'practice' && parseRoute('#/practice/papers').sub === 'papers' && parseRoute('#/nope').tab === 'home' && parseRoute('').tab === 'home', 'new routes parse');
 let tabTo = null;
 render(h(TabBar, { tab: 'practice', go: (t) => { tabTo = t; }, isAdmin: false, streak: 3, credits: 7 }), root); await tick();
-ok($$('.tab').length === 4 && $$('.tab').map((t) => t.textContent.trim()).join('|') === 'Home|Practice|Friends|Me' && $('.tab.on').textContent.includes('Practice'), 'four tabs');
-ok(!/[\u{1F300}-\u{1FAFF}]/u.test(root.textContent) && $$('.tab svg').length === 4, 'tabs use line icons, no emoji');
-await click($$('.tab')[2]);
+ok($$('.tab').length === 5 && $$('.tab').map((t) => t.getAttribute('aria-label')).join('|') === 'Learn|Practice|Arena|Friends|Me' && $('.tab.on').getAttribute('aria-label') === 'Practice', 'five tabs, Arena in the middle (spec 11)');
+ok(!/[\u{1F300}-\u{1FAFF}]/u.test(root.textContent) && $$('.tab svg').length === 5 && $('.tab.centre').getAttribute('aria-label') === 'Arena', 'tabs use line icons, no emoji; Arena raised');
+await click($$('.tab')[3]);
 ok(tabTo === 'friends', 'tab navigates');
-render(h(Ribbon, { streak: 3, credits: 7 }), root); await tick();
+render(h(TabBar, { tab: 'home', go() {}, isAdmin: false, dot: { friends: 12 } }), root); await tick();
+ok($('.dotn').textContent === '9+' && $$('.tab')[3].getAttribute('aria-label').includes('12 new'), 'Friends shows a capped count of requests');
+render(h(Ribbon, { streak: 3, credits: 7, go() {} }), root); await tick();
+ok($('.help-btn') && $('.help-btn').getAttribute('aria-label') === 'Help', 'Help button in the top bar on every screen');
 ok($('.credits').getAttribute('href') === '#/store' && $('.credits').textContent.includes('7') && root.textContent.includes('3') && !root.textContent.includes('XP'), 'ribbon: streak and credits, credits open the Store');
 const Bad = lazyScreen(() => Promise.reject(new Error('boom')), 'X');
 render(h(Bad, {}), root); await tick(); await tick();
@@ -499,11 +502,8 @@ ok(root.textContent.includes('Most free credits per user a month') && root.textC
   ok(!$('textarea') && !$('input'), 'no text field in the feed');
   await click(items[0].querySelectorAll('.reacts button')[2]); await tick(30);
   ok(called('app_kudos').some((c) => c[1].p_feed === 10 && c[1].p_reaction === 2) && $$('.feed-item')[0].querySelectorAll('.reacts button')[2].classList.contains('on'), 'one-tap reaction sent and shown');
-  // Compete: friends and school boards only, verified note, own row pinned
-  await click(btn('compete')); await tick(60);
-  ok(!btn('region') && btn('friends') && btn('school'), 'only friends and school boards');
-  ok(root.textContent.includes('Counts auto-marked and AI-checked marks only') && $('.board-row.me'), 'board note and my row pinned');
-  ok($('img.flag-img[src="./flags/ae.svg"]'), 'flag shows on board when shown');
+  // Friends keeps Feed and People; boards, duels and the arena moved to the Arena tab (spec 11)
+  ok(!btn('compete') && btn('feed') && btn('people'), 'Friends has Feed and People only');
   // People: search, add, requests, suggestions with dismiss, friends with study time and mini grid
   await click(btn('people')); await tick(60);
   const inputs = $$('input');

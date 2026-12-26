@@ -1,17 +1,17 @@
-// Friends tab (spec 04): Feed · Compete · People. The arena and duels belong to the arena screens; they
-// plug in at the top of Compete through the competeTop prop. Plain reads on open, no live connection.
+// Friends tab (spec 04, redesign spec 11): Feed and People. Boards, duels and the arena moved to the Arena tab.
+// Plain reads on open, no live connection.
 import { useEffect, useState } from 'preact/hooks';
-import { SUBJECTS, inviteLink, loadMyInvite } from '../../api.js';
+import { inviteLink, loadMyInvite } from '../../api.js';
 import { REACTIONS, dismissSuggestion, dismissedSuggestions, feed as loadFeed, friendRequest, friendRespond, friends as loadFriends,
-  kudos, leaderboard, peek, socialMe, suggestions as loadSugg, userSearch } from '../../api/social.js';
+  kudos, peek, socialMe, suggestions as loadSugg, userSearch } from '../../api/social.js';
 import { Btn, ErrorBox, Nib, Sheet } from '../../ui.jsx';
 import { Avatar, Grid35, Name, PersonMenu, Skeleton, minutesLabel, shareLink, timeAgo } from './common.jsx';
 import { feedLine } from './feedline.js';
 
-const SEGS = [{ id: 'feed', label: 'Feed' }, { id: 'compete', label: 'Compete' }, { id: 'people', label: 'People' }];
+const SEGS = [{ id: 'feed', label: 'Feed' }, { id: 'people', label: 'People' }];
 
-export function Friends({ go, competeTop = null }) {
-  const [seg, setSeg] = useState(() => localStorage.getItem('cc.friends.seg') || null);
+export function Friends({ go }) {
+  const [seg, setSeg] = useState(() => { const v = localStorage.getItem('cc.friends.seg'); return v === 'compete' ? null : v; });
   const [fr, setFr] = useState(peek('friends'));
   useEffect(() => { loadFriends().then(setFr).catch(() => setFr({ friends: [], incoming: [], outgoing: [] })); }, []);
   // No friends yet: People opens by default.
@@ -23,7 +23,6 @@ export function Friends({ go, competeTop = null }) {
         {SEGS.map((s) => <button role="tab" aria-selected={shown === s.id} class={shown === s.id ? 'on' : ''} onClick={() => pick(s.id)}>{s.label}</button>)}
       </div>
       {shown === 'feed' && <Feed onFindFriends={() => pick('people')} />}
-      {shown === 'compete' && <Compete top={competeTop} go={go} />}
       {shown === 'people' && <People fr={fr} setFr={setFr} go={go} />}
     </div>
   );
@@ -76,35 +75,6 @@ function Feed({ onFindFriends }) {
       ))}
       {more ? <Btn kind="secondary" class="block" onClick={next} disabled={busy}>Show more</Btn> : <p class="end">You're up to date</p>}
       {err && <p class="form-err">{err.message}</p>}
-    </div>
-  );
-}
-
-// ---------- Compete: boards (weekly group, friends and school; checked marks only) ----------
-// The weekly group (ledger 64) has about 30 places: real students first, then practice bots, always marked, while it fills.
-function Compete({ top, go }) {
-  const [scope, setScope] = useState('league');
-  const [subject, setSubject] = useState(null);
-  const [board, setBoard] = useState(null);
-  const [err, setErr] = useState(null);
-  const load = () => { setErr(null); setBoard(null); leaderboard(scope, subject).then(setBoard).catch(setErr); };
-  useEffect(load, [scope, subject]);
-  return (
-    <div>
-      {top}
-      <div class="s-card">
-        <h3>This week</h3>
-        <div class="seg">{[['league', 'My group'], ['friends', 'Friends'], ['school', 'School']].map(([id, l]) => <button class={scope === id ? 'on' : ''} onClick={() => setScope(id)}>{l}</button>)}</div>
-        <select class="s-input" aria-label="Subject" value={subject || ''} onChange={(e) => setSubject(e.target.value || null)} style={{ marginBottom: '8px' }}>
-          <option value="">All subjects</option>
-          {SUBJECTS.map((s) => <option value={s.code}>{s.name}{s.level === 'O' && !/Level/.test(s.name) ? ' (O Level)' : ''}</option>)}
-        </select>
-        {err && <ErrorBox error={err} onRetry={load} />}
-        {!board && !err && <Skeleton rows={5} />}
-        {board && <Board board={board} onNeedSchool={() => go && go('settings')} />}
-        {board?.note && <p class="small muted">{board.note}</p>}
-        <p class="small muted">Counts auto-marked and AI-checked marks only. Resets every Monday.</p>
-      </div>
     </div>
   );
 }

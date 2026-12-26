@@ -10,7 +10,7 @@ import { ErrorBox, setHelpLink } from './kit.jsx';
 import { clearResume, loadResume } from './resume.js';
 import { lazyScreen, SkeletonFor, whenIdle } from './shell/lazy.jsx';
 import { OfflineBar, Ribbon, TabBar, useRoute } from './shell/Shell.jsx';
-import { ArenaScreen, DuelScreen, FriendsScreen, HOME_DATA, MeScreen, ProgressScreen, WarmupScreen } from './shell/slots.jsx';
+import { ArenaHomeScreen, ArenaScreen, DuelScreen, FriendsScreen, HOME_DATA, MeScreen, ProgressScreen, WarmupScreen } from './shell/slots.jsx';
 import { patchHomeFromResult } from './shell/homePatch.js';
 // The engine's RPC module loads on first use (setup, first quiz, result), not with Home.
 const logEvent = (...a) => { import('./api/engine.js').then((m) => m.logEvent(...a)).catch(() => {}); };
@@ -255,7 +255,13 @@ function Signed({ user }) {
   const isAdmin = !!me?.is_admin;
   setHelpLink(!play && me?.settings?.support_enabled === true);
   const onHelp = route.tab === 'help' || route.tab === 'admin';
-  useEffect(() => { whenIdle(() => { import('./api/support.js').then((m) => m.supportDot(isAdmin)).then(setDot).catch(() => {}); }); }, [isAdmin, onHelp]);
+  useEffect(() => { whenIdle(() => { import('./api/support.js').then((m) => m.supportDot(isAdmin)).then((d) => setDot((o) => ({ ...(o || {}), ...(d || {}) }))).catch(() => {}); }); }, [isAdmin, onHelp]);
+  // Friend requests waiting put a count on Friends; opening Friends clears it (design spec 11).
+  const onFriends = route.tab === 'friends';
+  useEffect(() => {
+    if (onFriends) { setDot((o) => ({ ...(o || {}), friends: 0 })); return; }
+    whenIdle(() => { import('./api/social.js').then((m) => m.friends()).then((f) => setDot((o) => ({ ...(o || {}), friends: (f?.incoming || []).length }))).catch(() => {}); });
+  }, [onFriends]);
 
   // Returns null when the set started, or the error so a screen can offer another way in.
   async function start(cfg) {
@@ -355,12 +361,12 @@ function Signed({ user }) {
   const locked = subjects.length === 0;
   // Props every tab slot receives (see src/screens/SHELL.md).
   const shared = { user, me, profile, setProfile, stats, topics, ready, subject, setSubject, go, onStart: start, refreshMe };
-  const tabFor = { store: 'me', earn: 'me', arena: 'friends', duel: 'friends', duelplay: 'friends', warmup: 'practice', help: 'me' }[tab] || tab;
+  const tabFor = { store: 'me', earn: 'me', duel: 'arena', duelplay: 'arena', warmup: 'practice', help: 'me' }[tab] || tab;
   const sub0 = me?.subscription;
   const renewSoon = !!(sub0 && ['active', 'trialing', 'past_due'].includes(sub0.status) && !sub0.cancel_at_period_end && sub0.current_period_end);
   return (
     <div class="app">
-      <Ribbon streak={profile?.streak} credits={me?.credits ?? 0} />
+      <Ribbon streak={profile?.streak} credits={me?.credits ?? 0} subject={subject} subjects={subjects} setSubject={setSubject} onAddSubject={addSubject} go={go} />
       <OfflineBar />
       <MarketingHost page={pageFor(`#/${tab}`, true)} signedIn />
       <UpgradeHost />
@@ -381,7 +387,7 @@ function Signed({ user }) {
           </div>
         )}
         {tab === 'me' && sub !== 'progress' && <MeScreen {...shared} subpage={sub} />}
-        {tab === 'arena' && <ArenaScreen {...shared} subpage={sub} />}
+        {tab === 'arena' && (sub.startsWith('live') ? <ArenaScreen {...shared} subpage={sub} /> : <ArenaHomeScreen {...shared} subpage={sub} />)}
         {(tab === 'duel' || tab === 'duelplay') && <DuelScreen kind={tab === 'duelplay' ? 'play' : 'link'} id={sub} go={go} />}
         {tab === 'warmup' && <WarmupScreen subjects={subjects.map((x) => x.code)} onClose={() => go('practice/drills')} />}
         {tab === 'store' && <Store me={me} refreshMe={refreshMe} />}

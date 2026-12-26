@@ -40,11 +40,11 @@ export function Help({ subpage = '', go }) {
   useEffect(load, [first === 'c' || first === 'new']);
   useEffect(() => { setPitchBlocked(true); return () => setPitchBlocked(false); }, []);
   if (first === 'new' || (first === 'c' && id)) return <Conversation key={id || 'new'} id={first === 'c' ? id : null} articles={data?.articles} go={go} />;
-  return <HelpHome data={data} error={error} reload={load} open={first === 't' ? id : null} go={go} />;
+  return <HelpHome data={data} error={error} reload={load} open={first === 't' ? id : null} go={go} showNumbers={first === 'numbers'} />;
 }
 
-function HelpHome({ data, error, reload, open, go }) {
-  const [numbers, setNumbers] = useState(false);
+function HelpHome({ data, error, reload, open, go, showNumbers = false }) {
+  const [numbers, setNumbers] = useState(showNumbers);
   if (error) return <div class="screen support"><h2>Help and support</h2><ErrorBox error={error} onRetry={reload} /></div>;
   if (!data) return <div class="screen support"><h2>Help and support</h2><Skeleton lines={5} button /></div>;
   const topics = [...new Set((data.articles || []).map((a) => a.topic))];

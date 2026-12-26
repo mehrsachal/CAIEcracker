@@ -18,6 +18,7 @@ export const MeScreen = lazyScreen(() => import('../screens/MeTab.jsx'), 'MeTab'
 
 // ---- Full-screen live arena, route #/arena. Realtime connects only inside this screen. ----
 export const ArenaScreen = lazyScreen(() => import('../screens/FriendsTab.jsx'), 'ArenaTab', 'list');
+export const ArenaHomeScreen = lazyScreen(() => import('../screens/ArenaHome.jsx'), 'ArenaHome', 'list');
 // Duels by link (#/duel/CODE) and a duel in play (#/duelplay/ID), full screen like the arena.
 export const DuelScreen = lazyScreen(() => import('../screens/FriendsTab.jsx'), 'DuelTab', 'list');
 

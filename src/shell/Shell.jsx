@@ -1,11 +1,18 @@
-// App frame: top ribbon (logo, streak, credits), four tabs (Home, Practice, Friends, Me), and the
-// desktop sidebar where the ribbon items sit at the foot.
+// App frame (design spec 11): a top bar with the subject switcher, streak, credits and Help on every screen outside a
+// quiz; five icon tabs at the bottom with the Arena as a raised centre button; the desktop sidebar keeps the labels.
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../icons.jsx';
+import { SubjectTile } from '../kit.jsx';
+import { subjectMeta } from '../api.js';
+
+// The two sheets load on first tap, so they add nothing to the first download.
+let sheetsMod = null;
+const loadSheets = () => (sheetsMod ? Promise.resolve(sheetsMod) : import('./TopSheets.jsx').then((m) => { sheetsMod = m; return m; }));
 
 export const TABS = [
-  { id: 'home', label: 'Home', icon: 'home' },
+  { id: 'home', label: 'Learn', icon: 'home' },
   { id: 'practice', label: 'Practice', icon: 'practice' },
+  { id: 'arena', label: 'Arena', icon: 'swords', centre: true },
   { id: 'friends', label: 'Friends', icon: 'friends' },
   { id: 'me', label: 'Me', icon: 'me' },
 ];
@@ -17,34 +24,49 @@ function Stats({ streak, credits }) {
       <span class="rib-stat" title="Day streak" aria-label={`${s} day streak`}>
         <Icon name="flame" size={20} class={`flame ${s > 0 ? 'lit' : ''}`} /><span class="num">{s}</span>
       </span>
-      <a class="rib-stat credits" href="#/store" aria-label={`${credits ?? 0} credits. Open the Store`}>
+      <a class="rib-stat credits" href="#/store" aria-label={`${credits ?? 0} credits. Open Credits`}>
         <Icon name="coin" size={20} /><span class="num">{credits ?? 0}</span>
       </a>
     </>
   );
 }
 
-export function Ribbon({ streak, credits }) {
+export function Ribbon({ streak, credits, subject, subjects, setSubject, onAddSubject, go }) {
+  const [sheet, setSheetState] = useState(null);
+  const [mod, setMod] = useState(sheetsMod);
+  const setSheet = (v) => { if (v && !mod) loadSheets().then((m) => { setMod(m); setSheetState(v); }).catch(() => {}); else setSheetState(v); };
+  const meta = subject ? subjectMeta(subject) : null;
   return (
     <header class="cc-ribbon">
-      <a class="logo" href="#/home" aria-label="CAIE Cracker home"><img src="./icon.svg" alt="" width="28" height="28" /></a>
-      <div class="rib-stats"><Stats streak={streak} credits={credits} /></div>
+      <a class="logo desk-only" href="#/home" aria-label="CAIE Cracker home"><img src="./icon.svg" alt="" width="28" height="28" /></a>
+      {meta && subjects?.length > 0 ? (
+        <button class="subj-switch" onClick={() => setSheet('subj')} aria-label={`Subject: ${meta.name}. Change subject`}>
+          <SubjectTile subject={meta} size={26} /><span class="subj-name">{meta.short}{meta.level === 'O' ? ' O' : ' A'}</span><Icon name="down" size={16} />
+        </button>
+      ) : <a class="logo mob-only" href="#/home" aria-label="CAIE Cracker home"><img src="./icon.svg" alt="" width="28" height="28" /></a>}
+      <div class="rib-stats"><Stats streak={streak} credits={credits} />
+        <button class="help-btn" onClick={() => setSheet('help')} aria-label="Help"><Icon name="lifebuoy" size={20} /></button>
+      </div>
+      {mod && <mod.SubjectSheet open={sheet === 'subj'} onClose={() => setSheet(null)} subject={subject} subjects={subjects} setSubject={setSubject} onAddSubject={onAddSubject} />}
+      {mod && <mod.HelpSheet open={sheet === 'help'} onClose={() => setSheet(null)} go={go} />}
     </header>
   );
 }
 
 export function TabBar({ tab, go, isAdmin, streak, credits, dot = null }) {
-  // dot: { me, admin }: new support replies for the student, unseen urgent cases for an admin.
-  const n = { me: (dot?.me || 0) + (dot?.admin || 0), admin: dot?.admin || 0 };
+  // dot: { me, admin, friends }: new support replies, unseen urgent cases for an admin, friend requests waiting.
+  const n = { me: (dot?.me || 0) + (dot?.admin || 0), admin: dot?.admin || 0, friends: dot?.friends || 0 };
   return (
     <nav class="tabs" aria-label="Main">
       <div class="side-brand"><img src="./icon.svg" alt="" width="34" height="34" /><b>CAIE Cracker</b></div>
       {TABS.map((t) => (
-        <button class={`tab ${tab === t.id ? 'on' : ''}`} onClick={() => go(t.id)} aria-current={tab === t.id ? 'page' : undefined}>
-          <span class={`tab-icon ${n[t.id] ? 'has-dot' : ''}`}><Icon name={t.icon} /></span><span>{t.label}{n[t.id] ? <span class="sr-only">, something new</span> : null}</span>
+        <button class={`tab ${t.centre ? 'centre' : ''} ${tab === t.id ? 'on' : ''}`} onClick={() => go(t.id)} aria-current={tab === t.id ? 'page' : undefined}
+          aria-label={`${t.label}${n[t.id] ? (t.id === 'friends' ? `, ${n[t.id]} new` : ', something new') : ''}`}>
+          <span class="tab-icon"><Icon name={t.icon} />{t.id === 'friends' && n.friends > 0 ? <span class="dotn" aria-hidden="true">{n.friends > 9 ? '9+' : n.friends}</span> : n[t.id] ? <span class="dot1" aria-hidden="true" /> : null}</span>
+          <span class="tab-label">{t.label}</span>
         </button>
       ))}
-      {isAdmin && <button class={`tab side-only ${tab === 'admin' ? 'on' : ''}`} onClick={() => go('admin')}><span class={`tab-icon ${n.admin ? 'has-dot' : ''}`}><Icon name="admin" /></span><span>Admin</span></button>}
+      {isAdmin && <button class={`tab side-only ${tab === 'admin' ? 'on' : ''}`} onClick={() => go('admin')} aria-label="Admin"><span class="tab-icon"><Icon name="admin" />{n.admin ? <span class="dot1" aria-hidden="true" /> : null}</span><span class="tab-label">Admin</span></button>}
       <div class="side-foot"><Stats streak={streak} credits={credits} /></div>
     </nav>
   );
@@ -65,9 +87,9 @@ export function OfflineBar() {
 export const REDIRECTS = {
   learn: 'practice', papers: 'practice/papers', progress: 'me/progress', profile: 'me', dashboard: 'home',
   settings: 'me/settings', classes: 'me/classes', teacher: 'me/teacher', drills: 'practice/drills',
-  compete: 'friends/compete', school: 'friends/school', u: 'friends/u',
+  compete: 'arena', school: 'friends/school', u: 'friends/u',
 };
-const EXTRA = ['store', 'earn', 'admin', 'arena', 'duel', 'duelplay', 'warmup', 'terms', 'privacy', 'refunds', 'contact', 'help'];
+const EXTRA = ['store', 'earn', 'admin', 'duel', 'duelplay', 'warmup', 'terms', 'privacy', 'refunds', 'contact', 'help'];
 export function parseRoute(hash) {
   const full = String(hash || '').replace(/^#\/?/, '');
   const query = full.includes('?') ? full.slice(full.indexOf('?')) : '';

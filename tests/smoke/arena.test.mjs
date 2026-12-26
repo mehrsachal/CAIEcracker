@@ -58,7 +58,7 @@ await click($$('.sheet .option').find((o) => o.textContent.includes('B')));
 await click(btn('Lock in my answer'));
 ok(text().includes('You beat the boss') && called('app_boss_answer')[0][1].p_choice === 'B', 'boss answer marked on the server');
 await click(btn('Enter arena'));
-ok(went === 'arena?s=9702', 'enter arena goes to the arena screen with the subject');
+ok(went === 'arena/live?s=9702', 'enter arena goes to the arena screen with the subject');
 render(null, root); await tick();
 
 // ---------- Arena: lobby, wait, practice bot, match, result ----------
