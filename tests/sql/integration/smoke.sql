@@ -260,3 +260,36 @@ select pg_temp.fails($q$select admin_deletion_requests()$q$, '', 'Delete account
 select pg_temp.ok((app_arena_enter(false)->>'bots') is not null, 'Arena: bots flag answers');
 reset role;
 select pg_temp.ok(exists (select 1 from pp_deletion_requests where user_id = 'aaaaaaaa-0000-0000-0000-0000000000a1'), 'Delete account: request is there');
+
+-- Planner (I01): fees, AI cost, daily roll-up, usage figures, scenarios, warnings.
+insert into pp_payments(user_id, stripe_ref, kind, amount_cents, currency, credits) values ('aaaaaaaa-0000-0000-0000-0000000000a1', 'cs_smoke_fee', 'pack', 1000, 'usd', 50);
+select pg_temp.ok((select provider = 'stripe' and fee_cents = round(1000 * 5.15 / 100 + 25) and net_cents = 1000 - fee_cents from pp_payments where stripe_ref = 'cs_smoke_fee'), 'Planner: Stripe fee and net worked out on insert');
+insert into pp_payments(user_id, stripe_ref, kind, amount_cents, currency, credits) values ('aaaaaaaa-0000-0000-0000-0000000000a1', 'safepay:smoke', 'pack', 99000, 'pkr', 50);
+select pg_temp.ok((select provider = 'safepay' and fee_cents = round(99000 * 2.9 / 100 + 3000) from pp_payments where stripe_ref = 'safepay:smoke'), 'Planner: Safepay fee in paisa');
+insert into pp_ai_checks(id, user_id, past_question_id, credits) values ('dddddddd-0000-0000-0000-0000000000d1', 'aaaaaaaa-0000-0000-0000-0000000000a1', 90001, 1);
+select srv_ai_cost('check', 'dddddddd-0000-0000-0000-0000000000d1', 0.00042);
+select srv_ai_cost('check', 'dddddddd-0000-0000-0000-0000000000d1', 99);
+select pg_temp.ok((select cost_usd from pp_ai_checks where id = 'dddddddd-0000-0000-0000-0000000000d1') = 0.00042, 'Planner: exact AI cost saved, silly values ignored');
+select pp__plan_rollup((now() at time zone 'Asia/Karachi')::date);
+select pg_temp.ok((select usd_in_cents >= 1000 and pkr_in_paisa >= 99000 and ai_checks >= 1 and db_bytes > 0 from pp_plan_daily where day = (now() at time zone 'Asia/Karachi')::date), 'Planner: today''s row adds up money, AI checks and size');
+select srv_plan_usage((now() at time zone 'Asia/Karachi')::date, '{"egress_bytes": 123456789, "edge_calls": 4200}');
+select pg_temp.ok((select egress_bytes = 123456789 and edge_calls = 4200 and usage_source = 'api' from pp_plan_daily where day = (now() at time zone 'Asia/Karachi')::date), 'Planner: usage figures from the function are saved');
+set role anon;
+select pg_temp.fails($q$select admin_planner(30)$q$, '', 'Planner: anon can''t open the planner');
+select pg_temp.fails($q$select srv_plan_usage(current_date, '{"edge_calls": 1}')$q$, '', 'Planner: anon can''t write usage figures');
+reset role;
+select pg_temp.as_user('aaaaaaaa-0000-0000-0000-0000000000a1');
+set role authenticated;
+select pg_temp.fails($q$select admin_warnings()$q$, '', 'Planner: students can''t read warnings');
+reset role;
+select pg_temp.as_user('cccccccc-0000-0000-0000-0000000000e5');
+set role authenticated;
+select pg_temp.ok(jsonb_array_length(admin_planner(30)->'days') >= 1, 'Planner: admin reads the daily rows');
+select pg_temp.ok((admin_plan_usage((now() at time zone 'Asia/Karachi')::date, '{"egress_gb": 1.5}')->'days'->-1->>'usage_source') = 'typed', 'Planner: typed figures saved');
+select pg_temp.ok(jsonb_array_length(admin_plan_save_scenario('{"name": "Rs 990 test", "inputs": {"price_pkr": 990, "growth": 0.05}}')->'scenarios') = 1, 'Planner: scenario saved');
+select pg_temp.fails($q$select admin_plan_save_scenario('{"name": "x", "inputs": {}}')$q$, '2 to 60', 'Planner: scenario needs a name');
+select pg_temp.fails($q$select admin_plan_set_setting('planner_limits', '{"db_mb": "lots"}')$q$, 'numbers', 'Planner: limits must be numbers');
+select pg_temp.ok(jsonb_typeof(admin_warnings()) = 'array', 'Planner: warnings answer');
+reset role;
+update pp_settings set value = '{"db_mb": 1, "storage_mb": 1024, "mau": 50000, "egress_gb": 5, "edge_calls": 500000}' where key = 'planner_limits';
+select pg_temp.ok(pp__plan_warnings() @> '[{"key": "db"}]', 'Planner: a nearly full database raises a warning');
