@@ -196,6 +196,7 @@ main { padding: 0 16px 24px; }
 .half-tile .count-big { font: var(--t-display); }
 .half-tile .cap { font: var(--t-caption); color: var(--muted); letter-spacing: .02em; }
 .half-tile.badge-tile { flex-direction: row; align-items: center; gap: 10px; }
+@media (max-width: 479px) { .half-tile.badge-tile { flex-direction: column; align-items: flex-start; } } /* phone: ring above its words */
 .home { display: flex; flex-direction: column; }
 .home-main, .home-side { display: contents; }
 /* Phone order from spec 01: greeting, Today card, nudge, unfinished paper, Focus next, the two tiles. */

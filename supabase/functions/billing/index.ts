@@ -36,6 +36,8 @@ Deno.serve(async (req) => {
       if (!/^[a-z0-9_-]{2,40}$/.test(planId)) return fail(req, 400, 'bad_plan', 'Pick a plan.');
       const { data: plan } = await db.from('pp_plans').select('*').eq('id', planId).eq('active', true).maybeSingle();
       if (!plan) return fail(req, 404, 'bad_plan', 'That plan is not available.');
+      // Card payments need the package's own card price (one set of packages for everyone, 26 Dec).
+      if (!plan.stripe_price_id && !(Number(plan.price_cents) >= 50)) return fail(req, 404, 'bad_plan', 'That package can\'t be paid by card. Try Safepay.');
 
       if (plan.kind === 'subscription') {
         const { data: sub } = await db.from('pp_subscriptions').select('status').eq('user_id', user.id).maybeSingle();

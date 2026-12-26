@@ -108,7 +108,7 @@ const soon = new Date(Date.now() + 2 * 86400e3).toISOString();
 const subMe = { credits: 3, profile: { timezone: 'Asia/Karachi' }, settings: { stripe_ready: true, usd_pkr_rate: 280, renewal_reminder_days: 3 }, subscription: { status: 'active', plan_id: 'monthly', current_period_end: soon, cancel_at_period_end: false } };
 await fresh(h(Store, { me: subMe, refreshMe() {} }));
 ok(root.textContent.includes('Your monthly plan renews on') && root.textContent.includes('Cancel my plan in one tap'), 'store shows renewal reminder and one-tap cancel');
-ok(root.textContent.includes('about Rs 840') && root.textContent.includes('Card prices are in US dollars'), 'dollar prices show a rupee guide in Pakistan');
+ok(!root.textContent.includes('about Rs') && root.textContent.includes('Card payments are in US dollars'), 'card prices in dollars, with no guess by country');
 await type($('input[aria-label="Voucher code"]'), 'welcome10');
 await submit($('form.voucher-box'));
 ok(root.textContent.includes('10 credits added'), 'credit voucher redeemed');

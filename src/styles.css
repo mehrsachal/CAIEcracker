@@ -61,7 +61,7 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--b
 .caret { color: var(--muted); font-size: .8rem; }
 .topbar-stats { display: flex; align-items: center; gap: 12px; font-weight: 800; }
 .stat.streak { color: var(--orange); } .stat.xp { color: var(--yellow); filter: saturate(1.2); }
-.ring { position: relative; display: inline-grid; place-items: center; }
+.ring { position: relative; display: inline-grid; place-items: center; flex: none; } /* never squeezed: its picture is a fixed size (Home badge, 26 Dec) */
 .ring > svg { position: absolute; inset: 0; }
 .ring-inner { position: relative; display: grid; place-items: center; }
 .ring-txt { font-size: .62rem; font-weight: 900; }

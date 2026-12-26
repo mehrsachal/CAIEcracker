@@ -4,6 +4,8 @@ import { LEVELS, SAFETY, adminSupport, dueText, eventText, span } from '../api/s
 import { Btn, ErrorBox, Sheet, Spinner } from '../ui.jsx';
 import { newId } from '../api/support.js';
 import { Icon } from '../icons-more.jsx';
+import { sb } from '../api.js';
+import { AGE_RANGES } from './social/UsernameField.jsx';
 import './support.css';
 
 const when = (t) => (t ? new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
@@ -135,6 +137,7 @@ function Case({ id, rules, onClose, onChanged }) {
           <>
             <p class="small"><b>{c.safety ? 'Safety' : `Level ${c.level}, ${LEVELS[c.level].name}`}</b> · {c.status === 'waiting' ? `waiting, ${dueText(c)}` : { ai: 'with the assistant', answered: 'answered', closed: `closed, deleted ${when(c.delete_after)}` }[c.status]}<br />
               <span class="muted">{c.student.name || 'Student'}{c.student.username ? ` (@${c.student.username})` : ''} · {c.student.email}{c.student.under16 ? ' · under 16' : ''} · {c.student.timezone}</span></p>
+            <AgeFix student={c.student} />
             {c.safety && <p class="small">This student was given {c.help?.lines?.length ? c.help.lines.map((l) => `${l.number} (${l.label})`).join(', ') : 'their local emergency number'}. Write as yourself, keep it short and kind, and don't promise to keep it secret.</p>}
             {!c.seen_at && c.level === 4 && c.status === 'waiting' && <Btn class="block" loading={busy} onClick={() => act('seen')}>Mark as seen</Btn>}
             <div class="sup-thread">
@@ -352,5 +355,28 @@ function Log() {
       {rows && !rows.length && <p class="muted">Nothing yet.</p>}
       {more && <Btn kind="quiet" onClick={() => load(rows[rows.length - 1].id)}>Show older</Btn>}
     </section>
+  );
+}
+
+// A student who picked under 16 by mistake can't raise it themselves; support changes it here after asking them.
+function AgeFix({ student }) {
+  const [v, setV] = useState('');
+  const [msg, setMsg] = useState(null);
+  if (!student?.id) return null;
+  const save = async () => {
+    setMsg(null);
+    const { error } = await sb.rpc('admin_set_age_range', { p_user: student.id, p_range: v });
+    setMsg(error ? error.message : 'Age range changed.');
+  };
+  return (
+    <p class="small row" style={{ gap: '8px', alignItems: 'center' }}>
+      <span class="muted">Fix age range</span>
+      <select value={v} onChange={(e) => setV(e.currentTarget.value)} aria-label="New age range">
+        <option value="">Choose</option>
+        {AGE_RANGES.map(([k, l]) => <option value={k}>{l}</option>)}
+      </select>
+      <button class="link" disabled={!v} onClick={save}>Save</button>
+      {msg && <span role="status">{msg}</span>}
+    </p>
   );
 }

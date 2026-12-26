@@ -65,7 +65,7 @@ export function UpgradeSheet({ o }) {
       {plans.length > 0 && (
         <ul class="up-plans">
           {plans.map((pl) => (
-            <li><b>{pl.name}</b> · {money(pl.price_cents, pl.currency)}{pl.kind === 'subscription' ? ' a month' : ''}
+            <li><b>{pl.name}</b> · {[pl.price_cents ? money(pl.price_cents, pl.currency || 'usd') : null, pl.price_pkr ? money(pl.price_pkr, 'pkr') : null].filter(Boolean).join(' or ')}{pl.kind === 'subscription' ? ' a month' : ''}
               <small class="muted"> · {pl.credits} credits{pl.photo_answers ? ` · ${pl.photo_answers} picture answers${pl.kind === 'subscription' ? ' a month' : ''}` : ''}</small></li>
           ))}
         </ul>

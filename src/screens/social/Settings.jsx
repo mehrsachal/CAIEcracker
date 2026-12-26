@@ -1,7 +1,7 @@
 // Settings › Profile and Privacy (spec 05): every privacy switch in one place, plain words under each.
 import { useEffect, useState } from 'preact/hooks';
 import { blockUser, blockedList, countryName, saveSocial, setAgeRange, setFlag, setSchool, setUsername, socialMe } from '../../api/social.js';
-import { AgeChips } from './UsernameField.jsx';
+import { AgeChips, youngAge } from './UsernameField.jsx';
 import { Btn, ErrorBox, Sheet, Toggle } from '../../ui.jsx';
 import { Flag, Skeleton } from './common.jsx';
 import { FlagPicker, SchoolPicker } from './pickers.jsx';
@@ -49,7 +49,7 @@ export function SocialSettings({ go }) {
         {/* Age range (tester U4): younger takes effect at once; older once, then 30 days after the last raise. Only the student sees it. */}
         <p class="label" style={{ marginTop: '12px' }}>Age</p>
         <AgeChips value={me.age_range} onChange={(v) => run(() => setAgeRange(v).then(() => socialMe(true)))} />
-        <p class="small muted">Only you see this. {me.age_can_raise === false ? 'You can move to an older range 30 days after your last change.' : 'It sets safer defaults for younger students.'}</p>
+        <p class="small muted">Only you see this. {youngAge(me.age_range) && me.age_range ? 'To change to 16 or over, ask us from Help.' : me.age_can_raise === false ? 'You can move to an older range 30 days after your last change.' : 'It sets safer defaults for younger students.'}</p>
         <div class="row">
           <div class="grow"><b>Flag</b><small>{me.flag_country ? <><Flag cc={me.flag_country} /> {countryName(me.flag_country)}{me.flag_hidden ? ' · hidden' : ''}</> : 'Not picked yet'}</small></div>
           {me.flag_can_change && <Btn kind="ghost" onClick={() => setFlagOpen(true)}>{me.flag_country ? 'Change' : 'Pick'}</Btn>}

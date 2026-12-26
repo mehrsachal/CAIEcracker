@@ -74,7 +74,7 @@ Deno.serve(async (req) => {
   if (body.action === 'checkout') {
     const planId = String(body.plan_id || '');
     if (!/^[a-z0-9_-]{2,40}$/.test(planId)) return fail(req, 400, 'bad_plan', 'Pick a plan.');
-    const { data: plan } = await db.from('pp_plans').select('*').eq('id', planId).eq('active', true).eq('provider', 'safepay').maybeSingle();
+    const { data: plan } = await db.from('pp_plans').select('*').eq('id', planId).eq('active', true).not('price_pkr', 'is', null).maybeSingle();
     if (!plan) return fail(req, 404, 'bad_plan', 'That plan is not available.');
     const e = await env();
     // Sandbox payments use public test cards, so only admins may start one.
@@ -88,7 +88,7 @@ Deno.serve(async (req) => {
     if (qt.error || !Number.isInteger(amountPaisa) || amountPaisa <= 0) return fail(req, 500, 'order_failed', 'Could not start the payment.');
     const init = await fetch(`${HOSTS[e].api}/order/v1/init`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ client: apiKey, amount: amountPaisa / 100, currency: String(plan.currency || 'pkr').toUpperCase(), environment: e }),
+      body: JSON.stringify({ client: apiKey, amount: amountPaisa / 100, currency: 'PKR', environment: e }),
     });
     const d: any = await init.json().catch(() => ({}));
     const tracker = String(d?.data?.token || '');

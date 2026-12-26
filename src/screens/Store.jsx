@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
-import { claimInvite, inPakistan, isMinorNow, inviteLink, loadCreditHistory, loadEarnRules, loadMyInvite, loadPlans, money, openPortal, safepayCheckout, sb, startCheckout } from '../api.js';
+import { claimInvite, isMinorNow, inviteLink, loadCreditHistory, loadEarnRules, loadMyInvite, loadPlans, money, openPortal, safepayCheckout, sb, startCheckout } from '../api.js';
 import { Btn, ErrorBox, Nib, Spinner } from '../ui.jsx';
 import { Icon } from '../icons-more.jsx';
-import { rupeeHint } from '../api/schools.js';
 import { RenewalNotice, VoucherBox, openCancel } from './Billing.jsx';
 import { upgradeBought } from '../marketing/upgrade.jsx';
 
@@ -51,7 +50,7 @@ export function Store({ me, refreshMe }) {
   async function buy(plan) {
     setBusy(plan.id); setError(null);
     try {
-      if (plan.provider === 'safepay') {
+      if (provider === 'safepay') {
         const { url } = await safepayCheckout(plan.id);
         if (url && /^https:\/\/(sandbox\.api|www)\.getsafepay\.com\//.test(url)) window.location.href = url;
         else throw new Error('Could not open checkout.');
@@ -71,17 +70,21 @@ export function Store({ me, refreshMe }) {
     } catch (e) { setError(e); setBusy(null); }
   }
 
-  // Pakistan: rupee plans through Safepay. Elsewhere: Stripe. Students can switch if the guess is wrong.
-  const hasLocal = !!settings.safepay_ready && (plans || []).some((p) => p.provider === 'safepay' && p.active);
-  const [local, setLocal] = useState(null);
-  const useLocal = hasLocal && (local ?? inPakistan(me?.profile));
-  const provider = useLocal ? 'safepay' : 'stripe';
-  const ready = useLocal ? settings.safepay_ready : settings.stripe_ready;
-  const mine = (plans || []).filter((p) => (p.provider || 'stripe') === provider && p.active);
+  // One set of packages for every student, wherever they are (Sachal, 26 Dec). The student picks how to pay, and the
+  // price and currency follow: dollars by card through Stripe, rupees through Safepay. A package with no price for a
+  // way of paying isn't shown under it. The server takes the price from the package, never from here.
+  const live = (plans || []).filter((p) => p.active);
+  const priced = (p, pv) => (pv === 'safepay' ? Number(p.price_pkr) > 0 : Number(p.price_cents) > 0 || !!p.stripe_price_id);
+  const canSafepay = !!settings.safepay_ready && live.some((p) => priced(p, 'safepay'));
+  const canStripe = live.some((p) => priced(p, 'stripe'));
+  const [picked, setPicked] = useState(null);
+  const provider = picked && (picked === 'safepay' ? canSafepay : canStripe) ? picked : (canStripe || !canSafepay ? 'stripe' : 'safepay');
+  const ready = provider === 'safepay' ? settings.safepay_ready : settings.stripe_ready;
+  const mine = live.filter((p) => priced(p, provider));
+  const priceOf = (p) => (provider === 'safepay' ? money(p.price_pkr, 'pkr') : money(p.price_cents, p.currency || 'usd'));
   const subs = mine.filter((p) => p.kind === 'subscription');
   const packs = mine.filter((p) => p.kind === 'pack');
   const cost = Number(settings.ai_cost_small ?? 1);
-  const pk = inPakistan(me?.profile);
 
   return (
     <div class="screen store">
@@ -101,11 +104,17 @@ export function Store({ me, refreshMe }) {
 
       {!plans ? <Spinner label="Loading plans…" /> : (
         <>
+          {canSafepay && canStripe && (
+            <div class="segmented pay-switch" role="tablist" aria-label="How you pay">
+              <button role="tab" aria-selected={provider === 'stripe'} class={provider === 'stripe' ? 'on' : ''} onClick={() => setPicked('stripe')}>Card, in dollars</button>
+              <button role="tab" aria-selected={provider === 'safepay'} class={provider === 'safepay' ? 'on' : ''} onClick={() => setPicked('safepay')}>Safepay, in rupees</button>
+            </div>
+          )}
           {subs.length > 0 && <h3 class="section-title">Monthly plan</h3>}
           {activeSub ? (
             <section class="card plan on">
               <div class="plan-info">
-                <b>{subs.find((p) => p.id === sub.plan_id)?.name || 'Monthly plan'}</b>
+                <b>{live.find((p) => p.id === sub.plan_id)?.name || 'Monthly plan'}</b>
                 <small class="muted">{sub.cancel_at_period_end ? 'Ends' : 'Renews'} {sub.current_period_end ? new Date(sub.current_period_end).toLocaleDateString() : 'monthly'}{sub.status === 'past_due' ? ' · payment due' : ''}</small>
               </div>
               <Btn kind="secondary" disabled={busy === 'portal'} onClick={manage}>{busy === 'portal' ? 'Opening…' : 'Manage plan'}</Btn>
@@ -118,9 +127,9 @@ export function Store({ me, refreshMe }) {
             <section class="card plan">
               <div class="plan-info">
                 <b>{p.name}</b>
-                <small class="muted">{p.credits} credits every month{desc(p) ? ` · ${desc(p)}` : ''}{pk && rupeeHint(p.price_cents, p.currency, settings.usd_pkr_rate) ? ` · ${rupeeHint(p.price_cents, p.currency, settings.usd_pkr_rate)} a month` : ''}</small>
+                <small class="muted">{p.credits} credits{provider === 'safepay' ? ' for one month, paid once, no automatic renewal' : ' every month'}{desc(p) ? ` · ${desc(p)}` : ''}</small>
               </div>
-              <Btn disabled={!ready || !!busy} onClick={() => buy(p)}>{busy === p.id ? 'Opening…' : `${money(p.price_cents, p.currency)}/mo`}</Btn>
+              <Btn disabled={!ready || !!busy} onClick={() => buy(p)}>{busy === p.id ? 'Opening…' : provider === 'safepay' ? priceOf(p) : `${priceOf(p)}/mo`}</Btn>
             </section>
           ))}
 
@@ -129,13 +138,12 @@ export function Store({ me, refreshMe }) {
             <section class="card plan">
               <div class="plan-info">
                 <b>{p.name}</b>
-                <small class="muted">{p.credits} credits{desc(p) ? ` · ${desc(p)}` : ''}{pk && rupeeHint(p.price_cents, p.currency, settings.usd_pkr_rate) ? ` · ${rupeeHint(p.price_cents, p.currency, settings.usd_pkr_rate)}` : ''}</small>
+                <small class="muted">{p.credits} credits{desc(p) ? ` · ${desc(p)}` : ''}</small>
               </div>
-              <Btn kind="secondary" disabled={!ready || !!busy} onClick={() => buy(p)}>{busy === p.id ? 'Opening…' : money(p.price_cents, p.currency)}</Btn>
+              <Btn kind="secondary" disabled={!ready || !!busy} onClick={() => buy(p)}>{busy === p.id ? 'Opening…' : priceOf(p)}</Btn>
             </section>
           ))}
-          <p class="muted tiny center">{useLocal ? 'Pay in rupees by card, bank account or wallet through Safepay.' : 'Payments are handled securely by Stripe.'}{!useLocal && pk ? ' Card prices are in US dollars. Your bank changes them to rupees, so the amount can differ a little.' : ''} Credits don't expire.</p>
-          {hasLocal && <p class="center"><button class="link-btn" onClick={() => setLocal(!useLocal)}>{useLocal ? 'Not in Pakistan? See prices in dollars' : 'In Pakistan? Pay in rupees'}</button></p>}
+          <p class="muted tiny center">{provider === 'safepay' ? 'Pay in rupees by card, bank account or wallet through Safepay.' : 'Card payments are in US dollars and handled securely by Stripe. A bank outside the US may change the amount a little.'} Credits don't expire.</p>
         </>
       )}
 

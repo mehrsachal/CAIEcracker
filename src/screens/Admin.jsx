@@ -617,7 +617,7 @@ function Payments() {
       </section>
 
       <section class="card">
-        <h3>Safepay (students in Pakistan)</h3>
+        <h3>Safepay (payments in rupees)</h3>
         <p class="small">Students whose device is set to Pakistan time see the Safepay plans in rupees, and everyone else sees the Stripe plans. Either group can switch. Credits are added only after the app checks with Safepay that the payment went through.</p>
         <ol class="small steps">
           <li>In your Safepay dashboard, open Developers and copy the API key and the secret key. Use the sandbox keys first.</li>
@@ -645,13 +645,13 @@ function Payments() {
         <ul class="admin-list">
           {plans.map((p) => (
             <li onClick={() => setEdit(p)}>
-              <div><b>{p.name}</b>{!p.active && <span class="chip small ghost">hidden</span>}<br /><small class="muted">{p.kind === 'subscription' ? 'Monthly plan' : 'Pack'} · {p.credits} credits · {p.provider === 'safepay' ? 'Safepay (Pakistan)' : 'Stripe'}</small></div>
-              <div class="right"><b>{money(p.price_cents, p.currency)}</b><small class="muted">{otherCurrency(p, rate)} · {p.kind === 'subscription' ? 'per month' : 'once'}</small></div>
+              <div><b>{p.name}</b>{!p.active && <span class="chip small ghost">hidden</span>}<br /><small class="muted">{p.kind === 'subscription' ? 'Monthly plan' : 'Pack'} · {p.credits} credits</small></div>
+              <div class="right"><b>{p.price_cents ? money(p.price_cents, p.currency || 'usd') : 'No card price'}</b><small class="muted">{p.price_pkr ? `${money(p.price_pkr, 'pkr')} by Safepay` : 'No rupee price'} · {p.kind === 'subscription' ? 'per month' : 'once'}</small></div>
             </li>
           ))}
         </ul>
       )}
-      <Btn kind="soft" class="block" onClick={() => setEdit({ id: '', kind: 'pack', name: '', credits: 10, price_cents: 300, currency: s.settings.currency || 'usd', active: true, sort: 10, _new: true })}>+ Add a plan or pack</Btn>
+      <Btn kind="soft" class="block" onClick={() => setEdit({ id: '', kind: 'pack', name: '', credits: 10, price_cents: 300, price_pkr: null, currency: 'usd', active: true, sort: 10, _new: true })}>+ Add a plan or pack</Btn>
       <PlanSheet rate={rate} plan={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); pReload(); }} />
 
       <h3 class="section-title">Recent payments</h3>
@@ -666,58 +666,52 @@ function Payments() {
   );
 }
 
+// One package for every student (Sachal, 26 Dec): the same credits and limits, with a dollar price for card payments
+// through Stripe and a rupee price for Safepay. Leave a price empty to hide that way of paying for this package.
 function PlanSheet({ plan, onClose, onSaved, rate = 280 }) {
   const [p, setP] = useState(plan);
-  const cur = p?.provider === 'safepay' ? 'pkr' : (p?.currency || 'usd');
   const [err, setErr] = useState(null);
   useEffect(() => { setP(plan); setErr(null); }, [plan]);
   if (!plan || !p) return null;
   const up = (k) => (e) => setP({ ...p, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+  const usd = String(p.price_cents ?? '').trim() === '' ? null : Math.round(Number(p.price_cents));
+  const pkr = p.price_pkr == null || p.price_pkr === '' ? null : Math.round(Number(p.price_pkr));
   async function save() {
     setErr(null);
+    if (!usd && !pkr && !(p.stripe_price_id || '').trim()) { setErr(new Error('Give the package a dollar price, a rupee price or both.')); return; }
     const id = (p.id || p.name).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
     try {
-      const { _new, created_at, updated_at, ...rest } = p;
+      const { _new, created_at, updated_at, provider, ...rest } = p;
       await admin.savePlan({
-        ...rest, id, credits: Math.trunc(Number(p.credits)), price_cents: Math.round(Number(p.price_cents)),
+        ...rest, id, credits: Math.trunc(Number(p.credits)), price_cents: usd || null, price_pkr: pkr || null,
         sort: Math.trunc(Number(p.sort) || 0), stripe_price_id: (p.stripe_price_id || '').trim() || null,
-        description: (p.description || '').trim() || null, currency: p.provider === 'safepay' ? 'pkr' : (p.currency || 'usd').toLowerCase(),
-        provider: p.provider === 'safepay' ? 'safepay' : 'stripe', kind: p.provider === 'safepay' ? 'pack' : p.kind,
-        ...(String(p.daily_scan_limit ?? '').trim() === '' ? {} : { daily_scan_limit: Math.trunc(Number(p.daily_scan_limit)) }),
+        description: (p.description || '').trim() || null, currency: (p.currency || 'usd').toLowerCase(),
+        daily_scan_limit: String(p.daily_scan_limit ?? '').trim() === '' ? null : Math.trunc(Number(p.daily_scan_limit)),
         photo_answers: Math.max(0, Math.min(1000, Math.trunc(Number(p.photo_answers) || 0))),
       });
       onSaved();
     } catch (e) { setErr(e); }
   }
   async function remove() {
-    if (!window.confirm('Delete this plan? People who already bought it keep their credits. A subscriber keeps paying until they cancel in Stripe.')) return;
+    if (!window.confirm('Delete this package? People who already bought it keep their credits. A subscriber keeps paying until they cancel in Stripe.')) return;
     try { await admin.deletePlan(p.id); onSaved(); } catch (e) { setErr(e); }
   }
   return (
-    <Sheet open onClose={onClose} title={p._new ? 'New plan or pack' : p.name}>
+    <Sheet open onClose={onClose} title={p._new ? 'New package' : p.name}>
       {p._new && <label>Short id (letters, numbers, dashes)<input value={p.id} onInput={up('id')} placeholder="exam-pack" /></label>}
-      <label>Paid through
-        <select value={p.provider || 'stripe'} onChange={up('provider')} disabled={!p._new}>
-          <option value="stripe">Stripe (students outside Pakistan)</option>
-          <option value="safepay">Safepay (students in Pakistan, rupees)</option>
-        </select>
-      </label>
-      {p.provider === 'safepay' && <p class="muted small">Safepay plans are one-off packs in rupees. For a month of access, make a pack and call it a monthly pass: it never renews by itself.</p>}
       <label>Type
-        <select value={p.provider === 'safepay' ? 'pack' : p.kind} onChange={up('kind')} disabled={!p._new || p.provider === 'safepay'}><option value="pack">Credit pack (one payment)</option><option value="subscription">Monthly plan</option></select>
+        <select value={p.kind} onChange={up('kind')} disabled={!p._new}><option value="pack">Credit pack (one payment)</option><option value="subscription">Monthly plan</option></select>
       </label>
       <label>Name<input value={p.name} onInput={up('name')} maxLength={60} /></label>
       <label>Description<input value={p.description || ''} onInput={up('description')} maxLength={200} /></label>
       <label>Credits {p.kind === 'subscription' ? 'every month' : ''}<input type="number" min="1" value={p.credits} onInput={up('credits')} /></label>
-      {p.provider === 'safepay' ? (
-        <label>Price in rupees (for example 1500)<input type="number" min="1" value={Math.round((Number(p.price_cents) || 0) / 100)} onInput={(e) => setP({ ...p, price_cents: Math.round(Number(e.target.value) * 100), currency: 'pkr' })} /></label>
-      ) : (
-        <label>Price in cents (for example 800 = 8.00)<input type="number" min="50" value={p.price_cents} onInput={up('price_cents')} /></label>
-      )}
-      <p class="muted small">Shown as {money(Number(p.price_cents) || 0, cur)}{p.kind === 'subscription' ? ' per month' : ''} ({otherCurrency({ ...p, currency: cur }, rate)}).</p>
-      {p.provider !== 'safepay' && <label>Currency<input value={p.currency} onInput={up('currency')} maxLength={3} /></label>}
-      {p.provider !== 'safepay' && <label>Stripe price id (optional, price_…)<input value={p.stripe_price_id || ''} onInput={up('stripe_price_id')} /></label>}
-      <label>Questions a student can open each day with this plan (empty = the paid default)<input type="number" min="0" value={p.daily_scan_limit ?? ''} onInput={up('daily_scan_limit')} /></label>
+      <label>Card price through Stripe, in cents (for example 800 = $8.00; empty = no card payment)<input type="number" min="50" value={p.price_cents ?? ''} onInput={up('price_cents')} /></label>
+      <label>Safepay price in rupees (for example 1500; empty = no Safepay payment)<input type="number" min="100" value={pkr ? Math.round(pkr / 100) : ''} onInput={(e) => setP({ ...p, price_pkr: e.target.value === '' ? null : Math.round(Number(e.target.value) * 100) })} /></label>
+      <p class="muted small">Students see {usd ? money(usd, p.currency || 'usd') : 'no card price'}{pkr ? ` or ${money(pkr, 'pkr')} by Safepay` : ''}{p.kind === 'subscription' ? ' a month' : ''}, whichever way of paying they pick.{usd ? ` ${otherCurrency({ price_cents: usd, currency: p.currency || 'usd' }, rate)} at your rate.` : ''}</p>
+      {p.kind === 'subscription' && pkr ? <p class="muted small">Safepay can't renew by itself, so paying by Safepay buys one month at a time.</p> : null}
+      <label>Card currency<input value={p.currency || 'usd'} onInput={up('currency')} maxLength={3} /></label>
+      <label>Stripe price id (optional, price_…)<input value={p.stripe_price_id || ''} onInput={up('stripe_price_id')} /></label>
+      <label>Questions a student can open each day with this package (empty = the paid default)<input type="number" min="0" value={p.daily_scan_limit ?? ''} onInput={up('daily_scan_limit')} /></label>
       <label>Picture answers {p.kind === 'subscription' ? 'every month' : 'with this pack'} (0 = none; free accounts get none)<input type="number" min="0" max="1000" value={p.photo_answers ?? 0} onInput={up('photo_answers')} /></label>
       <label>Order on the page<input type="number" value={p.sort} onInput={up('sort')} /></label>
       <label class="toggle"><input type="checkbox" checked={p.active} onChange={up('active')} /> Show to students</label>

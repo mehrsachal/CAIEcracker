@@ -338,7 +338,7 @@ select pg_temp.ok((app_duel_rematch('dddddddd-0000-0000-0000-000000000002')->>'d
 select pg_temp.ok((app_duel_rematch_info('dddddddd-0000-0000-0000-000000000002')->>'state') = 'joined', 'M01 after joining it reads joined');
 reset role;
 -- rupee percent voucher (e5 is an admin, so the sandbox order is allowed)
-insert into pp_plans(id, kind, name, credits, price_cents, currency, provider) values ('pk-test', 'pack', 'Rupee test', 50, 99000, 'pkr', 'safepay');
+insert into pp_plans(id, kind, name, credits, price_cents, price_pkr, currency) values ('pk-test', 'pack', 'Rupee test', 50, null, 99000, 'usd');
 insert into pp_vouchers(code, kind, amount) values ('PERCENT20TEST', 'percent', 20);
 insert into pp_voucher_redemptions(voucher_id, user_id, status, percent, hold_expires_at)
 select id, 'cccccccc-0000-0000-0000-0000000000e5', 'held', 20, now() + interval '1 day' from pp_vouchers where code = 'PERCENT20TEST';
@@ -564,10 +564,17 @@ select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e1');
 set role authenticated;
 select app_set_age_range('na');
 select pg_temp.ok((select under16 from pp_profiles where user_id = 'eeeeeeee-0000-0000-0000-0000000000e1'), 'U01 prefer not to say counts as under 16');
-select app_set_age_range('16_17');
-select app_set_age_range('na');
 select pg_temp.ok((select age_range from pp_profiles where user_id = 'eeeeeeee-0000-0000-0000-0000000000e1') = 'na', 'U01 a younger range takes effect at once');
-select pg_temp.fails($q$select app_set_age_range('16_17')$q$, '30 days', 'U01 an older range waits 30 days after the last raise');
+select pg_temp.fails($q$select app_set_age_range('16_17')$q$, 'ask us from Help', 'V01 a student can''t move from under 16 to 16 or over');
+reset role;
+select pg_temp.as_user('cccccccc-0000-0000-0000-0000000000e5');
+set role authenticated;
+select admin_set_age_range('eeeeeeee-0000-0000-0000-0000000000e1', '16_17');
+reset role;
+select pg_temp.ok((select age_range from pp_profiles where user_id = 'eeeeeeee-0000-0000-0000-0000000000e1') = '16_17', 'V01 support can fix a wrong under-16 answer');
+select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e1');
+set role authenticated;
+select pg_temp.fails($q$select app_set_age_range('18_plus')$q$, '30 days', 'U01 an older range waits 30 days after the last change');
 select pg_temp.fails($q$update pp_profiles set age_range = '18_plus' where user_id = 'eeeeeeee-0000-0000-0000-0000000000e1'$q$, '', 'U01 students can''t set the age range directly');
 -- Referral codes
 select pg_temp.ok((app_claim_invite('SHARE42')->>'ok')::boolean and app_claim_invite('SHARE42')->>'reason' = 'already', 'U01 a referral code counts once');
@@ -609,9 +616,19 @@ update pp_settings set value = value || '{"drop_at_real": 20}' where key = 'sim_
 select pg_temp.ok(pp__username_why('shittyname', 'eeeeeeee-0000-0000-0000-0000000000e2') = 'not_allowed', 'V01 short swear words inside a name are refused');
 select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e1');
 set role authenticated;
-select pg_temp.ok(app_social_me()->>'age_range' = 'na' and app_social_me() ? 'age_can_raise', 'V01 Me shows the student''s own age range');
+select pg_temp.ok(app_social_me()->>'age_range' = '16_17' and app_social_me() ? 'age_can_raise', 'V01 Me shows the student''s own age range');
 reset role;
 select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e2');
 set role authenticated;
 select pg_temp.ok(not exists (select 1 from jsonb_array_elements(app_leaderboard('league', '9702')->'rows') x where (x->'who'->>'bot')::boolean and false), 'V01 a subject board still works');
 reset role;
+-- V01: students can't use support's age fix; the grid still builds.
+select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e1');
+set role authenticated;
+select pg_temp.fails($$select admin_set_age_range('eeeeeeee-0000-0000-0000-0000000000e2', '18_plus')$$, '', 'V01 students can''t use support''s age fix');
+reset role;
+select pg_temp.ok(jsonb_typeof(pp__social_days('eeeeeeee-0000-0000-0000-0000000000e1', 35)) = 'array', 'V01 the grid still builds');
+-- V01: a device in plain UTC doesn't replace a real time zone
+update pp_profiles set timezone = 'Asia/Karachi', tz_changed_at = null where user_id = 'eeeeeeee-0000-0000-0000-0000000000e2';
+update pp_profiles set timezone = 'UTC' where user_id = 'eeeeeeee-0000-0000-0000-0000000000e2';
+select pg_temp.ok((select timezone from pp_profiles where user_id = 'eeeeeeee-0000-0000-0000-0000000000e2') = 'Asia/Karachi', 'V01 plain UTC from a device keeps the real time zone');
