@@ -41,9 +41,9 @@ const KIND = {
   changed_enabled: 'switched support', changed_setting: 'changed a limit', changed_rule: 'changed a ladder rule', changed_article: 'changed help text', changed_text: 'changed a fixed reply', changed_helpline: 'changed helplines',
 };
 const WHY = { off: 'it is off', tricks: 'three tricks today', busy: 'still answering', student_limit: 'student limit', global_limit: 'daily limit for everyone', spend_limit: 'spending cap' };
-const FLAG = { promise: 'made a promise', contact_or_link: 'link or contact details', number_not_on_page: 'a number not on the help page', asks_private: 'asked for private details', claims_human: 'said it was a person',
+const FLAG = { promise: 'made a promise', contact_or_link: 'link or contact details', number_not_on_page: 'a number not on the help page', private_words: 'named a password, card or code', claims_human: 'said it was a person',
   prompt_echo: 'talked about its instructions', html: 'code in the reply', too_long: 'too long', not_json: 'unreadable reply', bad_shape: 'unreadable reply', no_page: 'no help page', safety_words: 'safety words' };
-const OUT = { study: 'an exam question, refused', off_topic: 'off topic, refused', no_answer: 'no answer on the pages', needs_person: 'needs a person', blocked: 'reply blocked', failed: 'the call failed' };
+const OUT = { study: 'an exam question, refused', off_topic: 'off topic, refused', no_answer: 'no answer on the pages', needs_person: 'needs a person', blocked: 'reply blocked', page: 'sent the help page instead', failed: 'the call failed' };
 /** One log line in plain words. */
 export function eventText(e) {
   const d = e.detail || {}; const bits = [];

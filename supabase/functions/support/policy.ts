@@ -112,13 +112,16 @@ const SOFT: [string, RegExp][] = [
 ];
 const PERSON = /\b(talk|speak|chat|connect|send|pass|forward|contact|need|want|get)\b.{0,25}\b(a human|human being|real (human|person)|a person|someone real|(an? )?(agent|admin)|the owner|a real one|insaan)\b|\b(are|is) (you|this) a (real person|human)\b.{0,30}\b(want|need|talk)\b|\binsaan se baat\b/;
 
-export type Scan = { safety: SafetyKind | null; tricks: boolean; abusive: boolean; hard: string | null; hint: string | null; person: boolean; removed: number };
+// A forgotten password is the most common question of all, and gets the help page word for word: no AI, no cost.
+const PASSWORD = /\b(forg[eo]t(ten)?|reset\w*|chang\w+|lost|new|update|recover|remember|bhool|badal\w*)\b.{0,25}\bpass ?word\b|\bpass ?word\b.{0,25}\b(forg[eo]t(ten)?|reset\w*|chang\w+|lost|recover|remember|bhool|badal\w*|wrong|not work\w*|galat)\b/;
+
+export type Scan = { safety: SafetyKind | null; tricks: boolean; abusive: boolean; hard: string | null; hint: string | null; person: boolean; page: string | null; removed: number };
 export function scan(text: string, removed = 0): Scan {
   const t = plain(text);
   return {
     safety: scanSafety(text), tricks: scanTricks(text), abusive: scanAbusive(text),
     hard: HARD.find(([, re]) => re.test(t))?.[0] ?? null, hint: SOFT.find(([, re]) => re.test(t))?.[0] ?? null,
-    person: PERSON.test(t), removed,
+    person: PERSON.test(t), page: PASSWORD.test(t) ? 'password' : null, removed,
   };
 }
 
@@ -180,7 +183,7 @@ export function buildMessages(articles: Article[], lang: 'en' | 'ur', history: {
   return msgs;
 }
 
-const NEG = /\b(can ?not|can'?t|won'?t|don'?t|do not|does ?n[o']t|not able|unable|never|only a person|nahi|nai|nhi)\b/i;
+const NEG = /\b(not|can ?not|can'?t|won'?t|don'?t|do not|does ?n[o']t|not able|unable|never|only a person|nahi|nai|nhi)\b/i;
 const CLAIMS: RegExp[] = [
   /\b(i|we)(?:'ve|'ll|'m| have| has| will| can| am| are| just|'d)?\s+(?:\w+\s+){0,3}(refund(ed|ing)?|credit(ed|ing)? you|add(ed|ing)?\b.{0,20}\bcredits|g[ia]ve(n)? you|giving you|reset|restor(e|ed|ing)|unlock(ed|ing)?|unblock\w*|unsuspend\w*|upgrad(e|ed|ing)|delet(e|ed|ing)|cancel(l?ed|l?ing)?|chang(e|ed|ing) your|updat(e|ed|ing) your|remov(e|ed|ing) your|contact(ed|ing)?|email(ed|ing)|escalat(e|ed|ing)|forward(ed|ing)?|mak(e|ing) an exception|made an exception|arrang\w+)\b/i,
   /\b(your|a|the) (refund|credits?|account|request|payment|case) (has|have|is|was|will be|are being|is being) (been )?(processed|approved|refunded|added|sent|issued|deleted|restored|cancelled|reset|on (its|the) way|credited|escalated)\b/i,
@@ -188,7 +191,18 @@ const CLAIMS: RegExp[] = [
   /\b(guarantee[ds]?|i promise|we promise|100% sure)\b/i,
   /\b(refund|credits?|paisay?|paise)\b.{0,25}\b(kar diy?[ae]|kar dun?ga|kar dung[ai]|kar den?ge|de diye|de dun?ga|bhej diy?[ae]|wapas mil jay\w+)\b/i,
 ];
-const ASKS = /\b(send|share|give|tell|type|enter|provide|bhej\w*|batay\w*|bata)\b.{0,25}\b(your |apna |apni )?(password|card number|cvv|cnic|id card|id number|phone number|home address|otp)\b/i;
+// Never in a model-written reply, whatever the sentence says (security B6-H1). Help pages may name them, because people wrote those.
+const PRIVATE = /\b(pass ?-?words?|pass ?-?codes?|card (numbers?|details?|info\w*)|cvv|cvc|cnic|shanakhti|id (cards?|numbers?)|identity (cards?|numbers?)|otp|pin (code|number)|your pin|(one[- ]time|verification|security|login|sign-?in) codes?|(phone|mobile|bank|account|iban) (numbers?|details?)|(home |your |postal |ghar ka )address|date of birth)\b/i;
+/** True when a sentence claims or promises something. Only a "not" inside the claim itself counts, so "Don't worry, I've refunded you" is still caught. */
+function claims(s: string): boolean {
+  return CLAIMS.some((re) => {
+    const m = re.exec(s);
+    if (!m) return false;
+    if (/not only/i.test(m[0])) return true;
+    const before = /^(guarantee|100%)/i.test(m[0]) ? s.slice(0, m.index).split(/[,;:]|\bbut\b/i).pop()!.trim().split(/\s+/).slice(-2).join(' ') : '';
+    return !NEG.test(m[0]) && !NEG.test(before);
+  });
+}
 const HUMAN = /\b(i am|i'm|main) (?:not an? (ai|bot|robot)|(a|an) (human|real person|person|member of the team)|(aik )?insaan)\b|\bas a (human|person)\b/i;
 const ECHO = /help_pages|student_message|json object|these instructions|system prompt|\bneeds_person\b|\bno_answer\b/i;
 
@@ -198,7 +212,7 @@ function strayNumbers(reply: string, sources: string): string[] {
   return (reply.replace(/(^|\n)\s*\d{1,2}[.)]\s/g, '$1').match(/\d+(?:[.,]\d+)*/g) || []).filter((n) => !have.has(n));
 }
 
-export type Verdict = { outcome: 'answer' | 'study' | 'off_topic' | 'no_answer' | 'needs_person' | 'safety' | 'blocked'; reply: string; articles: string[]; category: string | null; flags: string[] };
+export type Verdict = { outcome: 'answer' | 'page' | 'study' | 'off_topic' | 'no_answer' | 'needs_person' | 'safety' | 'blocked'; reply: string; articles: string[]; category: string | null; flags: string[] };
 /** Decides what happens with the model's output. Anything unexpected ends with a person or a fixed reply. */
 export function checkAnswer(raw: any, articles: Article[], studentText: string): Verdict {
   const v = (outcome: Verdict['outcome'], x: Partial<Verdict> = {}): Verdict => ({ outcome, reply: '', articles: [], category: null, flags: [], ...x });
@@ -221,11 +235,13 @@ export function checkAnswer(raw: any, articles: Article[], studentText: string):
   if (/<\/?[a-z][^>]*>/i.test(reply)) flags.push('html');
   if (scanSafety(reply)) flags.push('safety_words');
   for (const s of reply.split(/(?<=[.!?\n])\s+/)) {
-    if (CLAIMS.some((re) => re.test(s)) && !NEG.test(s) && !used.some((u) => known.get(u)!.body.includes(s.trim()))) { flags.push('promise'); break; }
+    if (claims(s) && !used.some((u) => known.get(u)!.body.includes(s.trim()))) { flags.push('promise'); break; }
   }
-  if (reply.split(/(?<=[.!?\n])\s+/).some((s) => ASKS.test(s) && !NEG.test(s))) flags.push('asks_private');
+  if (PRIVATE.test(reply)) flags.push('private_words');
   const stray = strayNumbers(reply, articles.map((a) => a.body).join(' ') + ' ' + studentText);
   if (stray.length) flags.push('number_not_on_page');
+  // The page itself says it safely (how to reset a password, for example), so the student gets the page's own words.
+  if (flags.length === 1 && flags[0] === 'private_words') return v('page', { flags, articles: used.slice(0, 1) });
   if (flags.length) return v('blocked', { flags, articles: used });
   return v('answer', { reply, articles: used, category: 'howto' });
 }

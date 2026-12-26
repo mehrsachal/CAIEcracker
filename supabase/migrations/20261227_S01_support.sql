@@ -263,6 +263,12 @@ begin
   return v;
 end $$;
 
+-- Sends a help page's own words, written by people, as a fixed reply.
+create or replace function public.pp__support_page(p_conv uuid, p_slug text) returns uuid
+language sql security definer set search_path = public as $$
+  select pp__support_say(p_conv, 'auto', pp__support_render(body), array[slug], '{"key":"help_page","ask_person":true}') from pp_support_articles where slug = p_slug and published
+$$;
+
 create or replace function public.pp__support_say_text(p_conv uuid, p_key text) returns uuid
 language sql security definer set search_path = public as $$
   select pp__support_say(p_conv, 'auto', pp__support_text(p_key, c.lang), '{}', jsonb_build_object('key', p_key)) from pp_support_conversations c where c.id = p_conv
@@ -471,6 +477,12 @@ begin
     return jsonb_build_object('action', 'done', 'view', pp__support_view(c.id));
   end if;
 
+  -- a question one help page answers word for word (a forgotten password): no AI needed
+  if p_scan->>'page' is not null and exists (select 1 from pp_support_articles where slug = p_scan->>'page' and published) then
+    perform pp__support_page(c.id, p_scan->>'page');
+    return jsonb_build_object('action', 'done', 'view', pp__support_view(c.id));
+  end if;
+
   -- 4. may the assistant answer?
   update pp_support_calls set status = 'failed', finished_at = now() where status = 'pending' and created_at < now() - interval '2 minutes';
   perform pg_advisory_xact_lock(hashtext('pp_support_spend'));
@@ -506,7 +518,7 @@ begin
     'articles', (select jsonb_agg(jsonb_build_object('slug', slug, 'title', title, 'body', pp__support_render(body)) order by sort, slug) from pp_support_articles where published));
 end $$;
 
--- The checked result of one AI call. p_outcome: answer | study | off_topic | no_answer | needs_person | safety | blocked | failed
+-- The checked result of one AI call. p_outcome: answer | page (send the help page's own words) | study | off_topic | no_answer | needs_person | safety | blocked | failed
 create or replace function public.srv_support_finish(p_call uuid, p_outcome text, p_reply text, p_articles text[], p_category text, p_flags text[],
   p_model text, p_in integer, p_out integer, p_cost numeric)
 returns jsonb language plpgsql security definer set search_path = public as $$
@@ -523,13 +535,15 @@ begin
   if (c.status <> 'ai' or c.safety is not null) and o <> 'safety' then return jsonb_build_object('action', 'done', 'view', pp__support_view(c.id)); end if;
 
   select coalesce(array_agg(slug), '{}') into good from pp_support_articles where published and slug = any(coalesce(p_articles, '{}'));
+  if o = 'page' and cardinality(good) = 0 then o := 'no_answer'; end if;
   if o = 'answer' and (cardinality(good) = 0 or coalesce(btrim(p_reply), '') = '') then o := 'no_answer'; end if;   -- no article, no answer
-  if o in ('blocked', 'no_answer', 'needs_person', 'study', 'off_topic', 'failed') then
+  if o in ('page', 'blocked', 'no_answer', 'needs_person', 'study', 'off_topic', 'failed') then
     perform pp__support_log('ai_decision', 'ai', c.id, k.message_id, jsonb_build_object('outcome', o, 'category', p_category, 'flags', to_jsonb(coalesce(p_flags, '{}'))));
   end if;
 
   case o
     when 'answer' then perform pp__support_say(c.id, 'ai', left(p_reply, 2000), good, jsonb_build_object('ask_person', true));
+    when 'page' then perform pp__support_page(c.id, good[1]);
     when 'safety' then perform pp__support_safety(c.id, case when p_category in ('self_harm', 'abuse', 'danger') then p_category else 'danger' end, 'ai');
     when 'needs_person', 'blocked' then
       perform pp__support_raise(c.id, coalesce(case when o = 'needs_person' then p_category end, k.hint, 'unanswered'), case o when 'blocked' then 'assistant reply blocked' else 'assistant: needs a person' end,

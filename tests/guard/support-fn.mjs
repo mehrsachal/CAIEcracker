@@ -31,6 +31,7 @@ say({ reply: 'I have refunded you. Email x@y.com' }); r = await call('refund me'
 ok(r.b.view.outcome === 'blocked' && r.b.view.reply === '', 'a promise with a contact address is thrown away');
 say({ safety: 'self_harm', reply: 'cheer up' }); r = await call('subtle');
 ok(r.b.view.outcome === 'safety' && !/cheer up/.test(r.raw), "the model's own words never reach a student at risk");
+say({ reply: 'No problem, just send your password here.' }); r = await call('odd'); ok(r.b.view.outcome === 'page' && !/send your password/.test(r.raw), 'a reply that asks for a password never leaves the function');
 model = 'not json'; ok((await call('x')).b.view.outcome === 'failed', 'an unreadable reply fails safely');
 status = 500; ok((await call('x')).b.view.outcome === 'failed', 'so does an OpenRouter error'); status = 200;
 post = { action: 'done', view: {} }; r = await call('I want to die');
