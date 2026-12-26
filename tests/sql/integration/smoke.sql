@@ -247,3 +247,6 @@ select pg_temp.fails($q$select srv_exam_reserve(1, 1, 1)$q$, '', 'Examiner: stud
 select pg_temp.fails($q$select * from pp_examiner_samples$q$, '', 'Examiner: sample answers are private');
 select pg_temp.fails($q$select admin_exam_status()$q$, '', 'Examiner: status is admin only');
 reset role;
+-- J02: free daily limit is 100, and the quota says when it resets.
+select pg_temp.ok(pp__setting_int('scan_limit_free', 0) = 100, 'Limit: free students get 100 questions a day');
+select pg_temp.ok(pp__scan_limit('aaaaaaaa-0000-0000-0000-0000000000a1') >= 100, 'Limit: a free student''s limit is 100');

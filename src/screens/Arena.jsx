@@ -3,7 +3,7 @@
 // Realtime limit is reached, the lobby polls a cached count instead.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Btn, ErrorBox, Nib, Sheet, Spinner } from '../ui.jsx';
-import { SUBJECTS, prefetchImages, subjectMeta } from '../api.js';
+import { SUBJECTS, prefetchImages, resetTime, subjectMeta } from '../api.js';
 import { arenaEnter, arenaFind, arenaLeave, arenaPing, arenaPlayBot, arenaPoll, clockOffset, duelAnswer, duelLeave, duelLink, duelLinkCreate,
   duelReact, duelState, listen, REACTIONS, reactionText } from '../api/arena.js';
 import { BotTag, DuelQuestion, PlayerCard, ProgressPip, TimerBar, errText, useCountdown, useInterval } from './arena-ui.jsx';
@@ -47,7 +47,7 @@ export function Arena({ subject: startSubject, uid, onExit }) {
     return listen([`arena:s:${subject}`, `arena:u:${uid}`], (topic, ev, payload) => {
       if (ev === 'counts') setCounts((c) => ({ ...c, [subject]: payload }));
       if (ev === 'matched' && payload.duel_id) { setDuelId(payload.duel_id); setPhase('match'); setBotSheet(false); }
-      if (ev === 'left') { setPhase('lobby'); setError(new Error('You have used today\'s questions for your plan. More open at midnight UTC.')); }
+      if (ev === 'left') { setPhase('lobby'); setError(new Error('You have used today\'s questions for your plan. More open at ' + resetTime() + ' your time.')); }
     }, (ok) => { if (!ok) setRt(false); });
   }, [rt, subject, uid, phase === 'lobby' || phase === 'waiting']);
 
