@@ -220,6 +220,14 @@ ok(!root.textContent.includes('Focus next'), 'Focus next hidden before 20 answer
 ok(root.textContent.includes('Set your exam date') && root.textContent.includes('Badges'), 'countdown and badge tiles show their empty states');
 await click(btn("start today's practice")); await tick();
 ok(started && started.daily && started.today && started.subject === '9702' && started.questions?.length === 1, 'today\'s set comes from the engine in one tap, questions included');
+{
+  const lim = Object.assign(new Error('You have opened 100 questions today, the most for your plan. More open at 5:00 AM your time, and paid plans include more each day.'), { hint: 'scan_daily_limit' });
+  render(h(Home, { me: { credits: 5 }, profile: prof, stats, subject: '9702', resumable: null, home: null, onStart: async () => lim, onResume() {}, go() {} }), root); await tick();
+  await click(btn("start today's practice")); await tick(20);
+  const t = document.body.textContent;
+  ok(t.includes("You've reached today's questions") && t.includes('5:00 AM') && !t.includes("Couldn't build today's set") && !btn('open practice'), 'at the daily limit Home says so, with the reset time, and doesn\'t send them to Practice');
+  render(null, root); await tick();
+}
 const manyStats = { ...stats, by_topic: [{ ...stats.by_topic[0], attempts: 24 }] };
 render(h(Home, { me: {}, profile: prof, stats: manyStats, subject: '9702', home: null, onStart: async (c) => { started = c; return null; }, onResume() {}, go() {} }), root); await tick();
 ok(root.textContent.includes('Focus next') && $$('.list-row').length === 1 && root.textContent.includes('4 marks on the table'), 'Focus next rows after 20 answers');
@@ -649,6 +657,11 @@ ok(root.textContent.includes('2 Kinematics') && root.textContent.includes('AI he
   ok(oauthCalls.length === 1 && oauthCalls[0].provider === 'google' && oauthCalls[0].options.redirectTo === 'https://x.test/', 'Google button calls signInWithOAuth with the app address');
   render(null, root); await tick();
   globalThis.__google = false;
+  // An invite link was saved and the address moved on to #/home before this screen opened (tester P4).
+  try { localStorage.setItem('cc.seen', '1'); localStorage.setItem('cc.invite', 'SARA42'); } catch (_) { /* no storage */ }
+  render(h(Auth, {}), root); await tick();
+  ok(root.textContent.includes('A friend invited you'), 'a saved invite opens Create account with the invite line');
+  try { localStorage.removeItem('cc.invite'); } catch (_) { /* no storage */ }
   render(h(Admin, { me: { is_admin: true } }), root); await tick(30);
   await click($$('button').find((b) => b.textContent.trim() === 'Settings')); await tick(60);
   ok(root.textContent.includes('Turn on only after Google sign-in is set up in Supabase'), 'admin Google sign-in toggle with its note');

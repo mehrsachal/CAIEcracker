@@ -2,7 +2,8 @@
 // engine's home payload (HOME_DATA slot) arrives after paint and updates numbers in place.
 import { useEffect, useState } from 'preact/hooks';
 import { MkHomeCard } from '../marketing/lazy.jsx';
-import { SUBJECTS, localDate, subjectMeta } from '../api.js';
+import { SUBJECTS, isDailyLimit, localDate, subjectMeta } from '../api.js';
+import { showUpgrade } from '../marketing/pitch.js';
 import { Btn, ListRow, Nib, NudgeCard, Ring, Sheet, SubjectTile } from '../kit.jsx';
 import { Icon } from '../icons.jsx';
 import { track } from '../shell/events.js';
@@ -207,7 +208,16 @@ export function Home({ me, profile, stats, subject, resumable, home, onStart, on
       <Sheet open={planOpen} onClose={() => setPlanOpen(false)} title="Your study plan">
         {planOpen && <StudyPlanBody home={home} go={go} onStart={onStart} onClose={() => setPlanOpen(false)} skeleton="list" />}
       </Sheet>
-      <Sheet open={!!setError} onClose={() => setSetError(null)} title="Couldn't build today's set">
+      {/* At the daily limit Practice is closed too, so say so and when it opens again (tester N2). */}
+      <Sheet open={!!setError && isDailyLimit(setError)} onClose={() => setSetError(null)} title="You've reached today's questions">
+        <p>{setError?.message}</p>
+        <p class="muted">Your progress, past results and friends are still open.</p>
+        <div class="sheet-actions">
+          {!profile?.under16 && <Btn class="block" onClick={() => { setSetError(null); showUpgrade('daily_limit', { page: 'home' }); }}>See plans</Btn>}
+          <Btn kind="secondary" class="block" onClick={() => setSetError(null)}>OK</Btn>
+        </div>
+      </Sheet>
+      <Sheet open={!!setError && !isDailyLimit(setError)} onClose={() => setSetError(null)} title="Couldn't build today's set">
         <p class="muted">Try a topic from Practice instead.</p>
         <div class="sheet-actions">
           <Btn class="block" onClick={() => { setSetError(null); go('practice'); }}>Open Practice</Btn>
