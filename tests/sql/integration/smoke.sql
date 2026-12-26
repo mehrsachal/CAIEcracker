@@ -746,3 +746,13 @@ set role authenticated;
 select pg_temp.fails($$select app_code_friend_request((select tok from qr_tok where who = 'minor'))$$, 'ended', 'W02 an ended code does nothing');
 select pg_temp.fails($$select * from pp_friend_codes$$, '', 'W02 students can''t read codes');
 reset role;
+-- W03: daily quests and the boss rules
+select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e1');
+set role authenticated;
+select pg_temp.ok(jsonb_array_length(app_quests()->'quests') = 3 and (app_quests()->>'reward')::int = 2, 'W03 three quests a day, 2 credits for all three');
+select pg_temp.ok(app_quests()->'quests' = app_quests()->'quests', 'W03 the same three all day');
+select pg_temp.fails($$select app_quest_claim()$$, 'Finish all three', 'W03 the chest opens only when all three are done');
+reset role;
+select pg_temp.ok((select (value->>'boss_reward')::int from pp_settings where key = 'arena') = 5, 'W03 the boss gives 5 credits (inside the monthly cap)');
+select pg_temp.ok(exists (select 1 from pp_badges where id = 'boss_beaten' and criteria->>'metric' = 'boss_wins'), 'W03 a Boss beaten badge');
+select pg_temp.ok(pp__badge_metrics('eeeeeeee-0000-0000-0000-0000000000e1') ? 'boss_wins', 'W03 badges count boss wins');
