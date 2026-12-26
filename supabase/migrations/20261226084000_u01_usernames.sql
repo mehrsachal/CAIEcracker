@@ -229,7 +229,7 @@ begin
     execute 'alter table public.pp_profiles add column under16 boolean generated always as (' || e || ') stored';
   end if;
 end $$;
-update public.pp_profiles set is_searchable = false where under16 and is_searchable;
+-- Search already hides under-16s from strangers, so existing choices are left as they are until a student answers.
 
 create or replace function public.pp__age_rank(p text) returns int language sql immutable as $$
   select case p when '18_plus' then 3 when '16_17' then 2 when '13_15' then 1 else 0 end
