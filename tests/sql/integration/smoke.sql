@@ -12,8 +12,8 @@ update pp_profiles set school_year = 12, level = 'O', subjects = '{9702}', onboa
 insert into qb_subjects(code, name, access) values ('9702', 'Physics', 'all') on conflict (code) do nothing;
 insert into qb_topics(id, subject_code, code, parent_id, title, sort) values
  (9001,'9702','1',null,'Physical quantities',1),(9002,'9702','1.1',9001,'SI units',1),(9003,'9702','1.2',9001,'Errors',2);
-insert into qb_papers(id, subject_code, component, variant, session, year, paper_code, cie_code, total_marks) values
- (9001,'9702',1,2,'s',2024,'9702_s24_qp_12','9702/12/M/J/24',40);
+insert into qb_papers(id, subject_code, component, variant, session, year, paper_code, total_marks) values
+ (9001,'9702',1,2,'s',2024,'9702_s24_qp_12',40);
 insert into qb_past_questions(id, paper_id, question_no, marks, topic_id, difficulty, subject_code, session, year, component, variant, code)
 select 90000 + g, 9001, g::text, 1, case when g % 2 = 0 then 9002 else 9003 end, 1 + g % 3, '9702','s',2024,1,2,'P'||g from generate_series(1,20) g;
 insert into qb_question_content(past_question_id, code, answer_type, stem_blocks, correct_answer, marks)
