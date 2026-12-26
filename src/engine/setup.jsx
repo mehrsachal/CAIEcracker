@@ -82,7 +82,7 @@ export function Setup({ profile, onDone, saving = false }) {
           <div class="eng-setup-chips">{YEARS.map(([v, l]) => <button class={`chip ${year === v ? 'on' : ''}`} onClick={() => setYear(v)}>{l}</button>)}</div>
           <p class="label">Age</p>
           <AgeChips value={age} onChange={setAge} />
-          {(age === 'u13' || age === '13_15') && <p class="notice small">Under 16? Check with a parent before you sign up, and don't share your real name or school.</p>}
+          {(age === 'u13' || age === '13_15') && <p class="notice small">Under 16? Check with a parent, and don't share your real name or school.</p>}
         </>
       )}
       {step === 1 && (
