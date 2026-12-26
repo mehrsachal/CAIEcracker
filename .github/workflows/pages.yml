@@ -5,6 +5,11 @@ on:
     branches: [claude/serene-sagan-93c9hc, main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      temp_apk:
+        description: Build a test APK signed with a throwaway key (used once, then the key is deleted with the runner)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -48,7 +53,7 @@ jobs:
     name: Site with the Android app
     needs: [test, android]
     # The site goes out even if the Android build fails; it just keeps the APK button hidden.
-    if: always() && github.event_name != 'pull_request' && needs.test.result == 'success'
+    if: always() && github.event_name != 'pull_request' && needs.test.result == 'success' && (github.ref == 'refs/heads/claude/serene-sagan-93c9hc' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -72,7 +77,7 @@ jobs:
   deploy:
     name: Deploy to GitHub Pages
     needs: site
-    if: always() && github.event_name != 'pull_request' && needs.site.result == 'success'
+    if: always() && github.event_name != 'pull_request' && needs.site.result == 'success' && (github.ref == 'refs/heads/claude/serene-sagan-93c9hc' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -155,6 +160,7 @@ jobs:
           fi
           mkdir -p site-apk && cp "$f" site-apk/caie-cracker.apk
           (cd site-apk && sha256sum caie-cracker.apk | cut -d' ' -f1 > caie-cracker.apk.sha256)
+          printf '{"channel":"final","sha256":"%s","cert_sha256":"%s"}\n' "$(cat site-apk/caie-cracker.apk.sha256)" "$cert" > site-apk/apk-info.json
           echo "signed=true" >> "$GITHUB_OUTPUT"
           echo "::notice::Signed APK ready for the website (certificate $cert, file $(cat site-apk/caie-cracker.apk.sha256))"
       - uses: actions/upload-artifact@v4
@@ -164,7 +170,40 @@ jobs:
           path: |
             android/site-apk/caie-cracker.apk
             android/site-apk/caie-cracker.apk.sha256
+            android/site-apk/apk-info.json
           retention-days: 1
+      # Sachal, 26 Dec: "Add APK regardless of signing, will update it again once signed". Run by hand (workflow_dispatch,
+      # temp_apk) while there is no upload key: signs the release APK with a key made on this runner and never saved,
+      # logged or uploaded. The signed APK is committed to public/app/ and served until the final key replaces it.
+      - name: Test APK with a throwaway key (manual runs only)
+        id: temp
+        if: github.event_name == 'workflow_dispatch' && inputs.temp_apk && steps.apk.outputs.signed != 'true'
+        run: |
+          set +x
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          src=app/build/outputs/apk/release/app-release-unsigned.apk
+          [ -f "$src" ] || src=app/build/outputs/apk/release/app-release.apk
+          pw=$(openssl rand -hex 24); echo "::add-mask::$pw"
+          ks="$RUNNER_TEMP/throwaway.jks"
+          keytool -genkeypair -keystore "$ks" -storepass "$pw" -keypass "$pw" -alias test -keyalg RSA -keysize 3072 -validity 400 \
+            -dname "CN=CAIE Cracker test build" >/dev/null 2>&1
+          mkdir -p temp-apk
+          "$bt/zipalign" -f -p 4 "$src" temp-apk/aligned.apk
+          "$bt/apksigner" sign --ks "$ks" --ks-pass "pass:$pw" --ks-key-alias test --out temp-apk/caie-cracker.apk temp-apk/aligned.apk
+          rm -f "$ks" temp-apk/aligned.apk temp-apk/*.idsig; unset pw
+          "$bt/apksigner" verify --verbose temp-apk/caie-cracker.apk | grep -E "^Verified using v[23]" 
+          cert=$("$bt/apksigner" verify --print-certs temp-apk/caie-cracker.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr -d ' :')
+          sum=$(sha256sum temp-apk/caie-cracker.apk | cut -d' ' -f1)
+          printf '{"channel":"test","sha256":"%s","cert_sha256":"%s","built":"%s"}\n' "$sum" "$cert" "$(date -u +%Y-%m-%dT%H:%MZ)" > temp-apk/apk-info.json
+          echo "::notice::Test APK signed with a throwaway key (certificate $cert, file $sum)"
+      - uses: actions/upload-artifact@v4
+        if: steps.temp.outcome == 'success'
+        with:
+          name: temp-apk
+          path: |
+            android/temp-apk/caie-cracker.apk
+            android/temp-apk/apk-info.json
+          retention-days: 3
       - name: Clean up the key
         if: always()
         run: rm -f "$RUNNER_TEMP/upload.jks"
