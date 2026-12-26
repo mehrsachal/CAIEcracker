@@ -36,6 +36,7 @@ export function MeTab(props) {
         <ListRow lead={<Icon name="paper" />} title="I'm a teacher" onClick={() => go('me/teacher')} />
         <ListRow lead={<Icon name="me" />} title="Profile and privacy" sub="Username, flag, school and who sees what" onClick={() => go('me/settings')} />
         <ListRow lead={<Icon name="review" />} title="Account and appearance" sub="Name, theme and sign out" onClick={() => go('me/account')} />
+        {(me?.settings?.support_enabled || me?.is_admin) && <ListRow lead={<Icon name="help" />} title="Help and support" sub="How things work, and asking for help" onClick={() => go('help')} />}
         {me?.is_admin && <ListRow lead={<Icon name="admin" />} title="Admin dashboard" onClick={() => go('admin')} />}
       </section>
     </>

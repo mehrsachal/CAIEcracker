@@ -1,5 +1,5 @@
 // Layout preview with made-up data (no Supabase), used to check phone, tablet and desktop layouts.
-// Routes: #home #home-new #home-done #practice #practice/papers #friends #me #me/progress #store #admin #player #signin
+// Routes: #home #home-new #home-done #practice #practice/papers #friends #me #me/progress #store #admin #player #signin #help #help/new #help/c/c-1 #help/c/c-2
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import '../../src/styles.css';
@@ -13,6 +13,13 @@ import { Player } from '../../src/screens/Player.jsx';
 import { Ribbon, TabBar } from '../../src/shell/Shell.jsx';
 import { FriendsScreen, MeScreen, ProgressScreen } from '../../src/shell/slots.jsx';
 import { Q } from '../smoke/fixtures2.js';
+import { Help } from '../../src/screens/Help.jsx';
+import * as SF from '../smoke/support-fixtures.js';
+import { rpcMocks, sb } from '../smoke/mock-api.js';
+
+Object.assign(rpcMocks, { app_support_home: () => SF.home, app_support_get: ({ p_conv }) => (p_conv === 'c-2' ? SF.safe : SF.chat), app_support_person: () => SF.waiting, app_support_close: () => ({ ...SF.chat, status: 'closed' }), app_support_unread: () => 1,
+  admin_support_counts: () => SF.counts, admin_support_inbox: () => SF.inbox, admin_support_open: () => SF.kase, admin_support_act: () => SF.kase, admin_support_config: () => SF.config, admin_support_save: () => SF.config, admin_support_log: () => SF.log, admin_support_verify: () => ({ ok: true, lines: 12 }) });
+sb.functions = { ...sb.functions, invoke: async (n) => ({ data: n === 'support' ? { action: 'done', view: SF.chat } : { url: '#' }, error: null }) };
 
 const me = { is_admin: true, credits: 5, settings: { ai_enabled: true, ai_ready: true, ai_cost_small: 1, ai_cost_large: 2, ai_large_marks: 5, stripe_ready: true } };
 const topics = [
@@ -62,9 +69,10 @@ function App() {
         {tab === 'me' && sub === 'progress' && <div class="screen"><ProgressScreen subject="9702" stats={stats} topics={topics} ready={ready} profile={profile} onStart={start} /></div>}
         {tab === 'me' && sub !== 'progress' && <MeScreen {...shared} />}
         {tab === 'store' && <Store me={me} refreshMe={() => {}} />}
+        {tab === 'help' && <Help subpage={sub} go={go} />}
         {tab === 'admin' && <Admin me={me} />}
       </main>
-      <TabBar tab={t === 'store' ? 'me' : t} go={go} isAdmin streak={profile.streak} credits={me.credits} />
+      <TabBar dot={{ me: 1, admin: 1 }} tab={t === 'store' || t === 'help' ? 'me' : t} go={go} isAdmin streak={profile.streak} credits={me.credits} />
     </div>
   );
 }
