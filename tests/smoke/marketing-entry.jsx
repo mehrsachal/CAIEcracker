@@ -6,3 +6,5 @@ export { MarketingHost, MkHomeCard, AndroidRow, AndroidCta } from '../../src/mar
 export { rpcMocks, rpcCalls } from './mock-api.js';
 export { UpgradeHost } from '../../src/marketing/upgradeHost.jsx';
 export { showUpgrade, setPitchBlocked } from '../../src/marketing/pitch.js';
+export { takeMoment } from '../../src/marketing/pitch.js';
+export { UpgradeCard } from '../../src/marketing/upgrade.jsx';

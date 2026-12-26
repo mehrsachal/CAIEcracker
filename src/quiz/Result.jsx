@@ -15,7 +15,7 @@ import { isAuto } from '../marking.js';
 import { aiAll, aiSubscribe } from './aiStore.js';
 import { pacingLine, pickLines } from './lines.js';
 import { track } from './track.js';
-import { showUpgrade } from '../marketing/pitch.js';
+import { takeMoment } from '../marketing/pitch.js';
 import { ReviewSheet, partLabel } from '../screens/Player.jsx';
 import { predictedLine } from '../engine/result.jsx';
 import { badgeCaption, nextActionCfg } from '../engine/home.jsx';
@@ -76,6 +76,13 @@ function GhostSlot({ paperCode }) {
   return C ? <C paperCode={paperCode} /> : null;
 }
 
+// The inline upgrade card loads with the upgrade chunk only when a moment is due.
+function MomentSlot({ feature }) {
+  const [C, setC] = useState(null);
+  useEffect(() => { let on = true; import('../marketing/upgrade.jsx').then((m) => { if (on) setC(() => m.UpgradeCard); }).catch(() => {}); return () => { on = false; }; }, []);
+  return C ? <C feature={feature} page="practice" /> : null;
+}
+
 export function Results({ data, onDone, onRetry, onNext, onShare, ghostLine = null, me = null, onCredits }) {
   const { attempts, questions, cfg } = data;
   const res = useMemo(() => withEngine(data.res, cfg), [data.res]);
@@ -90,16 +97,19 @@ export function Results({ data, onDone, onRetry, onNext, onShare, ghostLine = nu
     track('celebrate', { peak });
     import('../celebrate.js').then((m) => m.celebrate()).catch(() => {});
   }, []);
-  // A good moment to pitch (ledger 58): no credits left, or a strong result. Once a day at most; never for plan holders
-  // (the server answers nothing for them) or under-16s (no selling); a short wait so the result is seen first.
+  // A good moment to pitch (ledger 58): no credits left, or a strong result. Design review: a small closable card among
+  // the result lines, never over the score, never on a first quiz or a first day, once a day at most. Plan holders get
+  // nothing (the server answers null) and under-16s get no selling.
+  const [moment, setMoment] = useState(null);
   useEffect(() => {
     const got = (attempts || []).reduce((a, x) => a + Number(x.marks_awarded || 0), 0);
     const mx = (questions || []).reduce((a, q) => a + Number(q.marks || 1), 0);
     const strong = mx >= 5 && (100 * got) / mx >= 80;
     const noCredits = me && Number(me.credits ?? 1) <= 0 && Object.keys(aiAll() || {}).length > 0;
-    if (!noCredits && !strong) return undefined;
-    const t = setTimeout(() => showUpgrade(noCredits ? 'last_credit' : 'good_result', { moment: true }), 2500);
-    return () => clearTimeout(t);
+    const since = me?.profile?.onboarded_at || me?.profile?.created_at;
+    const firstDay = !since || new Date(since).toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10);
+    if (cfg.firstQuiz || cfg.mode === 'paper' || firstDay || (!noCredits && !strong) || !takeMoment()) return;
+    setMoment(noCredits ? 'last_credit' : 'good_result');
   }, []);
   const byId = useMemo(() => new Map(questions.map((q) => [q.past_question_id, q])), [questions]);
 
@@ -162,6 +172,7 @@ export function Results({ data, onDone, onRetry, onNext, onShare, ghostLine = nu
           ))}
         </div>
       )}
+      {moment && <MomentSlot feature={moment} />}
       {cfg.mode === 'paper' && cfg.paperCode && <GhostSlot paperCode={cfg.paperCode} />}
       {linesLater && <p class="lines-later muted small center">Your comparison lines update tomorrow.</p>}
       {(res.rewards || []).map((r) => <div class="card line line-reward">{r.streak} day streak: {r.credits} free credit{r.credits === 1 ? '' : 's'} added.</div>)}

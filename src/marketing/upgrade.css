@@ -1,0 +1,4 @@
+/* Inline upgrade card on the result screen: a result line with a close button, never an overlay. */
+.up-card { position: relative; padding-right: 40px; }
+.up-card-close { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; border: 0; background: none; color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer; border-radius: 8px; }
+.up-card-close:focus-visible { outline: 2px solid var(--blue); }

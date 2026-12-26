@@ -3,6 +3,7 @@
 // with placement Upgrade), prices from the plans table. Shown, tapped, closed and bought are counted per banner.
 // Never on a timed paper or a support screen (callers pass where they are), never selling to under-16s (the server
 // sends no plans for them), at most one "good moment" a day, and always one tap to close.
+import './upgrade.css';
 import { useEffect, useState } from 'preact/hooks';
 import { Btn, Sheet } from '../kit.jsx';
 import { money, sb } from '../api.js';
@@ -72,6 +73,35 @@ export function UpgradeSheet({ o }) {
       <Btn class="block" onClick={go}>{p.cta_label || 'See plans'}</Btn>
       <Btn kind="quiet" class="block" onClick={close}>Not now</Btn>
     </Sheet>
+  );
+}
+
+// Inline card for result-screen moments: sits among the result lines, closes with one tap, no plan list.
+export function UpgradeCard({ feature, page = 'practice' }) {
+  const [p, setP] = useState(null);
+  const [shut, setShut] = useState(false);
+  useEffect(() => {
+    let live = true;
+    sb.rpc('app_upgrade_pitch', { p_feature: feature }).then(({ data }) => {
+      if (!live || !data || data.minor) return;
+      setP(data);
+      if (data.banner_id) track('impression', page, { banner_id: data.banner_id });
+    }, () => {});
+    return () => { live = false; };
+  }, [feature]);
+  if (!p || shut) return null;
+  const close = () => { if (p.banner_id) track('dismiss', page, { banner_id: p.banner_id }); setShut(true); };
+  const go = () => {
+    track('click', page, { banner_id: p.banner_id });
+    try { sessionStorage.setItem(PITCH_KEY, JSON.stringify({ banner_id: p.banner_id, feature })); } catch (_) { /* ignore */ }
+    flush(); location.hash = '#/store';
+  };
+  return (
+    <div class="card line up-card" role="note">
+      <button type="button" class="up-card-close" aria-label="Close" onClick={close}>×</button>
+      <p><b>{p.title}</b>{p.body ? ` ${p.body}` : ''}</p>
+      <button type="button" class="link-btn line-link" onClick={go}>{p.cta_label || 'See plans'}</button>
+    </div>
   );
 }
 

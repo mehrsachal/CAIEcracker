@@ -99,5 +99,17 @@ seePlans && seePlans.dispatchEvent(new window.MouseEvent('click', { bubbles: tru
 ok(location.hash === '#/store', 'Upgrade: See plans opens the store');
 ok(m.showUpgrade('good_result', { moment: true }) === true && m.showUpgrade('last_credit', { moment: true }) === false, 'Upgrade: at most one good-moment prompt a day');
 m.render(null, root); await tick();
+// Result-screen moment (design must-fix): a small card in the page, not a sheet over the score, and one tap closes it.
+try { localStorage.removeItem('cc.pitch.moment'); } catch (_) { /* no storage */ }
+ok(m.takeMoment() === true && m.takeMoment() === false, 'Upgrade: the result-screen card comes at most once a day');
+m.render(m.h(m.UpgradeCard, { feature: 'good_result' }), root); await tick(120);
+ok(root.querySelector('.up-card') && !document.querySelector('.sheet') && root.textContent.includes('See plans'), 'Upgrade: the result-screen card sits in the page, not over it');
+root.querySelector('.up-card-close').dispatchEvent(new window.MouseEvent('click', { bubbles: true })); await tick(20);
+ok(!root.querySelector('.up-card'), 'Upgrade: one tap closes the card');
+m.rpcMocks.app_upgrade_pitch = () => ({ minor: true });
+m.render(null, root); await tick();
+m.render(m.h(m.UpgradeCard, { feature: 'good_result' }), root); await tick(120);
+ok(!root.querySelector('.up-card'), 'Upgrade: no result-screen card for under-16s');
+m.render(null, root); await tick();
 if (fails) { console.log(`MARKETING TESTS: ${fails} FAILED`); process.exit(1); }
 console.log('MARKETING TESTS ALL GOOD');
