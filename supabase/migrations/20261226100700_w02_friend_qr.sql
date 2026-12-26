@@ -149,15 +149,16 @@ grant execute on function public.app_code_friend_request(text) to authenticated;
 create or replace function public.pp__guard_minor_code() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if pp__age_rank(new.age_range) <= 1 then
+  if pp__minor_row(new.age_range, new.school_year::int, new.level) then
     update pp_friend_codes set expires_at = least(coalesce(expires_at, now() + interval '24 hours'), now() + interval '24 hours') where user_id = new.user_id;
   end if;
   return new;
 end $$;
 drop trigger if exists pp_profiles_minor_code on public.pp_profiles;
-create trigger pp_profiles_minor_code after update of age_range on public.pp_profiles
-  for each row when (old.age_range is distinct from new.age_range) execute function public.pp__guard_minor_code();
+create trigger pp_profiles_minor_code after update of age_range, school_year, level on public.pp_profiles
+  for each row when ((old.age_range, old.school_year, old.level) is distinct from (new.age_range, new.school_year, new.level)) execute function public.pp__guard_minor_code();
 
+-- An under-16 asked by code stays unnamed in the sender's list until they accept.
 -- Requests a student receives show the sender's age group (under 16 or 16 and over), so an under-16 can judge.
 create or replace function public.app_friends() returns jsonb
 language plpgsql stable security definer set search_path = public as $$
@@ -183,8 +184,9 @@ begin
       select jsonb_agg(pp__person(uid, f.requester, true) || jsonb_build_object('age_group', case when pp__is_minor(f.requester) then 'under 16' else '16+' end) order by f.created_at desc)
       from pp_friend_links f where f.status = 'pending' and f.requester <> uid and (f.a = uid or f.b = uid) and not pp__blocked(uid, f.requester)), '[]'::jsonb),
     'outgoing', coalesce((
-      select jsonb_agg(pp__person(uid, case when f.a = uid then f.b else f.a end, true) order by f.created_at desc)
-      from pp_friend_links f where f.status = 'pending' and f.requester = uid), '[]'::jsonb),
+      select jsonb_agg(pp__person(uid, t.id, not pp__is_minor(t.id)) order by f.created_at desc)
+      from pp_friend_links f cross join lateral (select case when f.a = uid then f.b else f.a end as id) t
+      where f.status = 'pending' and f.requester = uid), '[]'::jsonb),
     'my_week', jsonb_build_object(
       'study_minutes', coalesce((select round(sum(study_ms) / 60000.0) from pp_social_weekly where user_id = uid and week_start = wk), 0),
       'marks', coalesce((select sum(verified_marks) from pp_social_weekly where user_id = uid and week_start = wk and pp__subject_open(subject_code, uid)), 0)));

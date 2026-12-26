@@ -92,15 +92,24 @@ end $$;
 revoke execute on function public.app_set_look(int, text, int, text[], int) from public, anon;
 grant execute on function public.app_set_look(int, text, int, text[], int) to authenticated;
 
--- If a student's age range drops below 16, a free-text bio goes (under-16s use set phrases only).
+-- The whole under-16 rule for a row being written (a BEFORE trigger can't read the generated under16 column): the age
+-- range and the school year both have to say 16 or over, at A Level only. Same expression as pp_profiles.under16.
+create or replace function public.pp__minor_row(p_age_range text, p_school_year int, p_level text) returns boolean
+language sql immutable set search_path = public as $$
+  select (p_school_year is null) or (p_school_year not in (12, 13)) or (coalesce(p_level, '') in ('O', 'both'))
+      or (coalesce(p_age_range, '') not in ('16_17', '18_plus'))
+$$;
+revoke execute on function public.pp__minor_row(text, int, text) from public, anon, authenticated;
+
+-- If a student comes under the under-16 rules, a free-text bio goes (under-16s use set phrases only).
 create or replace function public.pp__guard_minor_bio() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if new.bio is not null and pp__age_rank(new.age_range) <= 1 then new.bio := null; end if;
+  if new.bio is not null and pp__minor_row(new.age_range, new.school_year::int, new.level) then new.bio := null; end if;
   return new;
 end $$;
 drop trigger if exists pp_profiles_minor_bio on public.pp_profiles;
-create trigger pp_profiles_minor_bio before insert or update of age_range, bio on public.pp_profiles
+create trigger pp_profiles_minor_bio before insert or update of age_range, school_year, level, bio on public.pp_profiles
   for each row execute function public.pp__guard_minor_bio();
 
 -- An admin clears a reported bio.
