@@ -9,8 +9,10 @@ import { BadgeIcon, Icon } from '../icons-more.jsx';
 import { Edge } from '../mascots.jsx';
 import { Board } from '../screens/social/Friends.jsx';
 import { FlagRow, SchoolPicker } from '../screens/social/pickers.jsx';
+import { TABS } from '../shell/Shell.jsx';
 import { Btn, Nib, Sheet, Spinner } from '../ui.jsx';
 import { Mcq } from './Mcq.jsx';
+import { itemsFor } from './stops.js';
 
 const cheer = () => { import('../celebrate.js').then((m) => m.celebrate()).catch(() => {}); };
 const touch = () => { try { return matchMedia('(pointer: coarse)').matches; } catch (_) { return false; } };
@@ -71,7 +73,7 @@ export function SetDone({ stop, set, next }) {
         {badge ? <span class="tour-medal"><BadgeIcon badge={badge} size={56} /></span> : <Nib size={96} mood="celebrate" />}
         {badge && <b>{badge.name}</b>}
       </div>
-      <p>{streak > 0 ? stop.line : 'You finished a set.'}</p>
+      <p>{streak === 1 ? stop.line : 'You finished a set.'}</p>
       {streak > 0 && <p class="tour-flame"><Icon name="flame" size={22} /> <b>{streak} day streak</b></p>}
       <Main onClick={() => next()}>Continue</Main>
     </>
@@ -202,7 +204,7 @@ function Find() {
 // ---------- 5: avatar ----------
 const PICKS = [6, 7, 12, 13, 14, 8, 11, 15, 24 - 1, 9, 0, 5]; // a dozen of the free ones; all 30 are in Edit profile
 export function Avatar({ stop, next, profile, under16, cfg, setCfg }) {
-  const [k, setK] = useState(cfg.avatar ?? null);
+  const [k, setK] = useState(cfg.avatar ?? PICKS[0]);
   const [flag, setF] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
@@ -250,7 +252,7 @@ export function Round({ stop, next, cfg, setCfg }) {
     return <><p>{stop.line}</p><div class="tour-hero"><Edge size={96} /></div><p class="muted">Your subjects have no quick questions for this yet. Duels and the arena are in Compete.</p><Main onClick={() => { setCfg({ ...cfg, quests: r.quests }); next(); }}>Continue</Main></>;
   }
   if (err) return <><p class="muted">The practice round didn't load. You can play one in Compete.</p><Main onClick={() => next(false)}>Continue</Main></>;
-  const tag = <span class="tour-bot">{r?.bot?.avatar || '🤖'} {r?.bot?.name || 'Practice bot'} <i class="tag bot">Bot</i></span>;
+  const tag = <span class="tour-bot"><Icon name="bot" size={22} /> {r?.bot?.name || 'Practice bot'} <i class="tag bot">Bot</i></span>;
   if (out) {
     const win = out.mine > out.theirs; const tie = out.mine === out.theirs;
     return (
@@ -341,12 +343,20 @@ export function Group({ stop, next, subject }) {
   );
 }
 
-// ---------- 9 to 14: what else there is ----------
-export function Cards({ stop, rows, next, last }) {
+// ---------- 9: where the rest is ----------
+// The same five icons as the app's own bar. A phone shows one tab's features at a time, a laptop shows all five.
+export function Where({ stop, under16, next, last }) {
+  const [at, setAt] = useState(stop.places[0].tab);
+  const tabs = stop.places.map((p) => ({ ...p, ...TABS.find((t) => t.id === p.tab) }));
   return (
     <>
-      {stop.where && <p class="muted">All in <b>{stop.where}</b>, <span class="on-wide">in the menu on the left</span><span class="on-phone">in the bar at the bottom</span>.</p>}
-      <ul class="tour-cards">{rows.map((r) => <li><span class="ic"><Icon name={r.icon} size={24} /></span><span><b>{r.name}</b><small>{r.line}</small></span></li>)}</ul>
+      <p>{stop.line}</p>
+      <div class="tour-where">{tabs.map((t) => (
+        <section class={t.id === at ? 'on' : ''}>
+          <button type="button" class="tab" aria-expanded={t.id === at} onClick={() => setAt(t.id)}><Icon name={t.icon} size={28} /><b>{t.label}</b></button>
+          <ul>{itemsFor(t, under16).map((x) => <li><Icon name={x.icon} size={22} />{x.name}</li>)}</ul>
+        </section>
+      ))}</div>
       <Main onClick={() => next()}>{last ? 'Start practising' : 'Next'}</Main>
     </>
   );

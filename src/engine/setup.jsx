@@ -98,6 +98,7 @@ export function Setup({ profile, user = null, onDone, saving = false }) {
       )}
       {step === 1 && (
         <>
+          <UsernameField value={uname} onChange={(v, ok) => { setUname(v); setUnameOk(ok); }} />
           <h2>Pick your subjects</h2>
           {levels.map((lv) => (
             <div>
@@ -117,7 +118,6 @@ export function Setup({ profile, user = null, onDone, saving = false }) {
             {series.map((x) => <button class={`chip ${exam?.series === x.series && exam?.year === x.year ? 'on' : ''}`} onClick={() => { setExam(x); setExamUnsure(false); }}>{x.label}</button>)}
             <button class={`chip ${examUnsure ? 'on' : ''}`} onClick={() => { setExam(null); setExamUnsure(true); }}>Not sure yet</button>
           </div>
-          <UsernameField value={uname} onChange={(v, ok) => { setUname(v); setUnameOk(ok); }} />
           {saveErr && <p class="small form-err" role="alert">{saveErr}</p>}
         </>
       )}

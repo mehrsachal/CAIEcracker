@@ -61,10 +61,10 @@ const facts = (p = {}) => ({ uid: `u${ri(0, 1e6)}`, account_days: ri(0, 90), set
     if (x && (!f.set_done_today || f.last_set_pct < 40 || (p.stage === 'exam' && ['compete', 'friends'].includes(x.group)))) broke++;
   }
   ok(shown > 5000 && broke === 0, `60,000 random moments: ${shown} tips, ${broke} rule breaks`);
-  const said = new Set(STOPS.flatMap((s) => [...(s.used || []), ...(s.tips || []), ...(s.rows || []).flatMap((r) => r.tips)]));
+  const said = new Set(STOPS.flatMap((s) => [...(s.used || []), ...(s.tips || []), ...(s.places || []).flatMap((p) => p.items.flatMap((x) => x.tips))]));
   ok(cfg.features.every((x) => said.has(x.id) !== ['photo_left', 'downloads', 'share_earn'].includes(x.id)), 'every feature is on a walkthrough stop, except the paid and earning ones');
   ok(STOPS.map((s) => s.id).slice(0, 4).join() === 'first_q,set_done,classmates,invite', 'a quiz first, then school and friends');
-  ok(stopsFor({ examDays: 20 }).map((s) => s.id).slice(0, 4).join() === 'first_q,set_done,practice,learn' && stopsFor({ examDays: 20 }).length === STOPS.length, 'exams close: study stops come first, nothing is lost');
+  ok(stopsFor({ examDays: 20 }).map((s) => s.id).slice(0, 4).join() === 'first_q,set_done,where,classmates' && stopsFor({ examDays: 20 }).length === STOPS.length, 'exams close: study stops come first, nothing is lost');
   ok(stopsFor({ off: ['group', 'first_q'] }).length === STOPS.length - 1, 'Admin can switch a stop off, but not the first quiz');
   const words = JSON.stringify([cfg.features.map((x) => x.says), STOPS]);
   ok(!/don't miss|hurry|last chance|falling behind|only today|unlimited|upgrade/i.test(words), 'no pressure or selling words');
@@ -195,9 +195,8 @@ const h1 = () => $('#cc-tour h1')?.textContent || '';
   await until(() => /You beat the practice bot/.test($('#cc-tour').textContent)); ok(/3 : 1/.test($('#cc-tour').textContent), 'the score comes from the server'); await key('Enter');
   ok(h1() === 'Open your chest' && $$('.tour-quests .done').length === 3, 'three starter quests done'); await key('Enter', 80); ok(/You earned 2 credits/.test($('#cc-tour').textContent), 'the chest gives real credits'); await key('Enter', 80);
   ok(h1() === 'Your weekly group', 'the weekly group'); await key('Enter');
-  const seen = []; while (isTourOpen() && seen.length < 9) { seen.push(h1()); await key('Enter', 60); }
-  ok(seen.join() === 'Play,Practise,Plan your day,Your page,Friends,Always there', 'six quick cards for the rest'); ok(!isTourOpen() && document.getElementById('app').inert === false, 'and back to the app');
-  const end = called('app_tip_sync').at(-1)[1].p; ok(end.tour.stop === 'end' && end.tour.secs >= 0, 'the end is reported once'); ok(end.state.f.vs_bot && end.state.f.quests && end.state.r.mistakes != null, 'the tip engine knows what was tried and what was introduced');
+  ok(h1() === 'Where things are' && $$('.tour-where section').length === 5 && $$('.tour-where li').length >= 20, 'one last stop: the five tabs and what is in each'); await click($$('.tour-where .tab')[2]); ok(/Duels/.test($('.tour-where .on').textContent), 'on a phone a press shows that tab'); await click(main()); ok(!isTourOpen() && document.getElementById('app').inert === false, 'and back to the app');
+  const end = called('app_tip_sync').at(-1)[1].p; ok(end.tour.stop === 'end' && end.tour.secs >= 0, 'the end is reported once'); ok(end.state.f.vs_bot && end.state.f.quests && end.state.r.friend_add != null && end.state.r.mistakes == null, 'the tip engine knows what was tried and introduced; a name alone is neither');
 }
 // skip, resume, under-16, exam soon
 {
@@ -214,7 +213,7 @@ const h1 = () => $('#cc-tour h1')?.textContent || '';
   ok(await resumeTour({ uid: 'uid-2', profile, subject: '9702' }), 'after a reload within 30 minutes it carries on'); await until(() => h1()); ok(h1() === 'Study with a friend', 'at the same stop'); await click($('.tour-skip'));
   M.writeTour({ ...kept, at: Date.now() - 31 * 60000 }); ok(!(await resumeTour({ uid: 'uid-2', profile, subject: '9702' })), 'later than that, only Help offers it');
   await openTour({ uid: 'uid-3', profile: { ...profile, under16: true }, subject: '9702', again: true }); await until(() => h1());
-  const names = []; while (isTourOpen() && names.length < 20) { names.push(...$$('.tour-cards b').map((b) => b.textContent)); await click(btn('Not now', $('#cc-tour')) || $('#cc-tour .tour-main'), 60); }
+  const names = []; while (isTourOpen() && names.length < 20) { names.push(...$$('.tour-where li').map((b) => b.textContent)); await click(btn('Not now', $('#cc-tour')) || $('#cc-tour .tour-main'), 60); }
   ok(names.includes('Duels') && !names.includes('Live arena') && !names.includes('School'), 'under-16s are not shown the live arena or the school page');
   tourCfg = { ...tourCfg, on: false }; await openTour({ uid: 'uid-4', profile, subject: '9702' }); await tick(80); ok(!isTourOpen(), 'switched off in Admin, it never opens'); tourCfg = { ...tourCfg, on: true };
 }

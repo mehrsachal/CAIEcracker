@@ -13,6 +13,7 @@ await esbuild.build({
   jsx: 'automatic', jsxImportSource: 'preact', loader: { '.png': 'dataurl', '.woff2': 'dataurl', '.woff': 'empty', '.ttf': 'empty' }, external: ['*.svg'], logLevel: 'warning',
   plugins: [{ name: 'mock', setup(b) {
     b.onResolve({ filter: /(^|\/)api\.js$/ }, (a) => (a.importer.startsWith(src) ? { path: mock } : undefined));
+    b.onLoad({ filter: /mock-api\.js$/ }, (a) => ({ contents: fs.readFileSync(a.path, 'utf8').replace('profile: { streak: 3', 'profile: { streak: 1'), loader: 'js' }));
     b.onResolve({ filter: /^@supabase/ }, () => ({ path: mock }));
   } }],
 });

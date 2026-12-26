@@ -154,7 +154,7 @@ begin
   update pp_tip_state set state = m, stage = coalesce(st, stage), updated_at = now()
   where user_id = uid and (state is distinct from m or stage is distinct from coalesce(st, stage) or updated_at < now() - interval '1 day');
   -- The walkthrough reports once per student: where they left and how long it took. {tour:{stop, secs}}
-  if s.tour_left is null and p #>> '{tour,stop}' in ('first_q','set_done','classmates','invite','avatar','round','chest','group','compete','practice','learn','me','friends','help','end') then
+  if s.tour_left is null and p #>> '{tour,stop}' in ('first_q','set_done','classmates','invite','avatar','round','chest','group','where','end') then
     update pp_tip_state set tour_left = p #>> '{tour,stop}' where user_id = uid and tour_left is null;
     if found then
       insert into pp_tour_daily(day, stop, n, secs) values (current_date, p #>> '{tour,stop}', 1, least(greatest(coalesce((p #>> '{tour,secs}')::int, 0), 0), 1800))
@@ -523,7 +523,7 @@ begin
   perform pp__require_admin();
   select value into cfg from pp_settings where key = 'tip_config' for update;
   if p ? 'tour' then
-    if jsonb_typeof(p #> '{tour,off}') is distinct from 'array' or exists (select 1 from jsonb_array_elements_text(p #> '{tour,off}') o where o not in ('classmates','invite','avatar','round','chest','group','compete','practice','learn','me','friends','help')) then raise exception 'Unknown stop'; end if;
+    if jsonb_typeof(p #> '{tour,off}') is distinct from 'array' or exists (select 1 from jsonb_array_elements_text(p #> '{tour,off}') o where o not in ('classmates','invite','avatar','round','chest','group','where')) then raise exception 'Unknown stop'; end if;
     update pp_settings set value = jsonb_build_object('on', (p #>> '{tour,on}')::boolean, 'off', p #> '{tour,off}', 'reward', least(greatest((p #>> '{tour,reward}')::int, 0), 5),
       'invite_contacts', (p #>> '{tour,invite_contacts}')::boolean, 'exam_soon_days', least(greatest((p #>> '{tour,exam_soon_days}')::int, 14), 90)), updated_at = now() where key = 'tour_config';
     return admin_tips(30);

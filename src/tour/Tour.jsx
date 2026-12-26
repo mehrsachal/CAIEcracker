@@ -10,8 +10,8 @@ import { dayNo } from '../nudges.js';
 import { tourStop } from '../tips/engine.js';
 import { readTipState, writeTipState } from '../tips/store.js';
 import { Btn, Spinner } from '../ui.jsx';
-import { readTour, rowsFor, stopsFor, writeTour } from './stops.js';
-import { Avatar, Cards, Chest, Classmates, FirstQ, Group, Invite, Round, SetDone } from './parts.jsx';
+import { readTour, stopsFor, writeTour } from './stops.js';
+import { Avatar, Where, Chest, Classmates, FirstQ, Group, Invite, Round, SetDone } from './parts.jsx';
 import './tour.css';
 
 export function Tour({ uid, profile, subject, quiz = null, resume = false, again = false, onClose }) {
@@ -56,7 +56,7 @@ export function Tour({ uid, profile, subject, quiz = null, resume = false, again
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const secs = () => Math.min(1800, Math.round((Date.now() - start.current) / 1000));
-  function introduced(s) { writeTipState(uid, tourStop(readTipState(uid), { ...s, tips: s.tips || [], used: s.used || [], rows: s.rows ? rowsFor(s, under16) : undefined }, under16, dayNo())); }
+  function introduced(s) { writeTipState(uid, tourStop(readTipState(uid), { ...s, tips: s.tips || [], used: s.used || [], rows: undefined }, under16, dayNo())); }
   function finish(how) {
     setTimeSubject(null);
     writeTour({ uid, id: stop?.id || 'end', at: Date.now(), start: start.current, ...(how === 'end' ? { end: true } : { left: true }) });
@@ -118,7 +118,7 @@ export function Tour({ uid, profile, subject, quiz = null, resume = false, again
         {stop?.id === 'round' && <Round {...P} />}
         {stop?.id === 'chest' && <Chest {...P} />}
         {stop?.id === 'group' && <Group {...P} />}
-        {stop?.kind === 'cards' && <Cards {...P} last={i === list.length - 1} rows={rowsFor(stop, under16)} />}
+        {stop?.id === 'where' && <Where {...P} last={i === list.length - 1} />}
       </div>
     </div>
   );
