@@ -2,6 +2,7 @@
 // (Sachal, 26 Dec: "cover all features in order of max dopamine generation", "push initial engagement towards solving a
 // quiz and adding friends/school"). Left out on purpose: anything paid, share and earn, study aids, teacher tools.
 // tips = what a stop introduces, so the tip engine starts later with its second wording; used = tried here by hand.
+import { hash } from '../nudges.js';
 export const STOPS = [
   { id: 'first_q', kind: 'do', title: "Let's get one right", line: 'Pick the answer you think is right.' },
   { id: 'set_done', kind: 'do', title: 'Your first badge', line: 'You finished a set. Your streak starts today.' },
@@ -64,8 +65,8 @@ export const rowsFor = (stop, under16) => (stop.rows || []).filter((r) => r.who 
 // left, and only Help offers it again.
 const KEY = 'cc.tour';
 const HALF_HOUR = 30 * 60000;
-export function readTour(uid) { try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); return s && s.uid === uid ? s : null; } catch (_) { return null; } }
-export function writeTour(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (_) { /* private mode */ } }
+export function readTour(uid) { try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); return s && s.uid === hash(String(uid)) ? { ...s, uid } : null; } catch (_) { return null; } }
+export function writeTour(s) { try { localStorage.setItem(KEY, JSON.stringify({ ...s, uid: hash(String(s.uid)) })); } catch (_) { /* private mode */ } }
 export function shouldResume(uid, now = Date.now()) {
   const s = readTour(uid);
   return !!s && !s.end && !s.left && now - s.at < HALF_HOUR;

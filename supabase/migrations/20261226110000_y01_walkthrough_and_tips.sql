@@ -92,13 +92,13 @@ create or replace function public.pp__tip_clean(p jsonb, p_today int) returns js
 language sql stable security definer set search_path = public as $$
   with ids as (select e->>'id' id from jsonb_array_elements(coalesce(pp__setting('tip_config')->'features', '[]') || coalesce(pp__setting('tip_config')->'reminders', '[]')) e)
   select jsonb_build_object(
-    'f', coalesce((select jsonb_object_agg(k, jsonb_build_array(least((v->>0)::int, p_today + 1), least((v->>1)::int, p_today + 1), least((v->>2)::int, 99)))
+    'f', coalesce((select jsonb_object_agg(k, jsonb_build_array(greatest(least((v->>0)::int, p_today + 1), -60), greatest(least((v->>1)::int, p_today + 1), -60), least((v->>2)::int, 99)))
           from jsonb_each(case when jsonb_typeof(p->'f') = 'object' then p->'f' else '{}' end) x(k, v)
           where k in (select id from ids) and v::text ~ '^\[-?\d{1,5}, -?\d{1,5}, \d{1,4}\]$'), '{}'),
-    't', coalesce((select jsonb_object_agg(k, jsonb_build_array(least((v->>0)::int, 9), least((v->>1)::int, p_today + 1), v->>2, least((v->>3)::int, 9), least((v->>4)::int, 1)))
+    't', coalesce((select jsonb_object_agg(k, jsonb_build_array(least((v->>0)::int, 9), greatest(least((v->>1)::int, p_today + 1), -60), v->>2, least((v->>3)::int, 9), least((v->>4)::int, 1)))
           from jsonb_each(case when jsonb_typeof(p->'t') = 'object' then p->'t' else '{}' end) x(k, v)
           where k in (select id from ids) and v::text ~ '^\[\d{1,3}, -?\d{1,5}, "[ioxul]", \d{1,3}, \d{1,3}\]$'), '{}'),
-    'r', coalesce((select jsonb_object_agg(k, least((v #>> '{}')::int, p_today + 1))
+    'r', coalesce((select jsonb_object_agg(k, greatest(least((v #>> '{}')::int, p_today + 1), -60))
           from jsonb_each(case when jsonb_typeof(p->'r') = 'object' then p->'r' else '{}' end) x(k, v)
           where k in (select id from ids) and v::text ~ '^-?\d{1,5}$'), '{}'),
     'h', coalesce((select jsonb_agg(v order by n) from (select v, n from jsonb_array_elements(case when jsonb_typeof(p->'h') = 'array' then p->'h' else '[]' end) with ordinality x(v, n)
@@ -150,7 +150,9 @@ begin
     begin m := pp__tip_merge(s.state, pp__tip_clean(p->'state', pp__tip_day(pp__today(uid)))); exception when others then m := s.state; end;
     if length(m::text) > 4000 then m := s.state; end if;
   end if;
-  update pp_tip_state set state = m, stage = coalesce(st, stage), updated_at = now() where user_id = uid;
+  -- Nothing new, no write: a phone that repeats itself can't churn the table.
+  update pp_tip_state set state = m, stage = coalesce(st, stage), updated_at = now()
+  where user_id = uid and (state is distinct from m or stage is distinct from coalesce(st, stage) or updated_at < now() - interval '1 day');
   -- The walkthrough reports once per student: where they left and how long it took. {tour:{stop, secs}}
   if s.tour_left is null and p #>> '{tour,stop}' in ('first_q','set_done','classmates','invite','avatar','round','chest','group','compete','practice','learn','me','friends','help','end') then
     update pp_tip_state set tour_left = p #>> '{tour,stop}' where user_id = uid and tour_left is null;
@@ -508,7 +510,7 @@ end $$;
 -- ---------- Admin ----------
 create or replace function public.pp__tip_text_ok(p text, p_max int) returns boolean
 language sql immutable set search_path = public as $$
-  select coalesce(char_length(btrim(p)) between 2 and p_max and p !~* '(https?:|www\.|[<>]|\mrs\.? ?\d|[$£€])', false)
+  select coalesce(char_length(btrim(p)) between 2 and p_max and p !~* '(https?:|www\.|[<>]|\mrs\.? ?\d|[$£€]|\w\.(com|pk|net|org|io|me|app)\M)', false)
 $$;
 
 -- p = {limits:{...}} or {tip:{id, active, fit, says, button}} or {tour:{...}} or {undo:true}. Every number has a range,

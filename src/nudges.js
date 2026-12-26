@@ -18,7 +18,7 @@ export const FEATURES = {
 // Kept per student, not per browser, because many share a family computer. Only feature ids and day numbers, under a key
 // that signing out leaves alone, so one student's tips never use up another's.
 let key = 'ccn.anon';
-const hash = (t) => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return h.toString(36); };
+export const hash = (t) => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return h.toString(36); };
 const DAY = 86400e3;
 let busy = false; // true while a question, paper, match or timer runs
 let touring = false; // true while the first walkthrough is open

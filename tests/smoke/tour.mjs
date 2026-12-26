@@ -210,9 +210,9 @@ const h1 = () => $('#cc-tour h1')?.textContent || '';
   ok(readTour('uid-2').id === 'invite' && readTour('uid-1') === null, 'the place is kept for this student only');
   await click($('.tour-skip')); ok(!isTourOpen(), 'Skip leaves at once'); ok(called('app_tip_sync').at(-1)[1].p.tour.stop === 'invite', 'and says where'); ok(called('app_tip_sync').at(-1)[1].p.state.r.friend_add == null, 'a skipped stop is not counted as introduced');
   ok(!(await resumeTour({ uid: 'uid-2', profile, subject: '9702' })), 'nobody is pulled back in after skipping');
-  const kept = readTour('uid-2'); delete kept.left; localStorage.setItem('cc.tour', JSON.stringify(kept));
+  const kept = readTour('uid-2'); delete kept.left; M.writeTour(kept);
   ok(await resumeTour({ uid: 'uid-2', profile, subject: '9702' }), 'after a reload within 30 minutes it carries on'); await until(() => h1()); ok(h1() === 'Study with a friend', 'at the same stop'); await click($('.tour-skip'));
-  localStorage.setItem('cc.tour', JSON.stringify({ ...kept, at: Date.now() - 31 * 60000 })); ok(!(await resumeTour({ uid: 'uid-2', profile, subject: '9702' })), 'later than that, only Help offers it');
+  M.writeTour({ ...kept, at: Date.now() - 31 * 60000 }); ok(!(await resumeTour({ uid: 'uid-2', profile, subject: '9702' })), 'later than that, only Help offers it');
   await openTour({ uid: 'uid-3', profile: { ...profile, under16: true }, subject: '9702', again: true }); await until(() => h1());
   const names = []; while (isTourOpen() && names.length < 20) { names.push(...$$('.tour-cards b').map((b) => b.textContent)); await click(btn('Not now', $('#cc-tour')) || $('#cc-tour .tour-main'), 60); }
   ok(names.includes('Duels') && !names.includes('Live arena') && !names.includes('School'), 'under-16s are not shown the live arena or the school page');

@@ -83,6 +83,7 @@ select pg_temp.ok((app_tips(0)->'facts'->>'slot_used_today')::boolean, 'a second
 insert into r select 'x', app_tip_sync('{"state":{"t":{"drills":[1,5,"x",0,0],"evil":[1,1,"i",0,0],"topics":["a",1,"i",0,0]},"f":{"quests":[1,99999,3],"nope":[1,1,1]},"h":[[1,"drills","study","x"],["bad"]],"r":{"topics":1}}}');
 select pg_temp.ok(pg_temp.v('x')->'state'->'t' ? 'drills' and not pg_temp.v('x')->'state'->'t' ? 'evil' and not pg_temp.v('x')->'state'->'t' ? 'topics' and not pg_temp.v('x')->'state'->'f' ? 'nope', 'odd values from a phone are dropped');
 select pg_temp.ok((pg_temp.v('x') #>> '{state,f,quests,1}')::int < 5000, 'days in the future are cut to today');
+select pg_temp.ok((app_tip_sync('{"state":{"f":{"photo_left":[-99999,-99999,1]}}}') #>> '{state,f,photo_left,0}')::int = -60, 'absurdly old days are cut too');
 select pg_temp.ok(app_tip_sync('{"state":{"t":{"drills":[1,9,"i",0,0]}}}') #>> '{state,t,drills,2}' = 'x', 'a closed tip stays closed after another phone syncs');
 select pg_temp.ok((app_tips_unhide()->>'back')::int = 1, 'the student can bring closed tips back');
 select pg_temp.fails('select count(*) from pp_tip_state', 'permission denied', 'students can''t read tip rows');
@@ -102,6 +103,7 @@ select pg_temp.ok(admin_tips(30) ? 'tips', 'Admin view loads');
 select pg_temp.fails($q$select admin_save_tips('{"limits":{"tips_per_week":9}}')$q$, 'between', 'Admin can''t go over three tips a week');
 select pg_temp.fails($q$select admin_save_tips('{"limits":{"per_day":2}}')$q$, 'Unknown setting', 'one a day can''t be changed at all');
 select pg_temp.fails($q$select admin_save_tips('{"tip":{"id":"topics","says":[{"bold":"See http://x.y","line":"ok ok"},{"bold":"aa","line":"bb"},{"bold":"aa","line":"bb"}]}}')$q$, 'no links', 'no links in tip words');
+select pg_temp.fails($q$select admin_save_tips('{"tip":{"id":"topics","says":[{"bold":"See example.com","line":"ok ok"},{"bold":"aa","line":"bb"},{"bold":"aa","line":"bb"}]}}')$q$, 'no links', 'nor bare web addresses');
 select pg_temp.fails($q$select admin_save_tips('{"tour":{"on":true,"off":["first_q"]}}')$q$, 'Unknown stop', 'the first quiz can''t be switched off');
 select pg_temp.ok((admin_save_tips('{"limits":{"tips_per_week":2}}') #>> '{config,limits,tips_per_week}')::int = 2, 'Admin changes a limit');
 select pg_temp.ok((admin_save_tips('{"undo":true}') #>> '{config,limits,tips_per_week}')::int = 3, 'and can undo it');
