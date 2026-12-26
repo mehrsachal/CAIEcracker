@@ -32,7 +32,8 @@ function ShareUI({ input, onClose }) {
   const [msg, setMsg] = useState(null);
   const canvas = useRef(null);
   useEffect(() => { socialMe().then(setMe).catch(() => setMe({})); loadMyInvite().then((i) => setCode(i?.code || null)).catch(() => {}); }, []);
-  const card = toCard({ ...input, size, showSchool, showFlag, showCode, inviteCode: showCode ? code : null }, me);
+  // Cards made from Share and earn that carry the invite code say they earn credits.
+  const card = toCard({ ...input, size, showSchool, showFlag, showCode, inviteCode: showCode ? code : null, disclose: !!input.fromEarn && (input.template === 'invite' || showCode) }, me);
   useEffect(() => {
     if (!me) return;
     try {

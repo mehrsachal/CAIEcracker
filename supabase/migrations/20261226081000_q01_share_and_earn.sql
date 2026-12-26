@@ -64,7 +64,9 @@ language sql immutable as $$
                                               (regexp_match(u, '^https://youtu\.be/([A-Za-z0-9_-]{11})'))[1])
     when p_platform = 'facebook' then (regexp_match(u, '^https://(?:www\.|m\.)?facebook\.com/(?:reel/|[A-Za-z0-9.]{1,60}/(?:posts|videos)/)([A-Za-z0-9]{5,40})'))[1]
   end
-  from (select lower(btrim(coalesce(p_url, ''))) u) x
+  -- Only the address part is lower-cased: post ids on Instagram, Facebook and YouTube are case-sensitive.
+  from (select lower(coalesce(substring(t from '^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]*'), '')) || coalesce(substring(t from '^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]*(.*)$'), t) u
+        from (select btrim(coalesce(p_url, '')) t) t0) x
 $$;
 revoke execute on function public.pp__share_url_key(text, text) from public, anon, authenticated;
 
@@ -168,7 +170,7 @@ begin
   if p.id is null or p.status not in ('checking', 'waiting') then return jsonb_build_object('ok', false); end if;
   update pp_share_posts set shot_path = case when p_path ~ ('^' || p.user_id::text || '/[0-9a-f-]{36}\.jpg$') then p_path end,
     ai = case when jsonb_typeof(p_ai) = 'object' then p_ai end,
-    ai_cost = case when p_cost is not null and p_cost >= 0 and p_cost < 1 then p_cost when p.status = 'checking' and p_ai is null then 0 else ai_cost end,
+    ai_cost = case when p_cost is not null and p_cost >= 0 and p_cost < 1 then p_cost else ai_cost end,   -- no cost reported: keep the estimate
     views = case when (p_ai ->> 'views') ~ '^[0-9]{1,10}$' then least((p_ai ->> 'views')::bigint, 2000000000)::int end
   where id = p.id;
   good := p.kind = 'post' and jsonb_typeof(p_ai) = 'object' and (p_ai ->> 'about_app')::boolean is true and (p_ai ->> 'code_visible')::boolean is true

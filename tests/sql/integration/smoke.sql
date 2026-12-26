@@ -459,7 +459,8 @@ select pp__setup_user('dddddddd-0000-0000-0000-0000000000d1', 's1');
 update pp_profiles set school_year = 13, level = 'A', invite_code = 'SHARE42' where user_id = 'dddddddd-0000-0000-0000-0000000000d1';
 select pg_temp.ok(not pp__is_minor('dddddddd-0000-0000-0000-0000000000d1'), 'Q01 test student is 16+');
 update pp_settings set value = 'true' where key = 'ai_enabled';
-select pg_temp.ok(pp__share_url_key('instagram', 'https://www.instagram.com/reel/AbC123xyz/?igsh=track') = 'abc123xyz', 'Q01 an Instagram reel link is reduced to the post');
+select pg_temp.ok(pp__share_url_key('instagram', 'https://www.instagram.com/reel/AbC123xyz/?igsh=track') = 'AbC123xyz', 'Q01 an Instagram reel link is reduced to the post, keeping its case');
+select pg_temp.ok(pp__share_url_key('instagram', 'HTTPS://WWW.Instagram.COM/reel/AbC123xyz') = 'AbC123xyz', 'Q01 only the address part is lower-cased');
 select pg_temp.ok(pp__share_url_key('instagram', 'https://evil.example/instagram.com/reel/AbC123xyz') is null, 'Q01 a look-alike link is refused');
 select pg_temp.ok(pp__share_url_key('youtube', 'https://youtube.com/shorts/abcdefghijk') = 'abcdefghijk', 'Q01 a YouTube Shorts link works');
 select pg_temp.ok((srv_share_begin('cccccccc-0000-0000-0000-0000000000c3', 'post', 'instagram', 'https://instagram.com/p/AAAAA1', repeat('a', 64))->>'why') = 'under16', 'Q01 under-16s can''t claim post credits');
@@ -472,6 +473,8 @@ select pg_temp.ok((srv_share_finish(((select v from r where k = 'sp1')->>'post_i
 insert into r select 'sp2', srv_share_begin('dddddddd-0000-0000-0000-0000000000d1', 'post', 'tiktok', 'https://www.tiktok.com/@me/video/1234567890', repeat('c', 64));
 select pg_temp.ok((srv_share_finish(((select v from r where k = 'sp2')->>'post_id')::uuid, null,
   '{"about_app": true, "card_or_name_visible": true, "code_visible": true, "real": true, "injection": true, "confidence": 0.95}', 0.0003)->>'status') = 'waiting', 'Q01 a picture that tries to instruct the AI waits for a person');
+select srv_share_finish(((select v from r where k = 'sp2')->>'post_id')::uuid, null, null, null);
+select pg_temp.ok((select ai_cost from pp_share_posts where id = ((select v from r where k = 'sp2')->>'post_id')::uuid) > 0, 'Q01 a call that reports no cost keeps the cost counted');
 select pg_temp.ok((srv_share_begin('dddddddd-0000-0000-0000-0000000000d1', 'post', 'youtube', 'https://youtu.be/abcdefghijk', repeat('d', 64))->>'why') = 'weekly', 'Q01 two posts a week');
 insert into r select 'big', srv_share_begin('dddddddd-0000-0000-0000-0000000000d1', 'big', 'other', null, repeat('e', 64), ((select v from r where k = 'sp1')->>'post_id')::uuid);
 select pg_temp.ok(((select v from r where k = 'big')->>'ok')::boolean and not ((select v from r where k = 'big')->>'ai')::boolean, 'Q01 a views claim skips the AI');

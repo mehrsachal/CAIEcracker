@@ -599,6 +599,10 @@ ok(document.body.textContent.includes('Show your Discord name?'), 'Discord asked
   drawn.length = 0;
   drawCard(canvas, { ...base, ...data.invite, template: 'invite', size: 'story' });
   ok(drawn.includes('SARA42') && drawn.includes('Join with my code'), 'invite card carries the invite code');
+  ok(!drawn.some((x) => x.includes('#ad')), 'a card shared outside Share and earn carries no #ad line');
+  drawn.length = 0;
+  drawCard(canvas, { ...base, ...data.invite, template: 'invite', size: 'square', disclose: true });
+  ok(drawn.includes('Credits for sharing · #ad'), 'a card made from Share and earn says it earns credits');
   drawn.length = 0;
   drawCard(canvas, { ...base, ...data.grid, template: 'grid', size: 'square', showCode: true, inviteCode: 'SARA42' });
   ok(drawn.some((x) => x === 'Join with my code SARA42'), 'any card can carry the code when switched on');
@@ -698,7 +702,7 @@ ok(root.textContent.includes('2 Kinematics') && root.textContent.includes('AI he
   m.rpcMocks.app_share_status = () => st;
   render(h(m.Earn, { go() {} }), root); await tick(60);
   const t = root.textContent;
-  ok(t.includes('earns 3 credits') && t.includes('up to 15 a month') && t.includes('10,000') && t.includes('SARA42') && t.includes('we both get free credits'), 'Earn shows the server\'s numbers and a caption that says credits are earned');
+  ok(t.includes('earns 3 credits') && t.includes('up to 15 a month') && t.includes('10,000') && t.includes('SARA42') && t.includes('we both get free credits') && t.includes('I get credits from CAIE Cracker for sharing this') && t.includes('#ad') && t.includes('Keep the line that says you get credits for sharing'), 'Earn shows the server\'s numbers and a caption that says credits are earned');
   ok(!/like|likes/i.test(t.replace(/likely/gi, '')), 'Earn never asks for likes');
   ok(root.querySelector('input[type=url]') && root.querySelector('input[type=file]'), 'a post needs a link and a screenshot');
   const sel = root.querySelector('select'); sel.value = 'story'; sel.dispatchEvent(new Event('change', { bubbles: true })); await tick();
@@ -707,7 +711,8 @@ ok(root.textContent.includes('2 Kinematics') && root.textContent.includes('AI he
   render(null, root); await tick();
   m.rpcMocks.app_share_status = () => ({ ...st, why_not: 'under16', posts: [] });
   render(h(m.Earn, { go() {} }), root); await tick(60);
-  ok(root.textContent.includes('16 and over') && !root.querySelector('input[type=file]') && !!btn('invite card'), 'under-16s can still make cards but can\'t claim');
+  ok(root.textContent.includes('16 and over') && root.textContent.includes('invite friends privately') && !!btn('send my invite link'), 'under-16s get one card with their private invite link');
+  ok(!root.querySelector('input[type=file]') && !root.textContent.includes('#ad') && !btn('invite card') && !btn('claim 10,000 views'), 'under-16s see no caption, claim form or views claim');
   render(null, root); await tick();
   delete m.rpcMocks.app_share_status;
 }

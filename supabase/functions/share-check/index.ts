@@ -75,12 +75,13 @@ Deno.serve(async (req) => {
   const up = await db.storage.from('share-proofs').upload(path, bytes, { contentType: 'image/jpeg', upsert: false });
   const savedPath = up.error ? null : path;
 
-  let ai: any = null; let cost: number | null = null;
+  let ai: any = null; let cost: number | null = 0; let sent = false;
   if (start.ai) {
     try {
       const apiKey = await secret('openrouter_api_key');
       if (apiKey) {
         const model = String((await setting('share_check_model')) || (await setting('ai_model')) || 'anthropic/claude-haiku-5.5');
+        sent = true;
         const r = await callOpenRouter({
           model, max_tokens: 250, temperature: 0,
           messages: [{ role: 'system', content: PROMPT },
@@ -100,7 +101,7 @@ Deno.serve(async (req) => {
         };
         cost = r.cost ?? 0.002;
       }
-    } catch (_) { ai = null; cost = null; }
+    } catch (_) { ai = null; cost = sent ? null : 0; }   // sent but failed: the database keeps its estimate
   }
   const { data: done, error: e2 } = await db.rpc('srv_share_finish', { p_post: postId, p_path: savedPath, p_ai: ai, p_cost: cost });
   if (e2 || !done?.ok) return fail(req, 500, 'server', 'Something went wrong. Try again later.');

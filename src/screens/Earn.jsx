@@ -3,7 +3,7 @@
 // server sets (shown here from app_share_status, never typed in). Post credits are for 16 and over; cards are for
 // everyone. The caption we suggest says that credits are earned, and nothing asks for likes.
 import { useEffect, useState } from 'preact/hooks';
-import { sb, shareCheck } from '../api.js';
+import { inviteLink, sb, shareCheck } from '../api.js';
 import { Btn, ErrorBox, Spinner } from '../ui.jsx';
 
 const PLATFORMS = [
@@ -34,7 +34,7 @@ async function shrink(file) {
 }
 
 function openCard(template, extra = {}) {
-  import('./social/shareLoader.js').then((m) => m.lazyShare()).then((open) => open({ template, ...extra })).catch(() => {});
+  import('./social/shareLoader.js').then((m) => m.lazyShare()).then((open) => open({ template, fromEarn: true, ...extra })).catch(() => {});
 }
 
 export function Earn({ go }) {
@@ -54,7 +54,28 @@ export function Earn({ go }) {
   if (err && !st) return <div class="screen"><ErrorBox error={err} onRetry={() => { setErr(null); load(); }} /></div>;
   if (!st) return <div class="screen"><Spinner /></div>;
 
-  const caption = `I practise O and A Level past papers on CAIE Cracker. Join with my code ${st.code || ''} and we both get free credits.`;
+  // Under 16: no post rewards, so no caption or claim form, only the private invite link (design 26 Dec).
+  if (st.why_not === 'under16') {
+    const link = st.code ? inviteLink(st.code) : null;
+    const sendLink = async () => {
+      if (!link) return;
+      try { if (navigator.share) { await navigator.share({ url: link }); return; } } catch (e) { if (e?.name === 'AbortError') return; }
+      try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch (_) { setMsg(link); }
+    };
+    return (
+      <div class="screen earn-screen">
+        <button class="btn btn-quiet" onClick={() => go('store')}>Back to credits</button>
+        <h2>Share and earn</h2>
+        <section class="card">
+          <p>Share credits are for students aged 16 and over. You can still invite friends privately: send them your invite link, and you both get credits when they join and practise.</p>
+          {link && <Btn onClick={sendLink}>{copied ? 'Link copied' : 'Send my invite link'}</Btn>}
+          {msg && <p class="invite-link small">{msg}</p>}
+        </section>
+      </div>
+    );
+  }
+
+  const caption = `I get credits from CAIE Cracker for sharing this. I practise O and A Level past papers there. Join with my code ${st.code || ''} and we both get free credits. #ad`;
   const block = st.why_not && !big ? WHY[st.why_not] : null;
   async function copyCaption() {
     try { await navigator.clipboard.writeText(caption); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch (_) { setMsg(caption); }
@@ -145,6 +166,7 @@ export function Earn({ go }) {
         <h3>The rules</h3>
         <ul class="small">
           <li>The post must show a CAIE Cracker card or name, and your invite code.</li>
+          <li>Keep the line that says you get credits for sharing.</li>
           <li>Use your own account and leave the post up. Each post and screenshot counts once.</li>
           <li>Don't buy views or followers. We take credits back from posts that aren't genuine.</li>
           <li>Please don't post question papers or mark schemes, or anyone else's name or school.</li>

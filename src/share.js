@@ -67,6 +67,7 @@ export function drawCard(canvas, d) {
   const top = story ? 120 : 60;          // logo sits in the top safe band
   drawLogo(ctx, W, top);
   const mid = story ? 860 : 520;          // centre of the main element
+  if (d.disclose) text(ctx, 'Credits for sharing · #ad', W / 2, top + 112, 32, { color: 'rgba(255,255,255,.8)', weight: 700, max: W - 140 });
   const sub = (s, dy, size = 48, color = WHITE, weight = 800) => text(ctx, s, W / 2, mid + dy, size, { color, weight, max: W - 140 });
 
   switch (d.template) {
