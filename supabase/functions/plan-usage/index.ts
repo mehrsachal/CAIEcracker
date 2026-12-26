@@ -1,5 +1,6 @@
 // Saves Supabase's own request counts for the planner, once a night (called by the database; no sign-in).
-// Uses the PLAN_USAGE_TOKEN function secret, which only Sachal sets in Supabase (never in chat or the app).
+// Uses the PLAN_USAGE_TOKEN function secret, which only Sachal sets in Supabase (never in chat or the app): a token
+// scoped to this project with only Usage analytics, Read only (it opens just the usage counts endpoint).
 // Runs at most once every 6 hours however often it is called. Reads only; it changes nothing in Supabase.
 import { db, corsHeaders, fail, json } from './shared.ts';
 
@@ -10,6 +11,8 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return fail(req, 405, 'method', 'Use POST');
   const token = Deno.env.get('PLAN_USAGE_TOKEN') || '';
   if (!token) return json(req, { ok: false, reason: 'no token' });
+  // Only a scoped token (one project, Usage analytics read only) is used; a full-access token is refused.
+  if (!token.startsWith('sbp_fc')) return json(req, { ok: false, reason: 'full-access token refused, use a scoped one' });
   const today = new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);   // Pakistan day
   const { data: row } = await db.from('pp_plan_daily').select('usage_at, usage_source').eq('day', today).maybeSingle();
   if (row?.usage_at && Date.now() - new Date(row.usage_at).getTime() < 6 * 3600e3) return json(req, { ok: true, skipped: true });

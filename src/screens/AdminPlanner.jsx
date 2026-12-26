@@ -236,7 +236,9 @@ export function AdminPlanner() {
         }}>Save these figures</Btn>
         <details class="small"><summary>How to add the Supabase token</summary>
           <ol>
-            <li>In Supabase, open your account's Access Tokens page and create a token named “CAIE Cracker planner”. Give it only read access to analytics and usage for this one project, if offered.</li>
+            <li>In Supabase, open Account › Access Tokens and generate a new token named “CAIE Cracker planner”.</li>
+            <li>Scope it to the CAIE Cracker project only, and grant one permission: <b>Usage analytics</b>, <b>Read only</b>. Leave everything else off. If it offers an end date, pick 90 days.</li>
+            <li>A scoped token starts with <code>sbp_fc</code>. The planner refuses a full-access (Legacy) token.</li>
             <li>Open this project › Edge Functions › Secrets, and add a secret named <code>PLAN_USAGE_TOKEN</code> with the token as its value.</li>
             <li>Never paste the token into a chat, a message or this page. You can delete it in Supabase at any time.</li>
           </ol>

@@ -369,3 +369,8 @@ select pg_temp.as_user('cccccccc-0000-0000-0000-0000000000a7');
 set role authenticated;
 select pg_temp.fails($q$select admin_status()$q$, '', 'L01 only admins see the status map');
 reset role;
+-- release 8 security: a deletion request goes with the account
+insert into auth.users(id, email) values ('cccccccc-0000-0000-0000-0000000000b8', 'b8@h1.invalid');
+insert into pp_deletion_requests(user_id, email) values ('cccccccc-0000-0000-0000-0000000000b8', 'b8@h1.invalid');
+delete from auth.users where id = 'cccccccc-0000-0000-0000-0000000000b8';
+select pg_temp.ok(not exists (select 1 from pp_deletion_requests where user_id = 'cccccccc-0000-0000-0000-0000000000b8'), 'K01 deleting the account removes the deletion request and its email');
