@@ -2,7 +2,8 @@
 // them; each paints from the cached home_v1 payload first and updates in place when the fresh one lands.
 import { useEffect, useState } from 'preact/hooks';
 import { subjectMeta } from '../api.js';
-import { Btn, Nib, Ring } from '../ui.jsx';
+import { Btn, Nib, Ring, SubjectTile } from '../ui.jsx';
+import { BadgeIcon } from '../icons-more.jsx';
 import { fmtDate, loadHome, logEvent, nudgeAction, onHome, readCache, seriesLabel, setHome, wireEventFlush } from '../api/engine.js';
 import './engine.css';
 
@@ -116,7 +117,7 @@ export function FocusNext({ home, onPick }) {
           return (
             <li>
               <button class="eng-row" onClick={() => { logEvent('focus_tap', 'home', { seg: r.seg }); onPick?.(r); }}>
-                <span class="subject-icon" style={{ '--c': m.color }}>{m.emoji}</span>
+                <SubjectTile subject={m} size={36} />
                 <span class="eng-row-text"><b>{r.title}</b>
                   <small class="muted">{r.marks_left} mark{r.marks_left === 1 ? '' : 's'} on the table{r.freq_label ? ` · ${r.freq_label}` : ''}</small></span>
                 <span class="go">›</span>
@@ -167,7 +168,7 @@ export function NextBadgeTile({ home, onTap }) {
   if (!b) return null;
   return (
     <button class="card eng-tile" onClick={() => { logEvent('badge_tap', 'home', { id: b.id }); onTap?.(b); }} aria-label={`Next badge: ${badgeCaption(b)}`}>
-      <Ring value={b.progress} size={64} stroke={6} color="var(--pencil, var(--orange))"><span class="eng-badge-icon">{b.icon}</span></Ring>
+      <Ring value={b.progress} size={64} stroke={6} color="var(--pencil, var(--orange))"><span class="eng-badge-icon" aria-hidden="true"><BadgeIcon badge={b} size={28} /></span></Ring>
       <small>{badgeCaption(b)}</small>
     </button>
   );

@@ -284,7 +284,7 @@ function Signed({ user }) {
   if (play) {
     return <Player cfg={play.cfg} questions={play.questions} resume={play.resume || null} me={me} onCredits={setCredits} onExit={() => { setPlay(null); setResumable(loadResume()); refreshMe(); }}
       onFinished={(d) => {
-        setPlay(null); setResult(d); if (d.res.profile) setProfile(d.res.profile); if (d.res.credits != null) setCredits(d.res.credits);
+        setPlay(null); setResult({ ...d, streakBefore: profile?.streak ?? null }); if (d.res.profile) setProfile(d.res.profile); if (d.res.credits != null) setCredits(d.res.credits);
         patchHome(patchHomeFromResult(uid, d.res.engine));
         if (play.cfg.firstQuiz) logEvent('first_quiz_done', 'result');
         refresh();

@@ -2,7 +2,7 @@
 // 1 level and school year, 2 subjects and next exam, 3 "Almost done" (school, target grade, flag; all optional).
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { LEVEL_NAME, SUBJECT_META, deviceTimeZone } from '../api.js';
-import { Btn, Nib } from '../ui.jsx';
+import { Btn, Nib, SubjectTile } from '../ui.jsx';
 import { loadFirstQuiz, logEvent, nextSeries } from '../api/engine.js';
 import { saveSetupSocial } from '../api/social.js';
 import { FlagRow, SchoolPicker } from '../screens/social/pickers.jsx';
@@ -84,7 +84,7 @@ export function Setup({ profile, onDone, saving = false }) {
                 {SUBJECT_META.filter((s) => s.level === lv).map((s) => (
                   <button class={`choice ${subjects.includes(s.code) ? 'on' : ''}`} style={{ '--accent': s.color }}
                     onClick={() => setSubjects(subjects.includes(s.code) ? subjects.filter((x) => x !== s.code) : [...subjects, s.code])}>
-                    <span class="big">{s.emoji}</span><b>{s.name}</b><small class="muted">{s.code}</small>
+                    <SubjectTile subject={s} size={40} /><b>{s.name}</b><small class="muted">{s.code}</small>
                   </button>
                 ))}
               </div>

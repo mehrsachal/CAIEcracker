@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { SUBJECTS, loadMySessions, loadReview, subjectMeta } from '../api.js';
 import { readCache } from '../api/engine.js';
 import { ProgressGridCard } from '../engine/lazy.jsx';
-import { Bar, Btn, ErrorBox, Sheet, Spinner } from '../ui.jsx';
+import { Bar, Btn, ErrorBox, ListRow, Sheet, Spinner, SubjectTile } from '../ui.jsx';
+import { Icon } from '../icons-more.jsx';
 import { ReviewItem } from './Player.jsx';
 import { countReady, subjectUnits } from './Learn.jsx';
 
@@ -11,12 +12,14 @@ const TYPE_NAMES = {
   derivation: '“Show that” derivations', mcq: 'Multiple choice', description: 'Descriptions', practical: 'Practical skills',
 };
 
+// Design system: earned, partial and missed tokens (missed marks are neutral, never red).
 function tone(acc) {
   if (acc == null) return 'var(--line-strong)';
-  if (acc >= 80) return 'var(--green)';
-  if (acc >= 60) return 'var(--yellow)';
-  return 'var(--red)';
+  if (acc >= 80) return 'var(--earned, #15803D)';
+  if (acc >= 60) return 'var(--partial, #B45309)';
+  return 'var(--missed, #5D6483)';
 }
+const glyphOf = (got, max) => (got >= max ? ['earned', '✓', 'full marks'] : got > 0 ? ['partial', '½', 'some marks'] : ['missed', '–', 'no marks']);
 
 export function weakSpots(stats, subject) {
   return (stats?.by_topic || [])
@@ -50,17 +53,17 @@ export function Progress({ subject, stats, topics, ready, profile, onStart }) {
 
   return (
     <div class="screen progress">
-      <h2>Your progress · {s.short}</h2>
-      <div class="result-tiles">
-        <div class="tile acc"><small>Accuracy</small><b>{acc == null ? '–' : `${acc}%`}</b></div>
-        <div class="tile xp"><small>Today</small><b>{home?.today_minutes || 0} min</b></div>
-        <div class="tile streak"><small>Best streak</small><b>🔥 {profile?.best_streak || 0}</b></div>
+      <h2 class="prog-head"><SubjectTile subject={s} size={32} /> Progress and history</h2>
+      <div class="prog-stats">
+        <div class="stat-tile"><Icon name="check" size={20} /><b class="num">{acc == null ? '–' : `${acc}%`}</b><small>Marks earned</small></div>
+        <div class="stat-tile"><Icon name="clock" size={20} /><b class="num">{home?.today_minutes || 0} min</b><small>Today</small></div>
+        <div class="stat-tile"><Icon name="flame" size={20} /><b class="num">{profile?.best_streak || 0}</b><small>Best streak</small></div>
       </div>
 
       <ProgressGridCard />
 
       <section class="card weak">
-        <h3>🎯 Weak spots</h3>
+        <h3>Weak spots</h3>
         {weak.length === 0 ? (
           <p class="muted small">{mine.length ? 'No weak topics right now. Nice! Try harder questions to find new ones.' : 'Do a few lessons and your weakest topics will show up here.'}</p>
         ) : (
@@ -104,7 +107,7 @@ export function Progress({ subject, stats, topics, ready, profile, onStart }) {
         {byUnit.filter((r) => r.tries > 0).map((r) => (
           <div class="row-bar"><span>{r.u.code}. {r.u.title}</span><Bar value={r.acc ?? 0} color={tone(r.acc)} /><b>{r.acc == null ? '–' : `${r.acc}%`}</b></div>
         ))}
-        {untried.length > 0 && <p class="small muted">{untried.length} unit{untried.length === 1 ? '' : 's'} not tried yet. Open Learn to start one.</p>}
+        {untried.length > 0 && <p class="small muted">{untried.length} unit{untried.length === 1 ? '' : 's'} not tried yet. Open Practice to start one.</p>}
       </section>
 
       <History subject={subject} />
@@ -112,7 +115,7 @@ export function Progress({ subject, stats, topics, ready, profile, onStart }) {
   );
 }
 
-const MODE_ICON = { paper: '📄', review: '🔁', weak: '🎯' };
+const MODE_ICON = { paper: 'paper', review: 'review', weak: 'target' };
 const MODE_NAME = { lesson: 'Quiz', review: 'Mistakes review', weak: 'Weak spots', paper: 'Paper' };
 
 // Every finished quiz and paper for this subject; tap one to see your answers and the mark scheme.
@@ -129,16 +132,14 @@ export function History({ subject }) {
       {error && <ErrorBox error={error} onRetry={load} />}
       {!list && !error && <Spinner />}
       {list && mine.length === 0 && <p class="muted small">Finished quizzes and papers show here, so you can check your answers again.</p>}
-      <ul class="history-list">
+      <div class="history-list">
         {mine.map((r) => (
-          <li onClick={() => setOpen(r)}>
-            <span>{MODE_ICON[r.mode] || '⭐'}</span>
-            <span class="grow"><b class="small">{r.mode === 'paper' ? r.paper_code : MODE_NAME[r.mode] || 'Quiz'}</b><br />
-              <small class="muted">{new Date(r.finished_at).toLocaleString()} · {r.questions} question{r.questions === 1 ? '' : 's'}</small></span>
-            <b>{Number(r.marks_awarded)}/{Number(r.marks_max)}</b><span class="muted">›</span>
-          </li>
+          <ListRow lead={<Icon name={MODE_ICON[r.mode] || 'practice'} />} onClick={() => setOpen(r)}
+            title={r.mode === 'paper' ? r.paper_code : MODE_NAME[r.mode] || 'Quiz'}
+            sub={`${new Date(r.finished_at).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} · ${r.questions} question${r.questions === 1 ? '' : 's'}`}
+            trail={<b class="num">{Number(r.marks_awarded)}/{Number(r.marks_max)}</b>} />
         ))}
-      </ul>
+      </div>
       <ReviewSession session={open} onClose={() => setOpen(null)} />
     </section>
   );
@@ -163,15 +164,15 @@ function ReviewSession({ session, onClose }) {
         <>
           <div class="chips">
             {items.map((x, n) => (
-              <button class={`chip small ${n === k ? 'on' : ''}`} onClick={() => setK(n)}>
-                {(x.code || '').split(' ').pop()} {Number(x.marks_awarded) >= Number(x.marks_max) ? '✅' : Number(x.marks_awarded) > 0 ? '🟡' : '❌'}
+              <button class={`chip small ${n === k ? 'on' : ''}`} onClick={() => setK(n)} aria-label={`${(x.code || '').split(' ').pop()}, ${glyphOf(Number(x.marks_awarded), Number(x.marks_max))[2]}`}>
+                {(x.code || '').split(' ').pop()} <span class={`glyph ${glyphOf(Number(x.marks_awarded), Number(x.marks_max))[0]}`} aria-hidden="true">{glyphOf(Number(x.marks_awarded), Number(x.marks_max))[1]}</span>
               </button>
             ))}
           </div>
           <ReviewItem item={{ q: it.q, answer: it.answer, marks_awarded: Number(it.marks_awarded), marks_max: Number(it.marks_max) }} />
           <div class="row-btns">
-            <Btn kind="ghost" disabled={k === 0} onClick={() => setK(k - 1)}>← Previous</Btn>
-            <Btn kind="secondary" disabled={k + 1 >= items.length} onClick={() => setK(k + 1)}>Next →</Btn>
+            <Btn kind="quiet" disabled={k === 0} onClick={() => setK(k - 1)}>Previous</Btn>
+            <Btn kind="secondary" disabled={k + 1 >= items.length} onClick={() => setK(k + 1)}>Next</Btn>
           </div>
         </>
       )}

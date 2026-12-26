@@ -18,6 +18,10 @@ const P = {
   chart: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
 };
 
+
+// Icons only lazy screens use live in icons-more.jsx and register here when that chunk loads.
+export function addIcons(more) { Object.assign(P, more); }
+
 export function Icon({ name, size = 24, class: cls = '', label }) {
   return (
     <svg class={`icon ${cls}`} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"

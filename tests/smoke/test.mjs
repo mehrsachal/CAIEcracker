@@ -40,6 +40,7 @@ ok(btn('key words used').textContent.includes('2 of 3') && $$('.bingo-row .chip.
 await click(btn('need a hint'));
 await click(btn('show hint 1 of 3'));
 ok($$('.hint-step').length === 1 && btn('show hint 2'), 'hint ladder shows one step at a time');
+ok($('.tools-btn svg') && !$('.tools-btn').textContent.trim(), 'tools button is a line icon, no emoji');
 await click($('.tools-btn')); await tick(40);
 ok(doc$('.sheet .tool-sheet') && doc$$('.sheet .seg-btn').map((b) => b.textContent).join('|') === 'Formula sheet|Data booklet|Calculator', 'tools sheet with formula sheet, data booklet and calculator');
 await click(docBtn('calculator'));
@@ -129,6 +130,14 @@ render(null, root); await tick();
   ok(ls.join(',') === 'badge,peer,pacing', `three lines in priority order (got ${ls})`);
   ok($('.line-pacing').textContent.includes('8 min on Q3(c), a 2 mark part. Aim for about 2½ min.'), 'pacing line (B7)');
   ok(btn('share'), 'share at a peak');
+}
+{
+  const data = { res: { session_id: 's', marks_awarded: 1, marks_max: 2, lines: [{ kind: 'peer', text: 'Weakest: Moments', action: { label: 'Practise Moments', cfg: { mode: 'weak' } } }], next_action: { label: 'Do 5 more', cfg: {} } },
+    attempts: [], questions: [], cfg: { mode: 'lesson' } };
+  render(h(Results, { data, onDone() {}, onRetry() {}, onShare() {} }), root); await tick();
+  ok($('.result-lines button.link-btn') && !$('.result-lines .btn'), 'line actions are text links');
+  ok($$('.result-actions .btn').filter((b) => !b.className.includes('quiet')).length === 1, 'one main button on an ordinary result (no Share without a peak)');
+  ok(!document.querySelector('canvas'), 'no celebration on an ordinary result');
 }
 
 // B1: a quiz saved while its AI check still runs; the mark lands on the result screen
@@ -389,8 +398,8 @@ await click($('.result-list li.tap'));
 ok(document.querySelector('.sheet .review-item') && document.querySelector('.sheet .your-answer').textContent.includes('force over area'), 'result screen opens a question to revisit');
 render(null, root); await tick();
 render(h(Progress, { subject: '9702', stats, topics, ready, profile: { xp: 10 }, onStart() {} }), root); await tick(60);
-ok($$('.history-list li').length === 1, 'progress lists finished quizzes');
-await click($('.history-list li')); await tick(60);
+ok($$('.history-list .list-row').length === 1, 'progress lists finished quizzes');
+await click($('.history-list .list-row')); await tick(60);
 ok(document.querySelector('.sheet .review-item'), 'history opens answer review');
 render(null, root); await tick();
 

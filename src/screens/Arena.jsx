@@ -178,7 +178,9 @@ function Match({ duelId, realtime, onDone }) {
   const [sending, setSending] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [toast, setToast] = useState(null);
+  const [rtUp, setRtUp] = useState(false);
   const sinceRef = useRef(0);
+  const heldRef = useRef(null); // the opponent's latest reaction, shown only in the intro or the reveal
   const prefetched = useRef(new Set());
 
   const apply = (s) => {
@@ -188,7 +190,8 @@ function Match({ duelId, realtime, onDone }) {
     if (inc.length) {
       sinceRef.current = Math.max(...inc.map((r) => r.id));
       const theirs = inc.filter((r) => !r.mine).pop();
-      if (theirs) { setToast(reactionText(theirs.code)); setTimeout(() => setToast(null), 1500); }
+      // Never during a question: hold it until the round's reveal (or the intro).
+      if (theirs) heldRef.current = reactionText(theirs.code);
     }
     const nq = s.round?.q_next;
     if (nq && !prefetched.current.has(nq.past_question_id)) { prefetched.current.add(nq.past_question_id); prefetchImages([nq]); }
@@ -201,10 +204,10 @@ function Match({ duelId, realtime, onDone }) {
   };
   useEffect(() => { refresh(); }, [duelId]);
 
-  // Realtime: the other player answered or reacted.
+  // Realtime: the other player answered or reacted, or the round moved on.
   useEffect(() => {
     if (!realtime) return undefined;
-    return listen([`duel:${duelId}`], () => refresh());
+    return listen([`duel:${duelId}`], () => refresh(), setRtUp);
   }, [duelId, realtime]);
 
   const active = st && st.status === 'active';
@@ -212,8 +215,10 @@ function Match({ duelId, realtime, onDone }) {
   const opp = (st?.players || []).find((p) => !p.me);
   const me = (st?.players || []).find((p) => p.me);
   const vsBot = !!opp?.is_bot;
-  // Poll faster while waiting on the other player, slower while thinking.
-  const pollMs = !active ? 0 : round?.answered ? 1000 : (realtime && !vsBot ? 4000 : 2000);
+  // With the live channel connected, refresh on its events and the round wake-ups below, plus a 10 s backup.
+  // Poll every 2 s only when the channel is down, or against a practice bot (bot answers happen on the server's
+  // schedule and send no live event, so polling is how the bot's progress shows).
+  const pollMs = !active ? 0 : (realtime && rtUp && !vsBot) ? 10000 : 2000;
   useInterval(refresh, pollMs, !!active);
 
   // Wake exactly when the round opens and just after it closes.
@@ -228,6 +233,14 @@ function Match({ duelId, realtime, onDone }) {
 
   const toOpen = useCountdown(round?.opens_at, offset);
   const left = useCountdown(round?.closes_at, offset);
+  const intro = !!(active && round && round.idx === 0 && toOpen > 0);
+  const revealing = !!(active && round && round.idx > 0 && toOpen > 0 && st.last);
+  useEffect(() => {
+    if (!(intro || revealing) || !heldRef.current) return undefined;
+    setToast(heldRef.current); heldRef.current = null;
+    const t = setTimeout(() => setToast(null), 1500);
+    return () => clearTimeout(t);
+  }, [intro, revealing, st]);
 
   const answer = async (choice) => {
     if (sending || !round || round.answered) return;
@@ -242,8 +255,6 @@ function Match({ duelId, realtime, onDone }) {
   if (!st) return <Spinner label="Getting the match ready…" />;
   if (!active) return <MatchResult st={st} onAgain={() => onDone(true)} onLobby={() => onDone(false)} />;
 
-  const intro = round && round.idx === 0 && toOpen > 0;
-  const revealing = round && round.idx > 0 && toOpen > 0 && st.last;
   const n = st.n;
   return (
     <div class="screen arena match">

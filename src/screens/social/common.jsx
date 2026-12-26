@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { REPORT_REASONS, blockUser, countryName, friendRemove, report } from '../../api/social.js';
 import { Btn, Sheet } from '../../ui.jsx';
+import { Icon } from '../../icons-more.jsx';
 import './social.css';
 
 // Small flag (spec 05): a 16 x 12 SVG picture for the ~40 countries where CAIE is common (public/flags, from the
@@ -21,7 +22,7 @@ export function Flag({ cc }) {
 
 export function Avatar({ who, big }) {
   const n = (who?.name || who?.username || '?').trim();
-  return <span class={`avatar-c ${big ? 'big' : ''} ${who?.bot ? 'bot' : ''}`} aria-hidden="true">{who?.bot ? '🤖' : n.slice(0, 1).toUpperCase()}</span>;
+  return <span class={`avatar-c ${big ? 'big' : ''} ${who?.bot ? 'bot' : ''}`} aria-hidden="true">{who?.bot ? <Icon name="bot" size={big ? 28 : 18} /> : n.slice(0, 1).toUpperCase()}</span>;
 }
 
 // Name as students see it: hidden people are "A student"; bots always carry the Practice bot label.

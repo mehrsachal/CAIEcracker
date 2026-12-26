@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { completeSession, loadAsset, loadQuestionExtras, prefetchImages } from '../api.js';
 import { answerText, autoMark, isAuto, msPoints } from '../marking.js';
 import { Blocks, Btn, Md, Sheet } from '../ui.jsx';
+import { Icon } from '../icons-more.jsx';
 import { RESUME_KEY, clearResume, loadResume } from '../resume.js';
 import { aiBindSession, aiGet, aiQueue, aiReset, aiSetCredits, aiSubscribe } from '../quiz/aiStore.js';
 import { AiResult, useAi } from '../quiz/AiResult.jsx';
@@ -634,7 +635,7 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resu
         {paper
           ? <button class={`timer ${secs < 300 ? 'low' : ''}`} onClick={() => setTimerHidden(!timerHidden)} aria-label={timerHidden ? 'Show timer' : 'Hide timer'}>{timerHidden ? 'Timer hidden' : fmt(secs)}</button>
           : <span class="count">{i + 1}/{total}</span>}
-        {hasTools(q.subject_code || cfg.subject) && <button class="icon-btn tools-btn" onClick={() => { setTools(true); track('tools_open', { pq: pid }); }} aria-label="Tools: formula sheet and calculator">📐</button>}
+        {hasTools(q.subject_code || cfg.subject) && <button class="icon-btn tools-btn" onClick={() => { setTools(true); track('tools_open', { pq: pid }); }} aria-label="Tools: formula sheet and calculator"><Icon name="ruler" size={22} /></button>}
       </div>
       {deferred && (
         <div class="qnav">

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { subjectMeta } from '../api.js';
 import { Btn, ErrorBox } from '../ui.jsx';
 import { finishDrill, loadDrillDeck, loadDrillSubjects, logEvent } from '../api/engine.js';
+import { BadgeIcon } from '../icons-more.jsx';
 import './engine.css';
 
 const shuffle = (a) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
@@ -39,6 +40,8 @@ export function Warmup({ subjects = [], onClose, seconds = 60 }) {
     try {
       const res = await finishDrill(subject, null, Math.min(r, total), total, Date.now() - started.current);
       setDone({ right: r, total, badges: res?.badges_earned || [], best: res?.best });
+      // A badge is a peak: short celebration (lazy, respects reduced motion).
+      if ((res?.badges_earned || []).length) import('../celebrate.js').then((m) => m.celebrate()).catch(() => {});
     } catch (_) { /* the score still shows */ }
   };
   useEffect(() => {
@@ -77,7 +80,7 @@ export function Warmup({ subjects = [], onClose, seconds = 60 }) {
       <div class="screen eng-warmup center">
         <h2>{done.right} of {done.total} right</h2>
         {done.best != null && <p class="muted small">Your best in {subjectMeta(subject).short}: {done.best}</p>}
-        {(done.badges || []).map((b) => <p><b>{b.icon} {b.name} earned</b></p>)}
+        {(done.badges || []).map((b) => <p class="eng-badge-earned"><BadgeIcon badge={b} size={20} /> <b>{b.name} earned</b></p>)}
         <Btn class="block" onClick={() => start(subject)}>Go again</Btn>
         <button class="link-btn" onClick={onClose}>Done</button>
       </div>

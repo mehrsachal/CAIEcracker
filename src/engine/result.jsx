@@ -1,8 +1,9 @@
 // Result-screen lines from the engine (spec 03 §result, C1, C5, C9, C10). Everything comes in the
 // pp_complete_session response under `engine`; this makes no calls of its own.
 import { subjectMeta } from '../api.js';
-import { Btn, Ring } from '../ui.jsx';
+import { Ring } from '../ui.jsx';
 import { badgeCaption, countdownCaption, examName } from './home.jsx';
+import { BadgeIcon } from '../icons-more.jsx';
 import './engine.css';
 
 export function predictedLine(engine) {
@@ -33,12 +34,12 @@ export function ResultLines({ engine, max = 3, onPractise }) {
       )}
       {lines.map((l) => {
         if (l.kind === 'badge') {
-          return <section class="card eng-line"><span class="eng-badge-icon" aria-hidden="true">{l.badge.icon}</span><div><b>{l.badge.name} earned</b><p class="small muted">{l.badge.description}</p></div></section>;
+          return <section class="card eng-line"><span class="eng-badge-icon" aria-hidden="true"><BadgeIcon badge={l.badge} size={28} /></span><div><b>{l.badge.name} earned</b><p class="small muted">{l.badge.description}</p></div></section>;
         }
         if (l.kind === 'peer') {
           return (
             <section class="card eng-line"><div class="eng-row-text"><p>{l.text}</p>
-              {l.action && onPractise && <Btn kind="soft" onClick={() => onPractise(l.action)}>{l.action.label}</Btn>}</div></section>
+              {l.action && onPractise && <button type="button" class="link-btn" onClick={() => onPractise(l.action)}>{l.action.label}</button>}</div></section>
           );
         }
         if (l.kind === 'countdown') {
@@ -48,7 +49,7 @@ export function ResultLines({ engine, max = 3, onPractise }) {
         if (l.kind === 'next_badge') {
           return (
             <section class="card eng-line">
-              <Ring value={l.badge.progress} size={44} stroke={5} color="var(--pencil, var(--orange))"><span aria-hidden="true">{l.badge.icon}</span></Ring>
+              <Ring value={l.badge.progress} size={44} stroke={5} color="var(--pencil, var(--orange))"><span aria-hidden="true"><BadgeIcon badge={l.badge} size={20} /></span></Ring>
               <div>{badgeCaption(l.badge)}</div>
             </section>
           );

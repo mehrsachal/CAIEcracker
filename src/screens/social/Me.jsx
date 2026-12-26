@@ -6,6 +6,7 @@ import { subjectMeta } from '../../api.js';
 import { countryName, friendRequest, friendRespond, profileLink, profileView, publicProfile, socialMe } from '../../api/social.js';
 import { Btn, ErrorBox } from '../../ui.jsx';
 import { Avatar, Flag, Grid35, PersonMenu, Skeleton, minutesLabel } from './common.jsx';
+import { BadgeIcon } from '../../icons-more.jsx';
 import { lazyShare } from './shareLoader.js';
 
 export function ProfileCard({ p, onShare, actions }) {
@@ -43,7 +44,7 @@ export function ProfileCard({ p, onShare, actions }) {
       <div class="s-card">
         <h3>Badges{p.badges?.length ? ` · ${p.badges.length} earned` : ''}</h3>
         {p.badges?.length ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
-          {p.badges.map((b) => <div class="center" title={b.description}><div style={{ fontSize: '32px' }} aria-hidden="true">{b.icon}</div><small>{b.name}</small></div>)}
+          {p.badges.map((b) => <div class="center" title={b.description}><div aria-hidden="true"><BadgeIcon badge={b} size={32} /></div><small>{b.name}</small></div>)}
         </div> : <p class="muted small">No badges yet.</p>}
       </div>
     </div>

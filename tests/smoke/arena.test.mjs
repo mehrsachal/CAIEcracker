@@ -24,6 +24,7 @@ const { Compete, Arena, DuelLinkPage, AdminArena, GhostCompare, ghostLines, rend
 const root = document.getElementById('root');
 const tick = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 const $$ = (s) => [...document.querySelectorAll(s)];
+const $ = (s) => document.querySelector(s);
 const btn = (txt) => $$('button, a.btn').find((b) => b.textContent.trim().toLowerCase().startsWith(txt.toLowerCase()));
 const click = async (el, ms = 40) => { if (!el) throw new Error('missing element'); el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })); await tick(ms); };
 const ok = (c, msg) => { if (!c) { errors.push(new Error('FAIL ' + msg)); console.log('FAIL', msg); } else console.log('ok', msg); };
@@ -62,12 +63,13 @@ render(null, root); await tick();
 
 // ---------- Arena: lobby, wait, practice bot, match, result ----------
 let duel = 'intro';
+let extraReacts = [];
 const players = (my, their, extra = {}) => [
   { player_id: 1, me: true, name: 'Ali', is_bot: false, answered: my, score: extra.ms ?? 0, done: false, result: extra.mr ?? null, credited: 0 },
   { player_id: 2, me: false, name: 'Practice Pal', avatar: '🦊', is_bot: true, label: 'Practice bot', answered: their, score: extra.ts ?? 0, done: false, result: extra.tr ?? null },
 ];
 const view = () => {
-  const base = { id: 'D', kind: 'live', subject_code: '9702', n: 2, per_q_s: 45, status: 'active', server_now: new Date().toISOString(), counts: false, reactions: [] };
+  const base = { id: 'D', kind: 'live', subject_code: '9702', n: 2, per_q_s: 45, status: 'active', server_now: new Date().toISOString(), counts: false, reactions: extraReacts };
   if (duel === 'intro') return { ...base, players: players(0, 0), round: { idx: 0, opens_at: iso(3), closes_at: iso(48), answered: false, q: Q(1), q_next: Q(2) } };
   if (duel === 'q0') return { ...base, players: players(0, 1), round: { idx: 0, opens_at: iso(-2), closes_at: iso(43), answered: false, q: Q(1), q_next: Q(2) } };
   if (duel === 'answered') return { ...base, players: players(1, 1), round: { idx: 0, opens_at: iso(-3), closes_at: iso(42), answered: true, choice: 'C' } };
@@ -94,14 +96,18 @@ ok(text().includes('Play a practice bot') && text().includes('Keep waiting') && 
 await click(btn('Play a practice bot'), 80);
 ok(called('app_arena_bot').length === 1, 'the bot match starts only when the student picks it');
 ok(text().includes('Practice bot') && text().includes('Practice match · not counted'), 'match intro labels the bot and says it does not count');
+ok($('.pav.bot svg') && !text().includes('🦊'), 'bot avatar is the robot line icon, not an emoji');
 ok(sb.channels.some((c) => c.topic === 'duel:D') && !sb.channels.some((c) => c.topic.startsWith('arena:s:')), 'lobby channels close, match channel opens');
 const fire = async () => { for (const c of sb.channels.filter((x) => x.topic === 'duel:D')) c.handlers.forEach((f) => f({ event: 'tick', payload: {} })); await tick(60); };
 duel = 'q0'; await fire();
 ok(text().includes('Question 1') && $$('.option').length === 4 && $$('.bot-tag').length >= 1, 'question shows with the bot label on its progress bar');
+extraReacts = [{ id: 5, mine: false, code: 'gg' }]; await fire();
+ok(!$('.toast-react'), 'an incoming reaction is held during a question');
 await click($$('.option').find((o) => o.textContent.includes('C')), 80);
 ok(called('app_duel_answer')[0][1].p_choice === 'C' && text().includes('Answer locked in: C'), 'answer goes to the server and locks in');
 duel = 'reveal'; await fire();
 ok(text().includes('The answer was C') && text().includes('+1'), 'reveal after the round closes');
+ok($('.toast-react') && $('.toast-react').textContent === 'GG', 'the held reaction shows in the reveal');
 await click($$('.reacts .chip').find((c) => c.textContent === 'GG'));
 ok(called('app_duel_react').some((c) => c[1].p_code === 'gg'), 'fixed reactions only, sent by code');
 duel = 'done'; await fire();

@@ -2,7 +2,8 @@
 // parent report and study settings. Lazy-loaded with the Me tab; paints from the cached me_v1 payload first.
 import { useEffect, useState } from 'preact/hooks';
 import { SUBJECTS, saveProfile, subjectMeta } from '../api.js';
-import { Btn, ErrorBox, Ring, Sheet, Toggle } from '../ui.jsx';
+import { Btn, ErrorBox, Ring, Sheet, SubjectTile, Toggle } from '../ui.jsx';
+import { BadgeIcon } from '../icons-more.jsx';
 import { createParentLink, fmtDate, loadMeEngine, loadProgressGrid, loadStudyPlan, logEvent, nextSeries, parentLink,
   previewParentReport, readCache, revokeParentLink, seriesLabel } from '../api/engine.js';
 import { badgeCaption, countdownCaption } from './home.jsx';
@@ -44,7 +45,7 @@ export function PredictedGrades({ rows, onPaper }) {
             const trend = cur && prev ? Math.sign(order.indexOf(cur) - order.indexOf(prev)) : 0;
             return (
               <li class="eng-row">
-                <span class="subject-icon" style={{ '--c': m.color }}>{m.emoji}</span>
+                <SubjectTile subject={m} size={36} />
                 <span class="eng-row-text"><b>{m.name}</b>
                   <small class="muted">{r.status === 'ok' ? `from ${r.current.papers} paper${r.current.papers === 1 ? '' : 's'}${r.target ? ` · aiming for ${r.target}` : ''}`
                     : r.status === 'no_thresholds' ? 'not enough data yet' : 'no timed paper yet'}</small></span>
@@ -113,8 +114,8 @@ export function BadgesSection({ badges, earned, focusId = null }) {
         {shown.map((b) => (
           <button class={`eng-badge ${b.state}`} onClick={() => { logEvent('badge_open', 'me', { id: b.id }); setOpen(b); }}>
             {b.state === 'progress'
-              ? <Ring value={b.progress} size={48} stroke={5} color="var(--pencil, var(--orange))"><span aria-hidden="true">{b.icon}</span></Ring>
-              : <span class="eng-badge-icon" aria-hidden="true">{b.state === 'locked' ? '🔒' : b.icon}</span>}
+              ? <Ring value={b.progress} size={48} stroke={5} color="var(--pencil, var(--orange))"><span aria-hidden="true"><BadgeIcon badge={b} size={22} /></span></Ring>
+              : <span class="eng-badge-icon" aria-hidden="true"><BadgeIcon badge={b} size={26} /></span>}
             <small>{b.name}</small>
           </button>
         ))}
@@ -123,7 +124,7 @@ export function BadgesSection({ badges, earned, focusId = null }) {
       <Sheet open={!!open} onClose={() => setOpen(null)} title={open?.name}>
         {open && (
           <div class="center">
-            <p class="eng-badge-icon" style={{ fontSize: '48px' }}>{open.icon}</p>
+            <p class="eng-badge-icon" aria-hidden="true"><BadgeIcon badge={open} size={48} /></p>
             <p>{open.description}</p>
             <p class="muted small">{open.state === 'earned' ? `Earned ${fmtDate(open.earned_at, { day: 'numeric', month: 'long', year: 'numeric' })}` : badgeCaption(open)}</p>
             <Btn kind="secondary" onClick={() => setOpen(null)}>Close</Btn>

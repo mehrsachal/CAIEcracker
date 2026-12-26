@@ -2,6 +2,7 @@
 // tokens; the UX thread restyles these.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Blocks } from '../ui.jsx';
+import { Icon } from '../icons-more.jsx';
 import { subjectMeta } from '../api.js';
 import './arena.css';
 
@@ -15,7 +16,7 @@ export function PlayerCard({ p, subject, side = 'left', hideLabel = false }) {
   const s = subject ? subjectMeta(subject) : null;
   return (
     <div class={`pcard ${side} ${p.is_bot ? 'bot' : ''}`}>
-      <div class="pav" aria-hidden="true">{p.avatar || (p.name || '?').slice(0, 1).toUpperCase()}</div>
+      <div class={`pav ${p.is_bot ? 'bot' : ''}`} aria-hidden="true">{p.is_bot ? <Icon name="bot" size={22} /> : (p.name || '?').slice(0, 1).toUpperCase()}</div>
       <b class="pname">{p.me ? 'You' : p.name}</b>
       {p.is_bot && !hideLabel && <BotTag />}
       {s && <span class="muted small">{p.is_bot ? `Practice bot · ${s.short}` : `${s.level === 'O' ? 'O Level' : 'A Level'} ${s.short}`}</span>}

@@ -1,5 +1,5 @@
 import { LEVEL_NAME, SUBJECT_META } from '../api.js';
-import { Btn, Nib } from '../ui.jsx';
+import { Btn, Nib, SubjectTile } from '../ui.jsx';
 
 // Shown to accounts that can't see any past papers yet.
 export function ComingSoon({ me, profile, go }) {
@@ -19,7 +19,7 @@ export function ComingSoon({ me, profile, go }) {
           <div class="soon-level">
             <h4 class="label">{LEVEL_NAME[l]}</h4>
             <div class="soon-chips">
-              {list.map((s) => <span class="soon-chip" style={{ '--accent': s.color }}><span>{s.emoji}</span>{s.name}</span>)}
+              {list.map((s) => <span class="soon-chip" style={{ '--accent': s.color }}><SubjectTile subject={s} size={20} />{s.name}</span>)}
             </div>
           </div>
         ))}

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { AVAILABLE, DIFFICULTY, LEVEL_NAME, SUBJECTS, papersFor, subjectMeta } from '../api.js';
 import { readCache } from '../api/engine.js';
-import { Btn, Ring, Sheet, Toggle, getPrefs, setPrefs } from '../ui.jsx';
+import { Btn, Ring, Sheet, SubjectTile, Toggle, getPrefs, setPrefs } from '../ui.jsx';
+import { Icon } from '../icons-more.jsx';
 
 export function subjectUnits(topics, subject) {
   const units = topics.filter((t) => t.subject_code === subject && !t.parent_id);
@@ -46,7 +47,7 @@ export function TopBar({ subject, setSubject, profile, stats, onAddSubject, cred
   return (
     <header class="topbar">
       <button class="subject-pill" onClick={() => setPick(true)} aria-label="Change subject">
-        <span class="emoji">{s.emoji}</span><span>{s.short}</span>{hasBothLevels() && <span class={`lvl lvl-${s.level}`}>{s.level === 'O' ? 'O' : 'A'}</span>}<span class="caret">▾</span>
+        <SubjectTile subject={s} size={24} /><span>{s.short}</span>{hasBothLevels() && <span class={`lvl lvl-${s.level}`}>{s.level === 'O' ? 'O' : 'A'}</span>}<span class="caret">▾</span>
       </button>
       <div class="topbar-stats">
         <span class="stat streak" title="Day streak">🔥 {profile?.streak || 0}</span>
@@ -96,7 +97,7 @@ export function SubjectSheet({ open, subject, onPick, onClose, onAdd = null, sta
             <div class="subject-list">
               {g.list.map((x) => (
                 <button class="subject-row" onClick={() => onAdd(x.code)} style={{ '--accent': x.color }}>
-                  <span class="subject-icon">{x.emoji}</span>
+                  <SubjectTile subject={x} size={36} />
                   <span class="grow"><b>{x.name}</b><br /><small class="muted">{x.code}</small></span>
                   <span class="chip small">Add</span>
                 </button>
@@ -116,7 +117,7 @@ export function SubjectSheet({ open, subject, onPick, onClose, onAdd = null, sta
           <div class="subject-list">
             {g.list.map((x) => (
               <button class={`subject-row ${x.code === subject ? 'on' : ''}`} onClick={() => onPick(x.code)} style={{ '--accent': x.color }}>
-                <span class="subject-icon">{x.emoji}</span>
+                <SubjectTile subject={x} size={36} />
                 <span class="grow"><b>{x.name}</b><br /><small class="muted">{x.code}{x.ready ? ` · ${Number(x.ready).toLocaleString()} questions` : ''}</small></span>
               </button>
             ))}
@@ -134,7 +135,7 @@ function SubjectChooser({ value, onChange }) {
     return (
       <div class="seg three">
         {SUBJECTS.map((x) => (
-          <button class={`seg-btn ${value === x.code ? 'on' : ''}`} onClick={() => onChange(x.code)}><span>{x.emoji}</span>{x.short}</button>
+          <button class={`seg-btn ${value === x.code ? 'on' : ''}`} onClick={() => onChange(x.code)}><SubjectTile subject={x} size={20} />{x.short}</button>
         ))}
       </div>
     );
@@ -143,7 +144,7 @@ function SubjectChooser({ value, onChange }) {
     <select value={value} onChange={(e) => onChange(e.target.value)} aria-label="Subject">
       {subjectGroups().map((g) => (
         <optgroup label={LEVEL_NAME[g.level]}>
-          {g.list.map((x) => <option value={x.code}>{x.emoji} {x.name} ({x.code})</option>)}
+          {g.list.map((x) => <option value={x.code}>{x.name} ({x.code})</option>)}
         </optgroup>
       ))}
     </select>
@@ -272,7 +273,7 @@ export function Learn({ subject, topics, ready, stats, onStart, go }) {
   return (
     <div class="screen learn">
       <section class="subject-hero" style={{ '--accent': s.color }}>
-        <div class="subject-icon big">{s.emoji}</div>
+        <SubjectTile subject={s} size={56} />
         <div class="hero-text">
           <h2>{s.level === 'O' ? 'O Level ' : ''}{s.name}</h2>
           <p class="muted small">{totalReady.toLocaleString()} past-paper questions ready · {s.code}</p>
@@ -314,7 +315,7 @@ export function Learn({ subject, topics, ready, stats, onStart, go }) {
               <button class={`node ${n ? '' : 'locked'} ${crown ? 'gold' : ''}`} style={{ '--accent': s.color }}
                 onClick={() => n && setOpen(u)} aria-label={u.title}>
                 <Ring value={m ?? 0} size={78} stroke={6} color={crown ? '#ffc800' : s.color}>
-                  <span class="node-face">{n ? (crown ? '👑' : u.code) : '🔒'}</span>
+                  <span class="node-face">{n ? (crown ? <Icon name="trophy" size={20} label="Mastered" /> : u.code) : <Icon name="lock" size={20} label="Locked" />}</span>
                 </Ring>
               </button>
               <div class="node-label">

@@ -55,6 +55,18 @@ export function shareInput(data) {
     : { template: 'result', score, max, subject, selfMarked };
 }
 
+// Which peak a result is, if any (never an ordinary result): the celebration plays only for these.
+export function peakOf(res, cfg, streakBefore) {
+  const e = res?.engine || {};
+  if ((e.badges_earned || []).length > 0) return 'badge';
+  if (e.peer?.kind === 'pb') return 'best';
+  if (cfg?.mode === 'paper') return 'paper';
+  const st = Number(res?.profile?.streak || 0);
+  if (st > 0 && st % 7 === 0 && streakBefore != null && Number(streakBefore) !== st) return 'streak';
+  if ((res?.rewards || []).some((r) => Number(r.streak) > 0 && Number(r.streak) % 7 === 0)) return 'streak';
+  return null;
+}
+
 // Ghost compare (friends' earlier runs of the same paper, arena helper) loads in its own chunk after the result shows.
 function GhostSlot({ paperCode }) {
   const [C, setC] = useState(null);
@@ -68,6 +80,12 @@ export function Results({ data, onDone, onRetry, onNext, onShare, ghostLine = nu
   const [open, setOpen] = useState(null);
   const [checks, setChecks] = useState(() => aiAll());
   useEffect(() => { track('result_view', { mode: cfg.mode }); return aiSubscribe((c) => setChecks(c)); }, []);
+  useEffect(() => {
+    const peak = peakOf(data.res, cfg, data.streakBefore);
+    if (!peak) return;
+    track('celebrate', { peak });
+    import('../celebrate.js').then((m) => m.celebrate()).catch(() => {});
+  }, []);
   const byId = useMemo(() => new Map(questions.map((q) => [q.past_question_id, q])), [questions]);
 
   // Marks that landed after saving (B1) update the numbers in place.
@@ -124,7 +142,7 @@ export function Results({ data, onDone, onRetry, onNext, onShare, ghostLine = nu
           {lines.map((l) => (
             <div class={`card line line-${l.kind}`}>
               <p>{l.text}</p>
-              {l.action && <Btn kind="secondary" onClick={() => { track('result_action', { kind: l.kind }); (onNext || onRetry)?.(l.action.cfg); }}>{l.action.label}</Btn>}
+              {l.action && <button type="button" class="link-btn line-link" onClick={() => { track('result_action', { kind: l.kind }); (onNext || onRetry)?.(l.action.cfg); }}>{l.action.label}</button>}
             </div>
           ))}
         </div>
