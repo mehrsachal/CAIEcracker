@@ -564,9 +564,7 @@ select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e1');
 set role authenticated;
 select app_set_age_range('na');
 select pg_temp.ok((select under16 from pp_profiles where user_id = 'eeeeeeee-0000-0000-0000-0000000000e1'), 'U01 prefer not to say counts as under 16');
-select app_set_age_range('16_17');
-select app_set_age_range('na');
-select pg_temp.fails($q$select app_set_age_range('18_plus')$q$, 'ask support', 'U01 a second change to an older range goes through support');
+select pg_temp.fails($q$select app_set_age_range('16_17')$q$, '30 days', 'U01 after one free change, 30 days between changes');
 select pg_temp.fails($q$update pp_profiles set age_range = '18_plus' where user_id = 'eeeeeeee-0000-0000-0000-0000000000e1'$q$, '', 'U01 students can''t set the age range directly');
 -- Referral codes
 select pg_temp.ok((app_claim_invite('SHARE42')->>'ok')::boolean and app_claim_invite('SHARE42')->>'reason' = 'already', 'U01 a referral code counts once');
@@ -580,3 +578,23 @@ select pg_temp.ok(app_invite_preview('NOSUCHCODE')->>'reason' = 'bad_code', 'U01
 select app_invite_preview('X1') from generate_series(1, 20);
 select pg_temp.ok(app_invite_preview('SHARE42')->>'reason' = 'slow', 'U01 guesses are limited per connection');
 reset role;
+-- Practice bots on weekly group boards
+select pg_temp.ok((select count(*) from pp_sim_bots where active) = 3000, 'U01 3,000 bots are made from a seed');
+select pg_temp.ok((select count(distinct handle) from pp_sim_bots) = 3000 and not exists (select 1 from pp_sim_bots where handle ~ '(admin|staff|support|teacher|cambridge)'), 'U01 bot names are unique and never look like staff');
+select pg_temp.ok((select n from pp__sim_week((select b from pp_sim_bots b where id = 7), pp__week(1), null)) = (select n from pp__sim_week((select b from pp_sim_bots b where id = 7), pp__week(1), null)), 'U01 a bot''s week is the same each time it is read');
+select pg_temp.ok((select avg(n) from pp_sim_bots b, pp__sim_week(b, pp__week(1), null)) between 5 and 120, 'U01 a finished week looks like real study, not a flood');
+select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e2');
+set role authenticated;
+select pg_temp.ok((app_leaderboard('league')->>'bots')::int > 0 and (app_leaderboard('league')->>'real')::int = 1, 'U01 a new group fills its empty places with bots');
+select pg_temp.ok(not exists (select 1 from jsonb_array_elements(app_leaderboard('league')->'rows') x where x->'who'->>'me' = 'false' and coalesce((x->'who'->>'bot')::boolean, false) is false and x->'who' ? 'avatar'),
+  'U01 every bot on the board is marked as a bot');
+select pg_temp.ok(app_leaderboard('league')->>'note' like '%real students%', 'U01 the board says rewards go by rank among real students');
+select pg_temp.ok(jsonb_array_length(app_user_search('steady')) = 0, 'U01 bots never show in student search');
+select pg_temp.fails($q$select * from pp_sim_bots$q$, '', 'U01 students can''t read the bot table');
+reset role;
+update pp_settings set value = value || '{"drop_at_real": 1}' where key = 'sim_bots';
+select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e2');
+set role authenticated;
+select pg_temp.ok((app_leaderboard('league')->>'bots')::int = 0, 'U01 bots step back once a group has enough real students');
+reset role;
+update pp_settings set value = value || '{"drop_at_real": 20}' where key = 'sim_bots';

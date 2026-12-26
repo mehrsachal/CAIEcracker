@@ -213,8 +213,9 @@ where slug = 'username';
 -- ---------- Age range (Sachal 26 Dec, "Ask age range and school year") ----------
 -- Asked at set-up and once from existing students: no birth date. It decides the under-16 rules together with the school
 -- year, and the stricter of the two wins. No answer and "Prefer not to say" count as under 16. Nobody else sees it.
+-- No parent accounts or approval steps (Sachal: "add precautionary banners but no need to make it complicated").
 alter table public.pp_profiles add column if not exists age_range text check (age_range is null or age_range in ('u13', '13_15', '16_17', '18_plus', 'na'));
-alter table public.pp_profiles add column if not exists age_range_loosened boolean not null default false;
+alter table public.pp_profiles add column if not exists age_range_changed_at timestamptz;
 do $$
 declare e text := $e$((school_year is null) or (school_year <> all (array[12, 13])) or (coalesce(level, '') = any (array['O', 'both']))
                      or (coalesce(age_range, '') <> all (array['16_17', '18_plus'])))$e$;
@@ -241,10 +242,12 @@ begin
   perform pp__setup_user(uid, null);
   select * into p from pp_profiles where user_id = uid for update;
   if p.age_range is not distinct from p_range then return jsonb_build_object('ok', true); end if;
-  -- The first answer is free. After that, a change to an older range is allowed once; later ones go through support.
-  if p.age_range is not null and pp__age_rank(p_range) > pp__age_rank(p.age_range) then
-    if p.age_range_loosened then raise exception 'To change your age range again, ask support in Help.'; end if;
-    update pp_profiles set age_range_loosened = true where user_id = uid;
+  -- The first answer and one change are free; after that, 30 days between changes (Sachal 26 Dec: keep it simple).
+  if p.age_range is not null then
+    if p.age_range_changed_at > now() - interval '30 days' then
+      raise exception 'You can change your age range again 30 days after the last change.';
+    end if;
+    update pp_profiles set age_range_changed_at = now() where user_id = uid;
   end if;
   update pp_profiles set age_range = p_range, updated_at = now() where user_id = uid;
   update pp_profiles set is_searchable = false where user_id = uid and under16 and is_searchable;
@@ -330,3 +333,230 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke execute on function public.app_referral_status() from public, anon;
 grant execute on function public.app_referral_status() to authenticated;
+
+-- ---------- Practice bots on weekly leaderboards (Sachal 26 Dec: "Labelled bots but I want to fill leaderboards from day one") ----------
+-- Thousands of bots made by code from a seed: no AI, no answer rows. A bot's week is worked out from its seed and the
+-- date when a board is read. Every bot carries a "bot" tag wherever it shows; bots are kept in their own table, so they
+-- are never students, never in friend search or suggestions, school boards, Admin figures or public counts.
+insert into public.pp_settings(key, value, is_public) values
+  ('sim_bots', '{"enabled": true, "count": 3000, "group_size": 30, "drop_at_real": 20}', false)
+on conflict (key) do nothing;
+
+create table if not exists public.pp_sim_bots (
+  id int primary key,
+  handle text not null unique,
+  avatar text not null,
+  level text not null check (level in ('O', 'A')),
+  subjects text[] not null,
+  diligence real not null,      -- chance of studying on a weekday
+  weekend real not null,        -- the same at the weekend
+  intensity real not null,      -- questions on a study day
+  accuracy real not null,       -- share of marks on a normal day
+  study_hour int not null,      -- Pakistan hour the day's work counts from
+  holiday_rate real not null,   -- share of weeks off
+  active boolean not null default true
+);
+alter table public.pp_sim_bots enable row level security;
+revoke all on public.pp_sim_bots from anon, authenticated;
+
+create table if not exists public.pp_league_members (
+  week_start date not null,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  level text not null,
+  grp int not null,
+  primary key (week_start, user_id)
+);
+create index if not exists pp_league_grp on public.pp_league_members(week_start, level, grp);
+alter table public.pp_league_members enable row level security;
+revoke all on public.pp_league_members from anon, authenticated;
+
+-- A number from 0 to 1 that is always the same for the same text.
+create or replace function public.pp__sim_r(p text) returns float8 language sql immutable as $$
+  select (('x' || substr(md5(p), 1, 8))::bit(32)::bigint)::float8 / 4294967296.0
+$$;
+
+-- Makes bots up to p_count (ids 1..p_count active, the rest paused). Traits come only from each bot's id.
+create or replace function public.pp__sim_bots_fill(p_count int) returns int
+language plpgsql security definer set search_path = public as $$
+declare adj text[] := array['steady', 'quiet', 'swift', 'bright', 'calm', 'brave', 'keen', 'bold', 'lucky', 'sunny', 'clever', 'early',
+  'night', 'humble', 'eager', 'patient', 'curious', 'nimble', 'cosmic', 'silver']; noun text[] := array['comet', 'orbit', 'falcon', 'atom',
+  'pixel', 'quasar', 'maple', 'cedar', 'delta', 'vector', 'prism', 'photon', 'magnet', 'tiger', 'heron', 'river', 'summit', 'lantern', 'kite', 'beacon'];
+  emo text[] := array['🦊', '🐼', '🦉', '🐢', '🐧', '🦁', '🐬', '🦋', '🐝', '🐙', '🦜', '🐨'];
+  a_subj text[]; o_subj text[]; n int;
+begin
+  a_subj := coalesce(array(select code from qb_subjects where code ~ '^9' order by code), '{}');
+  o_subj := coalesce(array(select code from qb_subjects where code !~ '^9' order by code), '{}');
+  if cardinality(a_subj) = 0 then a_subj := array['9702']; end if;
+  if cardinality(o_subj) = 0 then o_subj := a_subj; end if;
+  insert into pp_sim_bots(id, handle, avatar, level, subjects, diligence, weekend, intensity, accuracy, study_hour, holiday_rate)
+  select i,
+    adj[1 + floor(pp__sim_r(i || 'a') * 20)::int] || '_' || noun[1 + floor(pp__sim_r(i || 'n') * 20)::int] || '_' || i,
+    emo[1 + floor(pp__sim_r(i || 'e') * 12)::int],
+    lv,
+    array(select distinct s from unnest(array[pool[1 + floor(pp__sim_r(i || 's1') * cardinality(pool))::int],
+                                              pool[1 + floor(pp__sim_r(i || 's2') * cardinality(pool))::int],
+                                              pool[1 + floor(pp__sim_r(i || 's3') * cardinality(pool))::int]]) s),
+    0.15 + 0.7 * pp__sim_r(i || 'd'),                -- from rarely to almost every day
+    0.1 + 0.8 * pp__sim_r(i || 'w'),
+    4 + 26 * power(pp__sim_r(i || 'q'), 1.6),       -- most do a little, a few do a lot
+    0.35 + 0.5 * pp__sim_r(i || 'c'),
+    case when pp__sim_r(i || 'h') < 0.6 then 16 + floor(pp__sim_r(i || 'h2') * 7)::int else 6 + floor(pp__sim_r(i || 'h3') * 10)::int end,
+    0.05 + 0.15 * pp__sim_r(i || 'o')
+  from generate_series(1, greatest(0, least(p_count, 20000))) i
+  cross join lateral (select case when pp__sim_r(i || 'l') < 0.6 then 'A' else 'O' end lv) l
+  cross join lateral (select case when l.lv = 'A' then a_subj else o_subj end pool) p
+  on conflict (id) do nothing;
+  update pp_sim_bots set active = id <= p_count where active is distinct from (id <= p_count);
+  get diagnostics n = row_count;
+  return (select count(*) from pp_sim_bots where active)::int;
+end $$;
+revoke execute on function public.pp__sim_bots_fill(int) from public, anon, authenticated;
+
+-- One bot's week so far: questions, marks and the marks available, from its seed and the date only.
+create or replace function public.pp__sim_week(b pp_sim_bots, p_week date, p_subject text) returns table(n int, marks int, maxm int)
+language sql stable as $$
+  with d as (
+    select (p_week + k) as day from generate_series(0, 6) k
+    where (p_week + k) < (now() at time zone 'Asia/Karachi')::date
+       or ((p_week + k) = (now() at time zone 'Asia/Karachi')::date and extract(hour from now() at time zone 'Asia/Karachi') >= b.study_hour)
+  ), s as (
+    select d.day, pp__sim_r(b.id || ':' || d.day) r1, pp__sim_r(b.id || '#' || d.day) r2, pp__sim_r(b.id || '%' || d.day) r3
+    from d
+    where pp__sim_r(b.id || 'hol' || p_week) >= b.holiday_rate       -- a week off now and then
+      and (p_subject is null or p_subject = any(b.subjects))
+  ), q as (
+    select round(b.intensity * (0.4 + 1.2 * r2) / case when p_subject is null then 1 else greatest(cardinality(b.subjects), 1) end)::int qn, r3
+    from s where r1 < case when extract(isodow from s.day) >= 6 then b.weekend else b.diligence end
+  )
+  select coalesce(sum(qn), 0)::int, coalesce(sum(round(qn * 3 * least(0.98, greatest(0.05, b.accuracy + (r3 - 0.5) * 0.35)))), 0)::int,
+         coalesce(sum(qn * 3), 0)::int
+  from q
+$$;
+revoke execute on function public.pp__sim_week(pp_sim_bots, date, text) from public, anon, authenticated;
+
+-- Puts the student in this week's group of their level (real students first, up to the group size).
+create or replace function public.pp__league_group(p_uid uuid, p_week date) returns pp_league_members
+language plpgsql security definer set search_path = public as $$
+declare m pp_league_members; lv text; sz int := coalesce((pp__setting('sim_bots') ->> 'group_size')::int, 30); g int;
+begin
+  select * into m from pp_league_members where week_start = p_week and user_id = p_uid;
+  if found then return m; end if;
+  perform pg_advisory_xact_lock(hashtext('league:' || p_week));
+  select * into m from pp_league_members where week_start = p_week and user_id = p_uid;
+  if found then return m; end if;
+  select case when coalesce(level, 'A') = 'O' then 'O' else 'A' end into lv from pp_profiles where user_id = p_uid;
+  select grp into g from pp_league_members where week_start = p_week and level = lv group by grp having count(*) < sz order by grp desc limit 1;
+  if g is null then select coalesce(max(grp), 0) + 1 into g from pp_league_members where week_start = p_week; end if;
+  insert into pp_league_members(week_start, user_id, level, grp) values (p_week, p_uid, lv, g) returning * into m;
+  return m;
+end $$;
+revoke execute on function public.pp__league_group(uuid, date) from public, anon, authenticated;
+
+-- The weekly group board: real students and, while the group is short of real ones, labelled bots of the same level.
+-- Rewards and badges go by rank among real students only (real_rank).
+create or replace function public.app__league_rows(p_viewer uuid, p_subject text, p_week date) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare m pp_league_members; cfg jsonb := pp__setting('sim_bots'); sz int; drop_at int; real_n int; k int;
+begin
+  m := pp__league_group(p_viewer, p_week);
+  sz := coalesce((cfg ->> 'group_size')::int, 30); drop_at := coalesce((cfg ->> 'drop_at_real')::int, 20);
+  select count(*) into real_n from pp_league_members where week_start = p_week and level = m.level and grp = m.grp;
+  k := case when coalesce((cfg ->> 'enabled')::boolean, false) is not true or real_n >= drop_at then 0 else greatest(sz - real_n, 0) end;
+  return (
+    with peo as (
+      select w.user_id, sum(w.verified_marks) marks, sum(w.verified_max) maxm, sum(w.verified_n) n
+      from pp_league_members lm join pp_social_weekly w on w.user_id = lm.user_id and w.week_start = p_week
+      where lm.week_start = p_week and lm.level = m.level and lm.grp = m.grp and w.verified_n > 0
+        and (p_subject is null or w.subject_code = p_subject)
+        and (w.user_id = p_viewer or not pp__blocked(p_viewer, w.user_id))
+      group by w.user_id
+    ), bots as (
+      select b.id, b.handle, b.avatar, x.n, x.marks, x.maxm
+      from (select * from pp_sim_bots where active and level = m.level and (p_subject is null or p_subject = any(subjects))
+            order by md5(p_week || ':' || m.level || ':' || m.grp || ':' || id) limit k) b
+      cross join lateral pp__sim_week(b, p_week, p_subject) x
+      where x.n > 0
+    ), allr as (
+      select user_id, null::int bot_id, null::text handle, null::text avatar, marks, maxm, n from peo
+      union all select null, id, handle, avatar, marks, maxm, n from bots
+    ), r as (
+      select a.*, rank() over (order by marks desc, case when maxm > 0 then marks / maxm end desc nulls last) rk,
+        case when user_id is not null then rank() over (partition by (user_id is not null) order by marks desc) end real_rk
+      from allr a
+    ), j as (
+      select r.*, jsonb_build_object('rank', rk, 'real_rank', real_rk, 'marks', marks, 'questions', n,
+        'accuracy', case when maxm > 0 then round(100 * marks / maxm) end,
+        'who', case when user_id is not null then pp__person(p_viewer, user_id)
+                    else jsonb_build_object('name', handle, 'avatar', avatar, 'bot', true, 'named', true, 'me', false) end) o
+      from r
+    )
+    select jsonb_build_object('rows', coalesce((select jsonb_agg(o order by rk) from (select * from j order by rk limit 30) t), '[]'::jsonb),
+      'me', (select o from j where user_id = p_viewer), 'total', (select count(*) from j),
+      'bots', (select count(*) from j where user_id is null), 'real', real_n,
+      'note', 'Rewards and badges go by rank among real students. Bots are marked.'));
+end $$;
+revoke execute on function public.app__league_rows(uuid, text, date) from public, anon, authenticated;
+
+create or replace function public.app_leaderboard(p_scope text, p_subject text default null, p_week_offset int default 0) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); wk date := pp__week(coalesce(p_week_offset, 0)); users uuid[]; me pp_profiles;
+begin
+  if uid is null then raise exception 'Sign in required' using errcode = '42501'; end if;
+  if p_subject is not null and (p_subject !~ '^[0-9]{4}$' or not pp__subject_open(p_subject, uid)) then
+    return jsonb_build_object('scope', p_scope, 'rows', '[]'::jsonb, 'locked', true);
+  end if;
+  select * into me from pp_profiles where user_id = uid;
+  case p_scope
+    when 'league' then
+      if coalesce(p_week_offset, 0) <> 0 then return jsonb_build_object('scope', p_scope, 'rows', '[]'::jsonb); end if;
+      return jsonb_build_object('scope', p_scope, 'subject', p_subject, 'week', wk) || app__league_rows(uid, p_subject, wk);
+    when 'friends' then
+      users := array(select case when f.a = uid then f.b else f.a end from pp_friend_links f
+                     where f.status = 'accepted' and (f.a = uid or f.b = uid)) || uid;
+    when 'school' then
+      if me.school_id is null then return jsonb_build_object('scope', p_scope, 'rows', '[]'::jsonb, 'needs', 'school'); end if;
+      users := array(select user_id from pp_profiles where school_id = me.school_id and not is_bot);
+    else raise exception 'Unknown board.';
+  end case;
+  return jsonb_build_object('scope', p_scope, 'subject', p_subject, 'week', wk) || app__board_rows(uid, users, p_subject, wk, 10);
+end $$;
+revoke execute on function public.app_leaderboard(text, text, int) from public, anon;
+grant execute on function public.app_leaderboard(text, text, int) to authenticated;
+
+-- Admin: bots on their own line, never inside student figures.
+create or replace function public.admin_sim_bots() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare wk date := pp__week(0);
+begin
+  perform pp__require_admin();
+  return jsonb_build_object('settings', pp__setting('sim_bots'),
+    'bots', (select count(*) from pp_sim_bots where active),
+    'groups', (select count(distinct (level, grp)) from pp_league_members where week_start = wk),
+    'students_in_groups', (select count(*) from pp_league_members where week_start = wk));
+end $$;
+revoke execute on function public.admin_sim_bots() from public, anon;
+grant execute on function public.admin_sim_bots() to authenticated;
+
+create or replace function public.admin_set_sim_bots(p jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare uid uuid := pp__require_admin(); k text; lim jsonb := '{"count": [0, 20000], "group_size": [5, 50], "drop_at_real": [1, 50]}';
+begin
+  if jsonb_typeof(p) <> 'object' then raise exception 'Bad settings'; end if;
+  for k in select jsonb_object_keys(p) loop
+    if k = 'enabled' then
+      if jsonb_typeof(p -> k) <> 'boolean' then raise exception 'enabled must be on or off'; end if;
+    elsif lim ? k then
+      if jsonb_typeof(p -> k) <> 'number' or (p ->> k)::numeric not between (lim -> k ->> 0)::numeric and (lim -> k ->> 1)::numeric then
+        raise exception '% must be between % and %', k, lim -> k ->> 0, lim -> k ->> 1;
+      end if;
+    else raise exception 'Unknown setting %', k;
+    end if;
+  end loop;
+  update pp_settings set value = value || p, updated_at = now(), updated_by = uid where key = 'sim_bots';
+  if p ? 'count' then perform pp__sim_bots_fill((p ->> 'count')::int); end if;
+  return admin_sim_bots();
+end $$;
+revoke execute on function public.admin_set_sim_bots(jsonb) from public, anon;
+grant execute on function public.admin_set_sim_bots(jsonb) to authenticated;
+
+select pp__sim_bots_fill(3000);
