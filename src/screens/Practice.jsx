@@ -179,6 +179,7 @@ function SubjectGrid({ units, subject, wide, onOpen }) {
           {[['all', 'All'], ['as', 'AS only'], ['a2', 'A2 only']].map(([v, l]) => <button class={`chip ${lvl === v ? 'on' : ''}`} onClick={() => pickLvl(v)}>{l}</button>)}
         </div>
       )}
+      <p class="cell-key muted small"><span><i class="s-earned" />Strong</span><span><i class="s-partial" />Needs work</span><span><i />Not tried</span></p>
       {shown.map((u) => {
         const divider = hasA2 && lvl === 'all' && !isAS(u) && !dividerDone;
         if (divider) dividerDone = true;

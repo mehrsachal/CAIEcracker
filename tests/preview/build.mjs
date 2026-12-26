@@ -14,9 +14,8 @@ await esbuild.build({
   plugins: [{ name: 'mock', setup(b) {
     b.onResolve({ filter: /api\.js$/ }, (a) => a.importer.startsWith(src) ? { path: mock } : undefined);
     b.onResolve({ filter: /^@supabase/ }, () => ({ path: mock }));
-    b.onResolve({ filter: /^katex/ }, () => ({ path: 'katex', namespace: 'stub' }));
-    b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export default { renderToString: (s) => s };', loader: 'js' }));
   } }],
 });
 fs.writeFileSync(path.join(out, 'index.html'), '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Layout preview</title><link rel="stylesheet" href="entry.css"></head><body><div id="app"></div><script type="module" src="entry.js"></script></body></html>');
+fs.copyFileSync(path.resolve(here, '../../public/icon.svg'), path.join(out, 'icon.svg'));
 console.log('preview at', out);

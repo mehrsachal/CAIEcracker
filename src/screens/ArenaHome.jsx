@@ -32,6 +32,7 @@ export function ArenaHome({ subject, go, subpage = '' }) {
   const [board, setBoard] = useState(null);
   const [error, setError] = useState(null);
   const [sheet, setSheet] = useState(null); // 'duel' | 'rematch' | 'bot'
+  const [pickDuel, setPickDuel] = useState(null); // the finished duel whose Rematch was pressed
   const [bossOpen, setBossOpen] = useState(null);
   const wide = useLayout() === 'laptop';
 
@@ -49,7 +50,7 @@ export function ArenaHome({ subject, go, subpage = '' }) {
   const meta = subject ? subjectMeta(subject) : null;
   const waiting = counts?.counts?.[subject]?.waiting || 0;
   const closed = counts?.enabled === false;
-  const last = (duels || []).find((d) => d.status === 'finished' && d.opponent && !d.opponent.is_bot);
+  const last = pickDuel || (duels || []).find((d) => d.status === 'finished' && d.opponent && !d.opponent.is_bot);
   const enter = () => go(`arena/live?s=${subject}`);
   const bossWaiting = (boss || []).some((b) => !b.mine?.done);
   const items = [
@@ -91,7 +92,7 @@ export function ArenaHome({ subject, go, subpage = '' }) {
           </section>
           <div class="mode-tiles">
             <button class="mode-tile" onClick={() => setSheet('duel')}><span class="mt-ic blue"><Icon name="friends" /></span>Duel a friend</button>
-            <button class="mode-tile" disabled={!last} onClick={() => setSheet('rematch')}><span class="mt-ic amber"><Icon name="review" /></span>Rematch</button>
+            <button class="mode-tile" disabled={!last} onClick={() => { setPickDuel(null); setSheet('rematch'); }}><span class="mt-ic amber"><Icon name="review" /></span>Rematch</button>
             <button class="mode-tile" disabled={closed} onClick={() => setSheet('bot')}><span class="mt-ic purple"><Icon name="bot" /></span>Vs a bot</button>
           </div>
         </>
@@ -115,7 +116,7 @@ export function ArenaHome({ subject, go, subpage = '' }) {
             </section>
           )}
           {duels && duels.length > 0 ? (
-            <section class="s-card"><h3>Your duels</h3>{duels.map((d) => <DuelRow d={d} go={go} />)}</section>
+            <section class="s-card"><h3>Your duels</h3>{duels.map((d) => <DuelRow d={d} go={go} onRematch={(x) => { setPickDuel(x); setSheet('rematch'); }} />)}</section>
           ) : duels && <p class="muted center">Same questions, any time</p>}
         </>
       )}

@@ -21,7 +21,7 @@ import { rpcMocks, sb } from '../smoke/mock-api.js';
 
 const duel = (o) => ({ id: 'd', subject_code: '9702', kind: 'link', max_players: 2, status: 'active', done: false, players: 2, opponent: { name: 'ayesha_k' }, ...o });
 Object.assign(rpcMocks, { app_quests: () => ({ reward: 2, claimed: false, quests: [{ label: 'Answer 10 questions', icon: 'target', progress: 10, target: 10, done: true }, { label: 'Practise for 15 minutes', icon: 'clock', progress: 12, target: 15 }, { label: 'Fix 3 mistakes', icon: 'review', progress: 1, target: 3 }] }),
-  app_arena_counts: () => ({ enabled: true, counts: { 9702: { waiting: 3 } } }), app_my_duels: () => [duel({ id: 'a' }), duel({ id: 'b', done: true }), duel({ id: 'c', status: 'finished', result: 'win', score: 9, opponent: { name: 'zainr', score: 7 } })],
+  app_arena_counts: () => ({ enabled: true, counts: { 9702: { waiting: 3 } } }), app_my_duels: () => [duel({ id: 'a' }), duel({ id: 'b', done: true }), duel({ id: 'c', done: true, status: 'finished', result: 'win', score: 9, opponent: { name: 'zainr', score: 7 } })],
   app_duel_invites: () => [{ from: 'hamza', subject_code: '9702', n: 10, code: 'ABC23456', max_players: 2 }], app_boss: () => [{ subject_code: '9702', solved_pct: 18, tried: 240, reward: 5, mine: null }],
   app_challenges: () => [{ id: 1, title: '100 questions this month', description: 'Any subject', progress: 40, target: 100, state: 'running', days_left: 5, reward: 5 }],
  app_support_home: () => SF.home, app_support_get: ({ p_conv }) => (p_conv === 'c-2' ? SF.safe : SF.chat), app_support_person: () => SF.waiting, app_support_close: () => ({ ...SF.chat, status: 'closed' }), app_support_unread: () => 1,
@@ -78,14 +78,14 @@ function App() {
         {tab === 'practice' && <Practice subject="9702" setSubject={() => {}} onAddSubject={() => {}} topics={topics} ready={ready} stats={stats} profile={profile} me={me} view={sub || 'topics'}
           onStart={start} onStartPaper={() => go('player')} onResume={() => {}} go={go} wide={matchMedia('(min-width: 1024px)').matches} />}
         {tab === 'arena' && <ArenaHome subject="9702" go={go} subpage={sub} />}
-        {tab === 'friends' && <FriendsScreen {...shared} />}
+        {tab === 'friends' && <FriendsScreen {...shared} subpage={sub} />}
         {tab === 'me' && sub === 'progress' && <div class="screen"><ProgressScreen subject="9702" stats={stats} topics={topics} ready={ready} profile={profile} onStart={start} /></div>}
-        {tab === 'me' && sub !== 'progress' && <MeScreen {...shared} />}
+        {tab === 'me' && sub !== 'progress' && <MeScreen {...shared} subpage={sub} />}
         {tab === 'store' && <Store me={me} refreshMe={() => {}} />}
         {tab === 'help' && <Help subpage={sub} go={go} />}
         {tab === 'admin' && <Admin me={me} />}
       </main>
-      <TabBar dot={{ me: 1, admin: 1 }} tab={t === 'store' || t === 'help' ? 'me' : t} go={go} isAdmin streak={profile.streak} credits={me.credits} />
+      <TabBar who={{ name: 'Sachal' }} onSwitch={() => {}} onSignOut={() => {}} dot={{ me: 1, admin: 1 }} tab={t === 'store' || t === 'help' ? 'me' : t} go={go} isAdmin streak={profile.streak} credits={me.credits} />
     </div>
   );
 }

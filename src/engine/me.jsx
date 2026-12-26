@@ -260,10 +260,14 @@ export function MeEngine({ uid, user, go, onPaper, focusBadge = null, part = nul
   return (
     <div class="eng-me">
       {(!part || part === 'stats') && <>
+        <div class="eng-left">
         <WeekStats week={me.week} />
         <PredictedGrades rows={me.predicted} onPaper={onPaper || (go ? () => go('papers') : null)} />
+        </div>
+        <div class="eng-right">
         <ProgressGridCard grid={me.grid} />
         <SubjectGrids rows={me.subject_grids} onOpen={(c) => { try { localStorage.setItem('cc.subject', c); } catch (_) { /* ignore */ } go?.('learn'); }} />
+        </div>
       </>}
       {(!part || part === 'badges') && <BadgesSection badges={me.badges} earned={me.badges_earned} focusId={focusBadge} />}
       {(!part || part === 'study') && <>

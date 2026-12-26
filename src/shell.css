@@ -246,8 +246,12 @@ main { padding: 0 16px 24px; }
 .cell.s-missed { background: var(--missed-soft); outline: 1.5px dashed var(--line-strong); outline-offset: -1.5px; }
 .cell.s-started { background: var(--surface-2); outline: 1.5px solid var(--line-strong); outline-offset: -1.5px; }
 .cell.mastered { box-shadow: 0 0 0 2px var(--pencil); }
-.cell.changed::after { content: ''; position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--ink); }
-.cell-name { display: none; }
+.cells { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
+.cell-wrap { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 36px; }
+.cell-wrap .cell { flex: none; } .cell-wrap .cell::before { content: ''; position: absolute; inset: 0; } /* the name is part of the button */
+.cell-wrap .cell { position: static; } .cell-name { font: 700 13px/17px Nunito, system-ui, sans-serif; color: var(--ink); overflow-wrap: anywhere; }
+.cell.changed { background-image: radial-gradient(circle at 80% 20%, var(--ink) 2.5px, transparent 3px); }
+.cell-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0; } .cell-key span { display: inline-flex; align-items: center; gap: 6px; } .cell-key i { width: 14px; height: 14px; border-radius: 4px; background: var(--untouched); } .cell-key .s-earned { background: var(--earned); } .cell-key .s-partial { background: var(--partial); }
 .state-tag { display: inline-flex; align-items: center; gap: 4px; font: var(--t-caption); padding: 4px 8px; border-radius: 8px; }
 .state-tag.s-earned { background: var(--earned-soft); color: var(--earned); } .state-tag.s-partial { background: var(--partial-soft); color: var(--partial); }
 .state-tag.s-missed { background: var(--missed-soft); color: var(--missed); } .state-tag.s-started { background: var(--surface-2); color: var(--ink); } .state-tag.s-untouched { background: var(--surface-2); color: var(--muted); }
@@ -257,9 +261,8 @@ main { padding: 0 16px 24px; }
 .empty-state p { margin: 0; max-width: 36ch; }
 @media (min-width: 1024px) {
   .practice .segmented { top: 24px; }
-  .unit-block.wide .cells { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 16px; }
-  .unit-block.wide .cell-wrap { display: flex; align-items: center; gap: 8px; }
-  .unit-block.wide .cell-name { display: block; font: var(--t-small); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .unit-block.wide .cells { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 16px; }
+  .unit-block.wide .cell-name { font: var(--t-small); }
 }
 
 /* ---------- Placeholders and lazy states ---------- */
@@ -511,3 +514,16 @@ kbd { display: inline-block; padding: 2px 8px; border-radius: 6px; border: 1px s
 }
 .learn-wide .half-tiles { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .stat-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } /* three numbers, equal widths */
+@media (min-width: 1024px) {
+  /* Learn: ring above its words; the 5 weeks fill the card, seven days across, green like on Me. */
+  .learn-wide .half-tile.badge-tile { flex-direction: column; align-items: flex-start; }
+  .learn-wide .pgrid { grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: none; grid-auto-flow: row; gap: 5px; }
+  .learn-wide .pgrid i:not(.wd) { aspect-ratio: 1; }
+  .learn-wide .pgrid .l1 { background: color-mix(in srgb, var(--earned) 30%, var(--line)); } .learn-wide .pgrid .l2 { background: color-mix(in srgb, var(--earned) 55%, var(--line)); }
+  .learn-wide .pgrid .l3 { background: color-mix(in srgb, var(--earned) 80%, var(--line)); } .learn-wide .pgrid .l4 { background: var(--earned); }
+  /* Me > Stats: header, numbers and grades on the left; the grid and subjects on the right. */
+  .me-social { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 24px; align-items: start; grid-template-rows: auto auto 1fr; }
+  .me-social > * { grid-column: 1; } .me-social .eng-me { display: contents; } .me-social .eng-left { grid-column: 1; }
+  .me-social .eng-right { grid-column: 2; grid-row: 1 / span 9; } .me-social .eng-grid { max-width: none; }
+}
+.side-account .sa-text { min-width: 0; text-align: left; } .side-account .sa-text .link { font: 800 12px/18px Nunito, system-ui, sans-serif; padding: 0; white-space: nowrap; min-height: 24px; text-align: left; }

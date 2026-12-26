@@ -190,7 +190,7 @@ export function Home({ me, profile, stats, subject, resumable, home, onStart, on
             <Btn kind={card.kind || 'primary'} class="grow" data-feature="learn.today" onClick={card.act}>{card.btn}</Btn>
             <Btn kind="secondary" class="icon-btn" aria-label="Focus timer" data-feature="learn.focus" onClick={() => go('focus')}><Icon name="clock" /></Btn>
           </div>
-          {qn && qn.n > 0 && (
+          {!wide && qn && qn.n > 0 && (
             <button type="button" class="chest-chip" data-feature="learn.quests" onClick={() => setView('quests')}>
               <Icon name="badge" size={18} /> Quests {qn.done}/{qn.n}{qn.claimed ? ' · chest opened' : ' · 2 credits'}
             </button>

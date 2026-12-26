@@ -84,7 +84,7 @@ export function Compete({ subject, go }) {
   );
 }
 
-export function DuelRow({ d, go }) {
+export function DuelRow({ d, go, onRematch = null }) {
   const o = d.opponent;
   const s = subjectMeta(d.subject_code).short;
   let line;
@@ -100,13 +100,14 @@ export function DuelRow({ d, go }) {
   else if (!d.done) line = `Your turn vs ${o.name}`;
   else line = `Waiting for ${o.name}`;
   const open = () => go(`duelplay/${d.id}`);
+  const again = onRematch && d.status === 'finished' && !group && o && !o.is_bot;
   return (
     <div class="list-row">
       <div class="grow">
         <b>{line}</b> {o?.is_bot && <BotTag />}
         <p class="muted small">{s} · {d.kind === 'live' ? 'Arena' : group ? 'Group duel' : 'Duel by link'}{d.credited > 0 ? ` · +${d.credited} credit` : ''}</p>
       </div>
-      {d.kind === 'link' && d.status !== 'expired' && <Btn kind="secondary" onClick={open}>{!d.done ? 'Play' : 'Open'}</Btn>}
+      {d.kind === 'link' && d.status !== 'expired' && <Btn kind="secondary" onClick={again ? () => onRematch(d) : open}>{again ? 'Rematch' : d.status !== 'finished' && !d.done ? 'Play' : 'Open'}</Btn>}
     </div>
   );
 }
