@@ -1,7 +1,8 @@
 // Small building blocks from the design system (design-system.md section 6). No maths, markdown or
 // network code here, so Home and the app shell stay light. ui.jsx re-exports these for older screens.
-import { useEffect, useRef } from 'preact/hooks';
-import { createPortal } from 'preact/compat';
+import './compat-lite.js';
+import { render } from 'preact';
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { NIB_BODY, NIB_PARTS } from './nib-sprite.js';
 import { Icon } from './icons.jsx';
 
@@ -55,6 +56,20 @@ function watchPops() {
   popWatch = true;
   window.addEventListener('popstate', (e) => { if (ownBacks > 0) { ownBacks -= 1; e.ccOwn = true; } });
 }
+// Renders its children into a <div> at the end of <body> (what preact/compat's createPortal did, without
+// pulling the whole compat layer into the main bundle; the app uses no context, so a separate root is fine).
+function BodyPortal({ children }) {
+  const host = useRef(null);
+  if (!host.current && typeof document !== 'undefined') host.current = document.createElement('div');
+  useLayoutEffect(() => {
+    const el = host.current;
+    document.body.appendChild(el);
+    return () => { render(null, el); el.remove(); };
+  }, []);
+  useLayoutEffect(() => { render(children, host.current); });
+  return null;
+}
+
 export function Sheet({ open, onClose, children, title }) {
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -78,15 +93,16 @@ export function Sheet({ open, onClose, children, title }) {
     };
   }, [open]);
   if (!open) return null;
-  return createPortal(
+  return (
+    <BodyPortal>
     <div class="sheet-backdrop" onClick={onClose}>
       <div class="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
         <div class="sheet-handle" />
         {title && <h2 class="sheet-title">{title}</h2>}
         {children}
       </div>
-    </div>,
-    document.body,
+    </div>
+    </BodyPortal>
   );
 }
 

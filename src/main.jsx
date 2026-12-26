@@ -8,8 +8,9 @@ import { clearResume, loadResume } from './resume.js';
 import { lazyScreen, SkeletonFor, whenIdle } from './shell/lazy.jsx';
 import { OfflineBar, Ribbon, TabBar, useRoute } from './shell/Shell.jsx';
 import { ArenaScreen, DuelScreen, FriendsScreen, HOME_DATA, MeScreen, ProgressScreen, WarmupScreen } from './shell/slots.jsx';
-import { patchHomeFromResult } from './shell/adapters.js';
-import { logEvent } from './api/engine.js';
+import { patchHomeFromResult } from './shell/homePatch.js';
+// The engine's RPC module loads on first use (setup, first quiz, result), not with Home.
+const logEvent = (...a) => { import('./api/engine.js').then((m) => m.logEvent(...a)).catch(() => {}); };
 import { Auth, NewPassword, setTyped } from './screens/Auth.jsx';
 import { Home } from './screens/Home.jsx';
 

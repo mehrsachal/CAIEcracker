@@ -1,7 +1,15 @@
 // Slots the feature screens fill. Props and data shapes are described in src/screens/SHELL.md.
 // Every screen here is lazy (its own chunk, with a skeleton and an error state).
 import { lazyScreen } from './lazy.jsx';
-import { eventSink, homeData, nudgeEvent, practiceData, todaySet } from './adapters.js';
+// The engine glue (adapters.js and the engine's RPC module) is its own chunk: Home paints from the boot cache
+// and only calls these after paint, so none of it needs to be in the main bundle.
+let adapters = null;
+export function loadAdapters() { adapters = adapters || import('./adapters.js'); return adapters; }
+const homeData = async (ctx) => (await loadAdapters()).homeData(ctx);
+const todaySet = async (home, opts) => (await loadAdapters()).todaySet(home, opts);
+const nudgeEvent = (kind, n) => { loadAdapters().then((m) => m.nudgeEvent(kind, n)).catch(() => {}); };
+const practiceData = async (subject, ctx) => (await loadAdapters()).practiceData(subject, ctx);
+const eventSink = (batch) => loadAdapters().then((m) => m.eventSink(batch));
 import { setEventSink } from './events.js';
 
 // ---- Tabs: Friends (social, with the arena's Compete inside), Me (social, engine and schools pieces) ----
