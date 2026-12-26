@@ -65,10 +65,13 @@ export function UpgradeSheet({ o }) {
       {plans.length > 0 && (
         <ul class="up-plans">
           {plans.map((pl) => (
-            <li><b>{pl.name}</b> · {[pl.price_cents ? money(pl.price_cents, pl.currency || 'usd') : null, pl.price_pkr ? money(pl.price_pkr, 'pkr') : null].filter(Boolean).join(' or ')}{pl.kind === 'subscription' ? ' a month' : ''}
+            <li><b>{pl.name}</b> · {[pl.price_pkr ? money(pl.price_pkr, 'pkr') : null, pl.price_cents ? money(pl.price_cents, pl.currency || 'usd') : null].filter(Boolean).join(' or ')}{pl.kind === 'subscription' ? ' a month' : ''}
               <small class="muted"> · {pl.credits} credits{pl.photo_answers ? ` · ${pl.photo_answers} picture answers${pl.kind === 'subscription' ? ' a month' : ''}` : ''}</small></li>
           ))}
         </ul>
+      )}
+      {p.perks?.show && (
+        <p class="small muted">{p.perks.preview ? 'Preview: ' : ''}Every package also gives {p.perks.paid_limit} questions a day (free: {p.perks.free_limit}){p.perks.aids ? ', plus keyword bingo and hints' : ''}.</p>
       )}
       <Btn class="block" onClick={go}>{p.cta_label || 'See plans'}</Btn>
       <Btn kind="quiet" class="block" onClick={close}>Not now</Btn>

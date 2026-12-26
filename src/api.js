@@ -242,6 +242,8 @@ export const admin = {
   analytics: async (days) => check(await sb.rpc('admin_analytics', { p_days: days })),
   setCostSetting: async (key, value) => check(await sb.rpc('admin_set_cost_setting', { p_key: key, p_value: value })),
   setPapersOpen: async (open) => check(await sb.rpc('admin_set_papers_open', { p_open: open })),
+  cambridge: async () => check(await sb.rpc('admin_cambridge')),
+  setCambridge: async (on, date, note) => check(await sb.rpc('admin_set_cambridge', { p_on: on, p_date: date || null, p_note: note || '' })),
   setSubjectClosed: async (code, closed) => check(await sb.rpc('admin_set_subject_access', { p_code: code, p_restricted: closed })),
   markReports: async (status = 'open') => check(await sb.rpc('admin_mark_reports', { p_status: status, p_limit: 50 })) || [],
   resolveMarkReport: async (id, status, refund) => check(await sb.rpc('admin_resolve_mark_report', { p_id: id, p_status: status, p_refund: !!refund })),

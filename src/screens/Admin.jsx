@@ -797,6 +797,43 @@ function GoogleSignin() {
   );
 }
 
+// One switch for everything that waits on Cambridge's written permission (coordinator, 26 Dec): the packages' "questions
+// a day" and study aids lines, the "Practise more each day" pitch, and keyword bingo and hints for students. Off, admins
+// preview all of it. Turning it on also turns the study aids on, so everything changes at once.
+function CambridgeSwitch() {
+  const [d, error, reload, setD] = useLoad(() => admin.cambridge());
+  const [date, setDate] = useState('');
+  const [note, setNote] = useState('');
+  const [ask, setAsk] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  if (error) return <ErrorBox error={error} onRetry={reload} />;
+  if (!d) return <Spinner />;
+  async function save(on) {
+    setBusy(true); setErr(null);
+    try { await admin.setCambridge(on, on ? date : (d.date || null), on ? note : (d.note || '')); setAsk(null); reload(); } catch (e) { setErr(e); } finally { setBusy(false); }
+  }
+  return (
+    <section class={`card access-card ${d.on ? 'open' : 'closed'}`}>
+      <div class="access-head"><div>
+        <b>{d.on ? `Cambridge permission received${d.date ? ` (${d.date})` : ''}` : 'Cambridge permission received: off'}</b>
+        <p class="muted small">{d.on
+          ? 'Students see the paid package lines, the "Practise more each day" pitch and keyword bingo and hints.'
+          : 'Students see packages without the daily limit and study aids lines, and study aids stay off. You see everything as a preview.'}</p>
+        {d.note && <p class="small">{d.note}</p>}
+      </div></div>
+      {!d.on && <div class="setting-row">
+        <label>Date on the letter <input type="date" value={date} onInput={(e) => setDate(e.target.value)} /></label>
+        <label>Note <input value={note} maxLength={500} onInput={(e) => setNote(e.target.value)} placeholder="What the letter covers" /></label>
+      </div>}
+      {err && <p class="form-error small">{String(err.message || err)}</p>}
+      {ask === null
+        ? <Btn kind={d.on ? 'secondary' : 'primary'} disabled={busy || (!d.on && !date)} onClick={() => setAsk(!d.on)}>{d.on ? 'Switch off' : 'Switch on'}</Btn>
+        : <div class="row"><Btn kind={ask ? 'primary' : 'danger'} loading={busy} onClick={() => save(ask)}>{ask ? 'Yes, switch on for every student' : 'Yes, switch off'}</Btn><Btn kind="ghost" onClick={() => setAsk(null)}>Cancel</Btn></div>}
+    </section>
+  );
+}
+
 // Keyword bingo and the hint ladder come from mark schemes (compliance register C10). Off until Sachal turns
 // them on: off hides both in the app (the server stops sending them) and the database refuses generating them.
 function StudyAidsSwitch() {
@@ -875,6 +912,7 @@ function PapersAccess() {
         <Btn class="block" disabled={busy} onClick={() => flip(true)}>Open past papers</Btn>
         <Btn class="block" kind="secondary" onClick={() => setConfirm(false)}>Keep them closed</Btn>
       </Sheet>
+      <CambridgeSwitch />
       <StudyAidsSwitch />
     </>
   );

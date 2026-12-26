@@ -455,10 +455,11 @@ ok(root.textContent.includes('All passed') && root.textContent.includes('Ignore 
 // Store: the same packages for everyone; the way of paying sets the price and currency (26 Dec)
 render(null, root); await tick();
 render(h(Store, { me: { credits: 3, profile: { timezone: 'Asia/Karachi' }, settings: { safepay_ready: true, stripe_ready: true } }, refreshMe() {} }), root); await tick(60);
-ok(root.textContent.includes('$3.00') && root.textContent.includes('Starter pack') && !root.textContent.includes('Rupee only') && !root.textContent.includes('Rs '), 'store opens on card prices in dollars, even in Pakistan');
+ok($$('.pay-switch button')[0].textContent.includes('Safepay') && root.textContent.includes('Rs 1,500') && root.textContent.includes('Starter pack') && root.textContent.includes('Rupee only') && !root.textContent.includes('$3.00'), 'store opens on Safepay in rupees, the same packages plus rupee-only ones');
 ok(!root.textContent.includes('In Pakistan') && !root.textContent.includes('Not in Pakistan'), 'no choosing by country');
+await click($$('.pay-switch button').find((b) => b.textContent.includes('Card'))); await tick(30);
+ok(root.textContent.includes('$3.00') && root.textContent.includes('Starter pack') && !root.textContent.includes('Rupee only') && !root.textContent.includes('Rs '), 'card shows dollar prices');
 await click($$('.pay-switch button').find((b) => b.textContent.includes('Safepay'))); await tick(30);
-ok(root.textContent.includes('Rs 1,500') && root.textContent.includes('Starter pack') && root.textContent.includes('Rupee only') && !root.textContent.includes('$3.00'), 'Safepay shows the same packages in rupees, plus rupee-only ones');
 ok(root.textContent.includes('for one month, paid once'), 'a monthly plan by Safepay says it is one month, paid once');
 ok(root.textContent.includes('Invite a friend') && root.textContent.includes('Share my invite link'), 'store earn section and invite link');
 
@@ -527,12 +528,12 @@ ok(root.textContent.includes('Most free credits per user a month') && root.textC
   // Me: header, week, grid, badges
   render(null, root); await tick();
   render(h(MeSocial, { go() {} }), root); await tick(60);
-  ok(root.textContent.includes('@sara_k') && root.textContent.includes('Lahore Grammar School') && !$('.grid35') && !root.textContent.includes('Week warrior'), 'Me shows the profile head once; week, grid and badges come from the study cards (tester U5)');
+  ok(root.textContent.includes('@sara_k') && root.textContent.includes('View profile') && $('.me-head2 .btn') && !$('.grid35') && !root.textContent.includes('Week warrior'), 'Me shows a short head with View profile and Share; week, grid and badges come from the study cards (tester U5)');
   ok(!/\bXP\b/.test(root.textContent), 'no XP on Me');
   // Someone else: private and visible
   render(null, root); await tick();
   render(h(ProfileView, { username: 'hidden_one', go() {} }), root); await tick(60);
-  ok(root.textContent.includes('This profile is private.'), 'private profile message');
+  ok(root.textContent.includes('Profile is private.'), 'private profile message');
 
   // Settings: minor cannot pick Everyone; no Near you for minors; Discord asked once
   render(null, root); await tick();
@@ -690,12 +691,32 @@ ok(root.textContent.includes('2 Kinematics') && root.textContent.includes('AI he
   render(h(Results, { data: { res: { marks_awarded: 1, marks_max: 2 }, attempts: [{ past_question_id: Q[0].past_question_id, marks_awarded: 1, answer: { text: 'x' } }], questions: [Q[0]], cfg: { mode: 'lesson' } }, onDone() {}, onRetry() {} }), root); await tick();
   ok(!root.textContent.includes('comparison lines update tomorrow'), 'no comparison line when nothing waits for AI');
 
+  // Own profile (spec 11 section 14): no cover picture; the preview banner has its own row and shows only a friend's view.
+  {
+    render(null, root); await tick();
+    const prev = rpcMocks.app_profile_view;
+    rpcMocks.app_profile_view = () => ({ visible: true, me: true, relation: 'self', user_id: 'u-me', username: 'sara_k', name: 'Sara', level: 'A', avatar: 8, colour: 2,
+      bio: 'Physics fan', streak: 4, best_streak: 9, badges: [{ id: 'b1', name: 'First steps', category: 'start', pinned: true }], badges_total: 30,
+      time: { week_min: 125, total_min: 900, grid: Array.from({ length: 105 }, (_, i) => i % 3) }, subjects: [{ subject: '9702', week_min: 40, pct: 70, grid: Array(35).fill(1) }] });
+    render(h(ProfileView, { username: 'sara_k', go() {} }), root); await tick(60);
+    ok(!$('.pcover') && $('.p2-head') && root.textContent.includes('Physics fan') && root.textContent.includes('2 h 5 min') && root.textContent.includes('of 30'), 'profile: header, bio and headline numbers, no cover picture');
+    ok($$('.tgrid:not(.mini) i').length === 105 && $$('.subj-tile2').length === 1 && $$('.medal').length === 1, 'profile: 15-week grid, subject tile and pinned medal');
+    ok(btn('share') && btn('edit') && !btn('duel'), 'owner sees Share and Edit, not Duel');
+    await click($('.eye-chip')); await tick(30);
+    const banner = $('.p2-banner');
+    ok(banner && banner.parentElement === $('.profile-view') && !banner.contains($('.p2-head')) && !$('.eye-chip'), 'preview banner sits in its own row, and the eye chip hides');
+    ok(btn('duel') && btn('kudos') && !btn('share') && !btn('edit') && !$('[aria-label="Focus timer"]'), 'preview shows exactly what a friend sees');
+    await click(btn('done')); await tick(30);
+    ok(btn('share') && !$('.p2-banner'), 'Done goes back to the owner view');
+    rpcMocks.app_profile_view = prev;
+  }
+
   // Challenge on a friend's profile opens the duel link sheet with the shared subjects
   render(null, root); await tick();
   rpcMocks.app_duel_shared_subjects = ({ p_user }) => (p_user === 'u-ali_r' ? ['9701'] : []);
   rpcMocks.app_duel_link_create = ({ p_subject }) => ({ duel_id: 1, code: 'ABCD12', n: 10, subject: p_subject });
   render(h(ProfileView, { username: 'ali_r', go() {} }), root); await tick(60);
-  await click(btn('challenge')); await tick(60);
+  await click(btn('duel')); await tick(60);
   const sheetChips = [...document.querySelectorAll('.sheet .chip:not(.seat)')].map((b) => b.textContent);
   ok(document.body.textContent.includes('Challenge Ali') && sheetChips.join('|') === 'Chemistry', `challenge sheet offers the subjects you both study (got ${sheetChips})`);
   await click([...document.querySelectorAll('.sheet button')].find((b) => b.textContent.includes('Send to Ali'))); await tick(40);

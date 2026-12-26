@@ -66,6 +66,19 @@ export const report = ({ user = null, school = null, reason, context = 'profile'
   rpc('app_report', { p_user: user, p_school: school, p_reason: reason, p_context: context });
 export const friends = (fresh = false) => { if (fresh) dropCache('friends'); return keep('friends', 60000, () => rpc('app_friends')); };
 export const suggestions = () => keep('friends:sugg', 300000, () => rpc('app_friend_suggestions'));
+export async function setLook({ avatar = null, bio = null, phrase = null, pinned = null, colour = null }) {
+  const r = await rpc('app_set_look', { p_avatar: avatar, p_bio: bio, p_phrase: phrase, p_pinned: pinned, p_colour: colour }); dropCache(''); return r;
+}
+// Same rule as the server's check, shown live so Save turns off before sending (spec 11 section 12).
+export function bioProblem(text) {
+  const raw = String(text || '').toLowerCase();
+  if (!raw.trim()) return null;
+  if (raw.length > 80) return 'Keep it to 80 characters.';
+  const sq = raw.replace(/[\s._\-\u200b-\u200d\u2060\ufeff]+/g, '').replace(/[013457@$]/g, (c) => ({ 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's' }[c]));
+  if (/[a-z0-9]\s*(\.|\(dot\)|\[dot\])\s*[a-z]{2,}/.test(raw) || raw.includes('@') || /https?|www/.test(raw) || raw.replace(/\D/g, '').length >= 7
+    || /(instagram|insta|snapchat|snap|whatsapp|whtsapp|telegram|tiktok|discord|facebook|fb|twitter|onlyfans|signal|wechat|imo)/.test(sq)) return 'Links, numbers and handles are not allowed.';
+  return null;
+}
 export const profileView = ({ username = null, user = null }) => rpc('app_profile_view', { p_username: username, p_user: user });
 export const publicProfile = (username) => rpc('app_public_profile', { p_username: username });
 

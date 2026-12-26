@@ -1,59 +1,60 @@
-// Me (spec 05) social parts: profile header, this week, 5-week grid, earned badges, share. Predicted grades,
-// subject grids, credits and the parent report come from the engine's own cards through the `extra` prop.
+// Me (spec 05, redone in spec 11 sections 12-14) social parts: the Me head, the profile page and its preview of what
+// friends see. Predicted grades, credits and the parent report come from the engine's own cards through `extra`.
 // ProfileView shows another student's profile (#/u/username); PublicProfile is the signed-out link.
 import { useEffect, useState } from 'preact/hooks';
 import { subjectMeta } from '../../api.js';
-import { countryName, friendRequest, friendRespond, profileLink, profileView, publicProfile, socialMe } from '../../api/social.js';
+import { countryName, friendRequest, friendRespond, kudos, profileLink, profileView, publicProfile, socialMe } from '../../api/social.js';
 import { Btn, ErrorBox } from '../../ui.jsx';
-import { Avatar, Flag, Grid35, PersonMenu, Skeleton, minutesLabel } from './common.jsx';
-import { BadgeIcon } from '../../icons-more.jsx';
+import { Icon } from '../../icons-more.jsx';
+import { Flag, PersonMenu, Skeleton, minutesLabel } from './common.jsx';
+import { AvatarArt, PROFILE_COLOURS, bioText } from '../../avatars.jsx';
+import { Medal, SubjectTiles, TimeGrid } from './ProfileParts.jsx';
 import { lazyShare } from './shareLoader.js';
 
-// headOnly: in your own Me tab the week, grid and badges come from the study cards below, so they show once (tester U5).
-export function ProfileCard({ p, onShare, actions, headOnly = false }) {
+const levelName = (l) => (l === 'O' ? 'O Level' : l === 'A' ? 'A Level' : '');
+const lazyEdit = () => import('./ProfileEdit.jsx');
+
+// The profile page (spec 11 sections 13-14): one page, no sub-tabs, no cover picture. Left-aligned header, the main
+// buttons, three headline numbers, pinned medals, the 15-week time grid and subject tiles.
+// mode: 'self' (owner), 'friend' (or the owner's preview), 'other', 'public'.
+export function ProfileCard({ p, mode = 'public', buttons = null }) {
+  const colour = PROFILE_COLOURS[p.colour || 0][0];
+  const pinned = (p.badges || []).slice(0, 3);
+  const t = p.time;
+  const bio = bioText(p);
   return (
-    <div>
-      <div class="profile-head" style={{ textAlign: 'center', padding: '8px 0 16px' }}>
-        <Avatar who={p} big />
-        <h2 style={{ margin: '8px 0 0' }}>{p.name}</h2>
-        {p.username && <p class="muted" style={{ margin: 0 }}>@{p.username}</p>}
-        <div style={{ marginTop: '8px' }}>
-          {p.bot && <span class="tag bot">Practice bot</span>}
-          {p.flag && <span class="tag"><Flag cc={p.flag} /> {countryName(p.flag)}</span>}
-          {p.school && <a class="tag" href={p.school.id ? `#/school/${p.school.id}` : undefined}>{p.school.name}</a>}
-          {p.level && <span class="tag">{p.level === 'O' ? 'O Level' : 'A Level'}</span>}
-          {p.city && <span class="tag">{p.city}</span>}
-          {p.discord && <span class="tag">Discord: {p.discord}</span>}
+    <div class="profile2">
+      <div class="p2-head">
+        {p.bot ? <span class="avatar-c big bot" aria-hidden="true"><Icon name="bot" size={40} /></span>
+          : <AvatarArt k={p.avatar} name={p.name || p.username} size={92} ring={colour} />}
+        <div class="p2-id">
+          <h2>{p.name || p.username}</h2>
+          <p class="muted">{p.username && `@${p.username}`}{p.level && ` · ${levelName(p.level)}`}</p>
+          <div class="p2-tags">
+            {p.bot && <span class="tag bot">Practice bot</span>}
+            {p.school && <a class="tag" href={p.school.id ? `#/school/${p.school.id}` : undefined}>{p.school.name}</a>}
+            {p.flag && <span class="tag"><Flag cc={p.flag} /> {countryName(p.flag)}</span>}
+            {p.city && <span class="tag">{p.city}</span>}
+            {p.discord && <span class="tag">Discord: {p.discord}</span>}
+          </div>
         </div>
-        {onShare && <Btn kind="secondary" onClick={onShare}>Share profile</Btn>}
-        {actions}
       </div>
-      {!headOnly && <>
-      <div class="s-card stats">
-        <div class="stat"><b>{p.week?.study_minutes != null ? minutesLabel(p.week.study_minutes) : '–'}</b><small>studied this week</small></div>
-        <div class="stat"><b>{p.streak || 0}-day</b><small>streak</small></div>
-        <div class="stat"><b>{Number(p.week?.marks || 0)}</b><small>checked marks</small></div>
-      </div>
-      {p.grades && p.grades.length > 0 && (
-        <div class="s-card"><h3>Predicted grades</h3>
-          {p.grades.map((g) => <div class="row"><div class="grow"><b>{subjectMeta(g.subject).name}</b><small>from {g.grade?.papers} papers</small></div><span class="tag">{g.grade?.grade}</span></div>)}
-        </div>
-      )}
-      {p.grid && (
-        <div class="s-card"><h3>Last 5 weeks</h3><Grid35 days={p.grid} />
-          {!p.grid.some((m) => m > 0) && <p class="small muted">The grid fills in as you practise.</p>}</div>
-      )}
-      <div class="s-card">
-        <h3>Badges{p.badges?.length ? ` · ${p.badges.length} earned` : ''}</h3>
-        {p.badges?.length ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
-          {p.badges.map((b) => <div class="center" title={b.description}><div aria-hidden="true"><BadgeIcon badge={b} size={32} /></div><small>{b.name}</small></div>)}
-        </div> : <p class="muted small">No badges yet.</p>}
-      </div>
-      </>}
+      {bio && <p class="p2-bio">{bio}</p>}
+      {buttons}
+      {mode !== 'public' && <div class="p2-nums">
+        <div><b>{t ? minutesLabel(t.week_min || 0) : '–'}</b><small>studying this week</small>{t && <small class="muted">{minutesLabel(t.total_min || 0)} in all</small>}</div>
+        <div><b>{p.streak || 0}</b><small>day streak</small><small class="muted">best {p.best_streak || p.streak || 0}</small></div>
+        <div><b>{(p.badges || []).length}</b><small>badges</small><small class="muted">of {p.badges_total || '–'}</small></div>
+      </div>}
+      {pinned.length > 0 && <div class="p2-medals">{pinned.map((b, i) => <div class="p2-medal" title={b.description}><Medal badge={b} i={i} size={56} /><small>{b.name}</small></div>)}</div>}
+      {mode === 'self' && !pinned.length && <p class="muted small center">Your badges will show here.</p>}
+      {t?.grid && <section class="p2-sec"><h3>Time studying</h3><TimeGrid days={t.grid} /></section>}
+      {p.subjects?.length > 0 && <section class="p2-sec"><h3>Subjects</h3><SubjectTiles subjects={p.subjects} /></section>}
     </div>
   );
 }
 
+// Me › Stats head: avatar, name, @username and level, View profile, and a small Share.
 export function MeSocial({ go, extra = null }) {
   const [p, setP] = useState(null);
   const [err, setErr] = useState(null);
@@ -68,11 +69,20 @@ export function MeSocial({ go, extra = null }) {
   const share = async () => { const open = await lazyShare(); open({ template: 'profile', profile: p }); };
   return (
     <div class="screen soc me-social">
-      <div style={{ display: 'flex', justifyContent: 'flex-end' }}><Btn kind="ghost" aria-label="Settings" onClick={() => go && go('settings')}>Settings</Btn></div>
       {err && <ErrorBox error={err} onRetry={load} />}
-      {!p && !err && <Skeleton rows={4} />}
+      {!p && !err && <Skeleton rows={2} />}
       {p && p.needsUsername && <div class="s-card"><p>Pick a username so friends can find you and you can share your profile.</p><Btn onClick={() => go && go('settings')}>Pick a username</Btn></div>}
-      {p && !p.needsUsername && <ProfileCard p={p} onShare={share} headOnly />}
+      {p && !p.needsUsername && (
+        <div class="me-head2">
+          <a href={`#/u/${encodeURIComponent(p.username)}`} aria-label="View profile"><AvatarArt k={p.avatar} name={p.name || p.username} size={72} ring={PROFILE_COLOURS[p.colour || 0][0]} /></a>
+          <div class="grow">
+            <b class="me-name">{p.name || p.username}</b>
+            <small class="muted">@{p.username}{p.level ? ` · ${levelName(p.level)}` : ''}</small>
+            <a class="small" href={`#/u/${encodeURIComponent(p.username)}`}>View profile</a>
+          </div>
+          <Btn kind="primary" class="btn-sm" onClick={share}><Icon name="share" size={16} /> Share</Btn>
+        </div>
+      )}
       {extra}
     </div>
   );
@@ -82,10 +92,13 @@ export function ProfileView({ username, go }) {
   const [p, setP] = useState(null);
   const [err, setErr] = useState(null);
   const [menu, setMenu] = useState(false);
-  const [duel, setDuel] = useState(null); // { Sheet, subjects } once "Challenge" is pressed
+  const [preview, setPreview] = useState(false);
+  const [edit, setEdit] = useState(null);
+  const [kudosBusy, setKudosBusy] = useState(false);
+  const [duel, setDuel] = useState(null); // { Sheet, subjects } once "Duel" is pressed
   const [duelBusy, setDuelBusy] = useState(false);
-  // "Challenge": the arena's duel link sheet, loaded only when pressed, offering the subjects you both study.
   async function challenge() {
+    if (preview) return;
     setDuelBusy(true);
     try {
       const [m, api] = await Promise.all([import('../Duel.jsx'), import('../../api/arena.js')]);
@@ -97,26 +110,61 @@ export function ProfileView({ username, go }) {
   const load = () => { setErr(null); profileView({ username }).then(setP).catch(setErr); };
   useEffect(load, [username]);
   const act = async (fn) => { try { await fn(); load(); } catch (e) { setErr(e); } };
-  if (err) return <div class="screen soc"><ErrorBox error={err} onRetry={load} /></div>;
+  async function sendKudos() {
+    if (preview || !p.last_post) return;
+    setKudosBusy(true);
+    try { const r = await kudos(p.last_post.id, 0); setP({ ...p, last_post: { ...p.last_post, mine: r.mine } }); } catch (e) { setErr(e); } finally { setKudosBusy(false); }
+  }
+  async function openEdit() { const m = await lazyEdit(); setEdit({ Sheet: m.ProfileEdit, open: true }); }
+  const share = async () => { const open = await lazyShare(); open({ template: 'profile', profile: p }); };
+  if (err && !p) return <div class="screen soc"><ErrorBox error={err} onRetry={load} /></div>;
   if (!p) return <div class="screen soc"><Skeleton rows={4} /></div>;
   const rel = p.relation;
-  const actions = rel === 'self' ? null : (
-    <div style={{ marginTop: '8px', display: 'flex', gap: '8px', justifyContent: 'center' }}>
-      {rel === 'none' && p.username && <Btn onClick={() => act(() => friendRequest(p.username))}>Add friend</Btn>}
-      {rel === 'requested' && <span class="tag">Request sent</span>}
-      {rel === 'asked_you' && <Btn onClick={() => act(() => friendRespond(p.user_id, true))}>Accept</Btn>}
-      {rel === 'friend' && <span class="tag">Friends</span>}
-      {rel === 'friend' && !p.bot && p.user_id && <Btn kind="secondary" loading={duelBusy} onClick={challenge}>Challenge</Btn>}
-      {p.user_id && <Btn kind="ghost" aria-label="More" onClick={() => setMenu(true)}>…</Btn>}
-    </div>
-  );
+  const self = rel === 'self';
+  const asFriend = preview || rel === 'friend';
+  const back = () => (history.length > 1 ? history.back() : go && go(self ? 'me' : 'friends'));
+  let buttons = null;
+  if (self && !preview) {
+    buttons = (
+      <div class="p2-btns">
+        <Btn kind="primary" onClick={share}><Icon name="share" size={18} /> Share</Btn>
+        <Btn kind="secondary" onClick={openEdit}>Edit</Btn>
+        <Btn kind="secondary" aria-label="Focus timer" onClick={() => go && go('focus')}><Icon name="clock" size={18} /></Btn>
+      </div>
+    );
+  } else if (asFriend && !p.bot) {
+    const sent = p.last_post?.mine === 0;
+    buttons = (
+      <div class="p2-btns">
+        <Btn kind="primary" loading={duelBusy} onClick={challenge}><Icon name="swords" size={18} /> Duel</Btn>
+        <Btn kind="secondary" loading={kudosBusy} disabled={!preview && !p.last_post} aria-pressed={sent ? 'true' : 'false'} onClick={sendKudos}>{sent ? 'Kudos sent' : 'Kudos'}</Btn>
+        {!preview && p.user_id && <Btn kind="ghost" aria-label="More" onClick={() => setMenu(true)}>…</Btn>}
+      </div>
+    );
+  } else if (!self) {
+    buttons = (
+      <div class="p2-btns">
+        {rel === 'none' && p.username && <Btn onClick={() => act(() => friendRequest(p.username))}>Add friend</Btn>}
+        {rel === 'requested' && <span class="tag">Request sent</span>}
+        {rel === 'asked_you' && <Btn onClick={() => act(() => friendRespond(p.user_id, true))}>Accept</Btn>}
+        {p.user_id && <Btn kind="ghost" aria-label="More" onClick={() => setMenu(true)}>…</Btn>}
+      </div>
+    );
+  }
   return (
     <div class="screen soc profile-view">
-      <Btn kind="ghost" onClick={() => (history.length > 1 ? history.back() : go && go('friends'))}>‹ Back</Btn>
-      {!p.visible ? <div class="s-card center"><p>This profile is private.</p>{actions}</div> : <ProfileCard p={p} actions={actions} />}
+      <div class="p2-top">
+        <Btn kind="ghost" onClick={back}>‹ Back</Btn>
+        {self && !preview && <button type="button" class="chip eye-chip" onClick={() => setPreview(true)}><Icon name="eye" size={16} /> How others see you</button>}
+      </div>
+      {preview && <div class="p2-banner" role="status"><span>This is what friends see</span><Btn kind="secondary" class="btn-sm" onClick={() => setPreview(false)}>Done</Btn></div>}
+      {err && <ErrorBox error={err} />}
+      {!p.visible ? <div class="s-card center"><p>Profile is private.</p>{buttons}</div> : <ProfileCard p={p} mode={self && !preview ? 'self' : asFriend ? 'friend' : 'other'} buttons={buttons} />}
+      {!self && p.visible && (p.bio || p.bio_phrase == null) && p.bio && <button type="button" class="link small p2-report" onClick={() => setMenu(true)}>Report bio</button>}
       <PersonMenu open={menu} who={{ user_id: p.user_id, username: p.username, name: p.name || p.username }} isFriend={rel === 'friend'} context="profile"
         onClose={() => setMenu(false)} onChanged={load} />
       {duel && <duel.Sheet open={duel.open} subjects={duel.subjects} friend={p.name || p.username} friendId={p.user_id} onClose={() => setDuel({ ...duel, open: false })} />}
+      {edit && <edit.Sheet open={edit.open} p={p} onClose={() => setEdit({ ...edit, open: false })} onSaved={load} />}
     </div>
   );
 }
@@ -131,7 +179,7 @@ export function PublicProfile({ username }) {
       {err && <ErrorBox error={err} />}
       {!p && !err && <Skeleton rows={3} />}
       {p && !p.visible && <div class="s-card center"><p>This profile is private.</p></div>}
-      {p && p.visible && <ProfileCard p={p} />}
+      {p && p.visible && <ProfileCard p={p} mode="public" />}
       <p class="center"><a href="#/home">Practise CAIE past papers with CAIE Cracker</a></p>
     </div>
   );

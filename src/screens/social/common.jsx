@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { AvatarArt } from '../../avatars.jsx';
 import { REPORT_REASONS, blockUser, countryName, friendRemove, report } from '../../api/social.js';
 import { Btn, Sheet } from '../../ui.jsx';
 import { Icon } from '../../icons-more.jsx';
@@ -22,6 +23,7 @@ export function Flag({ cc }) {
 
 export function Avatar({ who, big }) {
   const n = (who?.name || who?.username || '?').trim();
+  if (!who?.bot && who?.avatar != null) return <AvatarArt k={who.avatar} name={n} size={big ? 72 : 40} />;
   return <span class={`avatar-c ${big ? 'big' : ''} ${who?.bot ? 'bot' : ''}`} aria-hidden="true">{who?.bot ? <Icon name="bot" size={big ? 28 : 18} /> : n.slice(0, 1).toUpperCase()}</span>;
 }
 

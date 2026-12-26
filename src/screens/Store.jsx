@@ -28,6 +28,7 @@ export function Store({ me, refreshMe }) {
   useEffect(() => { if (paid) upgradeBought(); }, [paid]);
   const cancelled = /[?&]cancelled=1/.test(window.location.hash);
   const [cancelBusy, setCancelBusy] = useState(false);
+  const [perks, setPerks] = useState(null); // lines that wait on Cambridge's permission (admins see a preview)
   const settings = me?.settings || {};
   const sub = me?.subscription;
   const activeSub = sub && ['active', 'trialing', 'past_due'].includes(sub.status);
@@ -35,8 +36,8 @@ export function Store({ me, refreshMe }) {
   const load = async () => {
     setError(null);
     try {
-      const [p, h] = await Promise.all([loadPlans(), loadCreditHistory()]);
-      setPlans(p); setHistory(h);
+      const [p, h, k] = await Promise.all([loadPlans(), loadCreditHistory(), sb.rpc('app_perks').then((r) => r.data || null, () => null)]);
+      setPlans(p); setHistory(h); setPerks(k);
     } catch (e) { setError(e); }
   };
   useEffect(() => { load(); refreshMe?.(); }, []);
@@ -78,7 +79,8 @@ export function Store({ me, refreshMe }) {
   const canSafepay = !!settings.safepay_ready && live.some((p) => priced(p, 'safepay'));
   const canStripe = live.some((p) => priced(p, 'stripe'));
   const [picked, setPicked] = useState(null);
-  const provider = picked && (picked === 'safepay' ? canSafepay : canStripe) ? picked : (canStripe || !canSafepay ? 'stripe' : 'safepay');
+  // Safepay in rupees first (packages.md, 26 Dec); card in dollars second.
+  const provider = picked && (picked === 'safepay' ? canSafepay : canStripe) ? picked : (canSafepay || !canStripe ? 'safepay' : 'stripe');
   const ready = provider === 'safepay' ? settings.safepay_ready : settings.stripe_ready;
   const mine = live.filter((p) => priced(p, provider));
   const priceOf = (p) => (provider === 'safepay' ? money(p.price_pkr, 'pkr') : money(p.price_cents, p.currency || 'usd'));
@@ -106,8 +108,8 @@ export function Store({ me, refreshMe }) {
         <>
           {canSafepay && canStripe && (
             <div class="segmented pay-switch" role="radiogroup" aria-label="How you pay">
-              <button role="radio" aria-checked={provider === 'stripe'} class={provider === 'stripe' ? 'on' : ''} onClick={() => setPicked('stripe')}>Card, in dollars</button>
               <button role="radio" aria-checked={provider === 'safepay'} class={provider === 'safepay' ? 'on' : ''} onClick={() => setPicked('safepay')}>Safepay, in rupees</button>
+              <button role="radio" aria-checked={provider === 'stripe'} class={provider === 'stripe' ? 'on' : ''} onClick={() => setPicked('stripe')}>Card, in dollars</button>
             </div>
           )}
           {subs.length > 0 && <h3 class="section-title">Monthly plan</h3>}
@@ -143,6 +145,16 @@ export function Store({ me, refreshMe }) {
               <Btn kind="secondary" disabled={!ready || !!busy} onClick={() => buy(p)}>{busy === p.id ? 'Opening…' : priceOf(p)}</Btn>
             </section>
           ))}
+          {perks?.show && !isMinorNow() && (
+            <section class="card perks">
+              {perks.preview && <p class="tag preview-tag">Preview: students see this once Cambridge's permission is switched on</p>}
+              <b>Every package also gives</b>
+              <ul>
+                <li>{perks.paid_limit} questions a day (free: {perks.free_limit})</li>
+                {perks.aids && <li>Keyword bingo and hints on past paper questions</li>}
+              </ul>
+            </section>
+          )}
           <p class="muted tiny center">{provider === 'safepay' ? 'Pay in rupees by card, bank account or wallet through Safepay.' : 'Card payments are in US dollars and handled securely by Stripe. A bank outside the US may change the amount a little.'} Credits don't expire.</p>
         </>
       )}

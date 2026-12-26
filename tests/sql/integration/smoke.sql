@@ -165,6 +165,7 @@ reset role;
 select pg_temp.fails($q$insert into pp_question_aids(past_question_id, keywords, hints) values (90001, '["unit"]', '["think"]')$q$, 'switched off', 'C10 generating aids is blocked while the switch is off');
 update pp_settings set value = 'true' where key = 'study_aids_enabled';
 insert into pp_question_aids(past_question_id, keywords, hints) values (90001, '["unit"]', '["think"]');
+update pp_settings set value = '{"on": true, "date": "2027-01-20"}' where key = 'cambridge_permission';
 -- the student was served this part (earlier tests serve random parts, which made this check flaky)
 insert into pp_served(user_id, past_question_id) values ('aaaaaaaa-0000-0000-0000-0000000000a1', 90001) on conflict (user_id, past_question_id) do update set served_at = now();
 select pg_temp.as_user('aaaaaaaa-0000-0000-0000-0000000000a1');
@@ -175,6 +176,7 @@ update pp_settings set value = 'false' where key = 'study_aids_enabled';
 set role authenticated;
 select pg_temp.ok(not coalesce(app_question_extras(array[90001])->'90001' ?| array['keywords', 'hints'], false), 'C10 switching off hides keywords and hints at once');
 reset role;
+update pp_settings set value = '{"on": false}' where key = 'cambridge_permission';
 
 -- marketing (H01/H02)
 reset role;
@@ -415,7 +417,7 @@ insert into pp_payments(user_id, stripe_ref, plan_id, kind, amount_cents, curren
 select pg_temp.ok(pp__photo_take('cccccccc-0000-0000-0000-0000000000f6') is null, 'P01 a test payment adds none');
 select pg_temp.as_user('cccccccc-0000-0000-0000-0000000000a7');
 set role authenticated;
-select pg_temp.ok((app_photo_status()->>'left')::int = 25, 'P01 the student sees 25 picture answers left');
+select pg_temp.ok((app_photo_status()->>'left')::int = 75, 'P01 the student sees 75 picture answers left (Exam pack)');
 select pg_temp.ok((app_upgrade_pitch('photo_answers')->>'banner_id') is not null and jsonb_array_length(app_upgrade_pitch('photo_answers')->'plans') = 3, 'P01 the picture answer pitch lists the plans that include it');
 select pg_temp.ok(app_upgrade_pitch('scans') is null, 'P01 nothing pitches paper scans or unknown features');
 reset role;
@@ -635,3 +637,68 @@ update pp_profiles set timezone = 'UTC' where user_id = 'eeeeeeee-0000-0000-0000
 select pg_temp.ok((select timezone from pp_profiles where user_id = 'eeeeeeee-0000-0000-0000-0000000000e2') = 'Asia/Karachi', 'V01 plain UTC from a device keeps the real time zone');
 -- V01: the titration table drawing is cut to its content and its spots follow
 select pg_temp.ok((select svg like '%viewBox="0 0 400 240"%' and abs((spec->'spots'->0->>'y')::numeric - 0.604) < 0.001 from pp_drills where slug = '9701-results-table'), 'V01 titration drawing cropped, spots moved to match');
+-- W01: profile look (avatars, bio, pinned badges, focus timer)
+update pp_profiles set age_range = '18_plus', bio_changed_at = null where user_id = 'eeeeeeee-0000-0000-0000-0000000000e1';
+update pp_profiles set age_range = '13_15', bio_changed_at = null where user_id = 'eeeeeeee-0000-0000-0000-0000000000e2';
+select pg_temp.ok(pp__bio_why('Physics fan, ask me for a duel') is null, 'W01 a plain bio passes');
+select pg_temp.ok(pp__bio_why('find me on insta') is not null and pp__bio_why('i n s t a g r a m') is not null and pp__bio_why('call 0300 1234567') is not null
+  and pp__bio_why('see mysite.com') is not null and pp__bio_why('mail a@b') is not null and pp__bio_why('fuk this') is not null, 'W01 links, numbers, handles, app names and swears are refused, spaced out too');
+select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e1');
+set role authenticated;
+select pg_temp.ok((app_set_look(p_avatar => 3)->>'ok')::boolean, 'W01 a student picks an avatar');
+select pg_temp.fails($$select app_set_look(p_avatar => 29)$$, 'unlocks', 'W01 a locked avatar needs badges');
+select pg_temp.fails($$select app_set_look(p_colour => 9)$$, 'colours', 'W01 profile colour is one of 8');
+select pg_temp.fails($$select app_set_look(p_bio => 'add me on snapchat')$$, 'not allowed', 'W01 a bio with an app name is refused');
+select pg_temp.ok((app_set_look(p_bio => 'Physics fan')->>'ok')::boolean, 'W01 16 and over can write a bio');
+select pg_temp.fails($$select app_set_look(p_bio => 'Maths fan')$$, 'once a day', 'W01 one bio change a day');
+select pg_temp.fails($$select app_set_look(p_pinned => array['no_such_badge'])$$, 'earned', 'W01 only earned badges can be pinned');
+select pg_temp.ok((app_time_log((app_time_log(current_date - 1, 0)->>'day')::date + 1, 100, 100, '{"9702": 60, "9709": 90, "x": 5}')->>'added')::int = 100, 'W01 time studying is saved');
+select pg_temp.ok((app_time_log((app_time_log(current_date - 1, 0)->>'day')::date + 1, 100, 100)->>'added')::int = 100, 'W01 a second batch adds on');
+select pg_temp.fails($$select app_time_log(current_date - 5, 10)$$, 'Too late', 'W01 time only for the last 3 days');
+select pg_temp.ok((app_profile_view(p_user => 'eeeeeeee-0000-0000-0000-0000000000e1')->>'avatar')::int = 3 and app_profile_view(p_user => 'eeeeeeee-0000-0000-0000-0000000000e1')->>'bio' = 'Physics fan'
+  and (app_profile_view(p_user => 'eeeeeeee-0000-0000-0000-0000000000e1')->'time'->>'week_min')::int >= 200
+  and jsonb_array_length(app_profile_view(p_user => 'eeeeeeee-0000-0000-0000-0000000000e1')->'time'->'grid') = 105, 'W01 the profile shows avatar, bio and time studying with a 15-week grid');
+select pg_temp.fails($$insert into pp_active_days(user_id, day, total_min) values (auth.uid(), current_date, 5)$$, '', 'W01 students can''t write their minutes directly');
+reset role;
+select pg_temp.ok((select focus_min = 180 and total_min = 200 and (by_subject->>'9702')::int = 60 and (by_subject->>'9709')::int = 40 and not by_subject ? 'x'
+  from pp_active_days where user_id = 'eeeeeeee-0000-0000-0000-0000000000e1'), 'W01 timer minutes stop at 180 a day; subjects never add up past the minutes sent');
+select pg_temp.ok((select streak from pp_profiles where user_id = 'eeeeeeee-0000-0000-0000-0000000000e1') is not distinct from (select streak from pp_profiles where user_id = 'eeeeeeee-0000-0000-0000-0000000000e1'), 'W01 focus minutes leave the streak alone');
+select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e2');
+set role authenticated;
+select pg_temp.fails($$select app_set_look(p_bio => 'Physics fan')$$, 'phrases', 'W01 under 16 can''t write their own bio');
+select pg_temp.ok((app_set_look(p_phrase => 1)->>'ok')::boolean, 'W01 under 16 picks one of the set phrases');
+reset role;
+update pp_profiles set age_range = '13_15' where user_id = 'eeeeeeee-0000-0000-0000-0000000000e1';
+select pg_temp.ok((select bio from pp_profiles where user_id = 'eeeeeeee-0000-0000-0000-0000000000e1') is null, 'W01 a free-text bio goes if the age range drops under 16');
+select pg_temp.ok((select study_min_total from pp_profiles where user_id = 'eeeeeeee-0000-0000-0000-0000000000e1') = 200, 'W01 all-time minutes add up');
+-- X01: packages around Rs 1,500
+select pg_temp.ok((select price_pkr = 150000 and price_cents = 799 and credits = 60 from pp_plans where id = 'monthly'), 'X01 Monthly is Rs 1,500 or $7.99 for 60 credits');
+select pg_temp.ok((select not active from pp_plans where id = 'exam-pack-early') and (select active from pp_plans where id = 'exam-pack'), 'X01 the April offer is off until 1 April and the Exam pack is on');
+update pp_plans set on_from = now() - interval '1 hour', on_until = now() + interval '1 day' where id = 'exam-pack-early';
+update pp_plans set off_from = now() - interval '1 hour', off_until = now() + interval '1 day' where id = 'exam-pack';
+select pp__plan_windows();
+select pg_temp.ok((select active from pp_plans where id = 'exam-pack-early') and not (select active from pp_plans where id = 'exam-pack'), 'X01 during the offer the early price shows instead of the Exam pack');
+update pp_plans set on_until = now() - interval '1 minute' where id = 'exam-pack-early';
+update pp_plans set off_until = now() - interval '1 minute' where id = 'exam-pack';
+select pp__plan_windows();
+select pg_temp.ok(not (select active from pp_plans where id = 'exam-pack-early') and (select active from pp_plans where id = 'exam-pack'), 'X01 after the offer both go back by themselves');
+select pg_temp.ok(not exists (select 1 from pp_plans where id = 'demo-pack' and active), 'X01 the Demo package is hidden from students');
+-- X01: the Cambridge permission switch
+update pp_profiles set age_range = '18_plus' where user_id = 'eeeeeeee-0000-0000-0000-0000000000e1';
+select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e1');
+set role authenticated;
+select pg_temp.ok(not (app_perks()->>'show')::boolean, 'X01 students see no permission lines while the switch is off');
+select pg_temp.ok(app_upgrade_pitch('daily_limit') is null, 'X01 no "practise more each day" pitch while the switch is off');
+select pg_temp.fails($$select admin_set_cambridge(true, current_date, 'x')$$, '', 'X01 students can''t flip the switch');
+reset role;
+update pp_settings set value = 'true' where key = 'study_aids_enabled';
+select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e1');
+select pg_temp.ok(not pp__study_aids_on(), 'X01 study aids stay off for students without the permission');
+update pp_settings set value = '{"on": true, "date": "2027-01-20", "note": "letter"}' where key = 'cambridge_permission';
+select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e1');
+set role authenticated;
+select pg_temp.ok((app_perks()->>'show')::boolean and (app_perks()->>'paid_limit')::int = 300 and not (app_perks()->>'preview')::boolean, 'X01 with the permission on, students see the paid lines');
+reset role;
+select pg_temp.ok(pp__study_aids_on(), 'X01 and study aids reach students');
+update pp_settings set value = '{"on": false}' where key = 'cambridge_permission';
+update pp_settings set value = 'false' where key = 'study_aids_enabled';

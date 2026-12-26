@@ -368,3 +368,6 @@ main { padding: 0 16px 24px; }
 .subtabs .st-ic { position: relative; display: grid; place-items: center; }
 .subtabs .st-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .boss-head { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; } .boss-head p { margin: 0; }
+
+/* A hidden element stays hidden even where a class sets display (design spec 11 section 14). */
+[hidden] { display: none !important; }
