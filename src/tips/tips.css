@@ -1,0 +1,19 @@
+/* The tip on Learn: one card, one button, one ×. */
+.tip-card { position: relative; display: grid; grid-template-columns: 50px minmax(0, 1fr) auto; gap: 10px 12px; align-items: center; background: var(--surface); border: 1.5px solid var(--line);
+  border-left: 6px solid var(--pencil); border-radius: 20px; padding: 14px 14px 14px 12px; margin: 12px 0; animation: tip-in 220ms ease-out; }
+.home .tip-card { order: 3; } /* under the Start card on a phone */
+.tip-text { padding-right: 24px; } .tip-text b { display: block; font: var(--t-h2); } .tip-text p { margin: 0; color: var(--muted); font: var(--t-small); }
+.tip-go { grid-column: 1 / -1; min-height: 48px; }
+.tip-x { position: absolute; top: 4px; right: 4px; width: 44px; height: 44px; display: grid; place-items: center; background: none; border: 0; color: var(--muted); cursor: pointer; border-radius: 12px; }
+.tip-x:hover { background: var(--surface-2); }
+@media (min-width: 560px) { .tip-card { grid-template-columns: 50px minmax(0, 1fr) auto 44px; } .tip-go { grid-column: auto; } .tip-text { padding-right: 0; } .tip-x { position: static; } }
+.tip-help h2 { font: var(--t-h2); margin: 18px 0 8px; }
+.adm-tips .bar-row { display: grid; grid-template-columns: 130px 1fr 90px; gap: 10px; align-items: center; font: var(--t-small); margin: 4px 0; }
+.adm-tips .bar-row i { display: block; height: 14px; border-radius: 4px; background: var(--info); min-width: 2px; }
+.adm-tips .bar-row.warn i { background: var(--partial); }
+.adm-tips table { width: 100%; border-collapse: collapse; font: var(--t-small); } .adm-tips th, .adm-tips td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--line); } .adm-tips :is(th, td):first-child { text-align: left; }
+.adm-tips .scroll { overflow-x: auto; } .adm-tips .nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; } .adm-tips .nums div { background: var(--surface-2); border-radius: 14px; padding: 12px; } .adm-tips .nums b { display: block; font: var(--t-h1); }
+.adm-tips .fits { display: flex; flex-wrap: wrap; gap: 8px; } .adm-tips .fits label { width: 84px; } .adm-tips .lims { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+@keyframes tip-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .tip-card { animation: none; } }
+[data-motion="off"] .tip-card { animation: none; }

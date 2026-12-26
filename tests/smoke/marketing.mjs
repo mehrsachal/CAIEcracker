@@ -97,10 +97,13 @@ ok(document.body.textContent.includes('Answer with a photo of your working') && 
 const seePlans = [...document.querySelectorAll('.sheet button')].find((b) => b.textContent === 'See plans');
 seePlans && seePlans.dispatchEvent(new window.MouseEvent('click', { bubbles: true })); await tick(40);
 ok(location.hash === '#/store', 'Upgrade: See plans opens the store');
+try { localStorage.removeItem('ccn.anon'); } catch (_) { /* no storage */ }
+ok(m.showUpgrade('good_result', { moment: true }) === false, 'Upgrade: no good-moment prompt in the first week');
+localStorage.setItem('ccn.anon', JSON.stringify({ since: -4000 })); // an account older than a week
 ok(m.showUpgrade('good_result', { moment: true }) === true && m.showUpgrade('last_credit', { moment: true }) === false, 'Upgrade: at most one good-moment prompt a day');
 m.render(null, root); await tick();
 // Result-screen moment (design must-fix): a small card in the page, not a sheet over the score, and one tap closes it.
-try { localStorage.removeItem('cc.nudge'); } catch (_) { /* no storage */ }
+localStorage.setItem('ccn.anon', JSON.stringify({ since: -4000 })); // an account older than a week
 ok(m.takeMoment() === true && m.takeMoment() === false, 'Upgrade: the result-screen card comes at most once a day');
 m.render(m.h(m.UpgradeCard, { feature: 'good_result' }), root); await tick(120);
 ok(root.querySelector('.up-card') && !document.querySelector('.sheet') && root.textContent.includes('See plans'), 'Upgrade: the result-screen card sits in the page, not over it');

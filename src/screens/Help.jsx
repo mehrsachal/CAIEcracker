@@ -1,5 +1,6 @@
 // Help and support (#/help): help topics that cost nothing to read, one button to ask, and the student's own
 // conversations. The first answer comes from an AI and says so; "Send to a person" is always there.
+import { lazyScreen } from '../shell/lazy.jsx';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { askPerson, closeConversation, loadConversation, loadHelp, newId, sendSupport } from '../api/support.js';
 import { Btn, ErrorBox, ListRow, Sheet, Skeleton } from '../kit.jsx';
@@ -32,7 +33,9 @@ export function Numbers({ help }) {
   );
 }
 
-export function Help({ subpage = '', go }) {
+const HelpExtras = lazyScreen(() => import('../tips/HelpExtras.jsx'), 'HelpExtras', 'none');
+
+export function Help({ subpage = '', go, uid = null, profile = null, subject = null }) {
   const [first, id] = String(subpage || '').split('/');
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -40,10 +43,10 @@ export function Help({ subpage = '', go }) {
   useEffect(load, [first === 'c' || first === 'new']);
   useEffect(() => { setPitchBlocked(true); return () => setPitchBlocked(false); }, []);
   if (first === 'new' || (first === 'c' && id)) return <Conversation key={id || 'new'} id={first === 'c' ? id : null} articles={data?.articles} go={go} />;
-  return <HelpHome data={data} error={error} reload={load} open={first === 't' ? id : null} go={go} showNumbers={first === 'numbers'} />;
+  return <HelpHome data={data} error={error} reload={load} open={first === 't' ? id : null} go={go} showNumbers={first === 'numbers'} extras={uid && profile ? <HelpExtras uid={uid} profile={profile} subject={subject} go={go} /> : null} />;
 }
 
-function HelpHome({ data, error, reload, open, go, showNumbers = false }) {
+function HelpHome({ data, error, reload, open, go, showNumbers = false, extras = null }) {
   const [numbers, setNumbers] = useState(showNumbers);
   if (error) return <div class="screen support"><h2>Help and support</h2><ErrorBox error={error} onRetry={reload} /></div>;
   if (!data) return <div class="screen support"><h2>Help and support</h2><Skeleton lines={5} button /></div>;
@@ -79,6 +82,7 @@ function HelpHome({ data, error, reload, open, go, showNumbers = false }) {
           ))}
         </>
       )}
+      {extras}
       <section class="card list-card list-rows sup-urgent">
         <ListRow title="Not safe, or not okay?" sub="Numbers you can call right now" onClick={() => setNumbers(true)} />
       </section>

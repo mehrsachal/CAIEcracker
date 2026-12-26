@@ -4,18 +4,17 @@ import { useEffect, useState } from 'preact/hooks';
 import { MkHomeCard } from '../marketing/lazy.jsx';
 import { SUBJECTS, isDailyLimit, localDate, subjectMeta } from '../api.js';
 import { showUpgrade } from '../marketing/pitch.js';
-import { Btn, ListRow, Nib, NudgeCard, Ring, Sheet, SubjectTile } from '../kit.jsx';
+import { Btn, ListRow, Nib, Ring, Sheet, SubjectTile } from '../kit.jsx';
 import { Icon } from '../icons.jsx';
 import { track } from '../shell/events.js';
-import { NUDGE_EVENT, StudyPlanBody, TODAY_SET } from '../shell/slots.jsx';
+import { StudyPlanBody, TODAY_SET } from '../shell/slots.jsx';
 import { SubTabs, lastSub } from '../shell/SubTabs.jsx';
 import { lazyScreen } from '../shell/lazy.jsx';
 import { useLayout } from '../shell/useLayout.js';
 
 // Learn sub-tabs (spec 11 section 11): Today and Quests; the learning path joins them in the next release.
 const QuestsPane = lazyScreen(() => import('./Quests.jsx'), 'Quests', 'list');
-const TipSlot = lazyScreen(() => import('./Tip.jsx'), 'Tip', 'none');
-const loadTips = () => import('./Tip.jsx').then((m) => m.startingTips);
+const TipSlot = lazyScreen(() => import('../tips/TipSlot.jsx'), 'TipSlot', 'none');
 const LEARN_SUBS = ['today', 'quests'];
 
 function greeting() {
@@ -51,14 +50,6 @@ function normCountdown(c) {
   const what = c.label || [subj, c.paper ? (/^paper/i.test(String(c.paper)) ? c.paper : `Paper ${c.paper}`) : ''].filter(Boolean).join(' ') || 'your exam';
   return { days, what, date: c.date || null };
 }
-const restKey = 'cc.nudge.rest';
-function nudgeResting(kind) {
-  try { const r = JSON.parse(localStorage.getItem(restKey) || '{}'); return r[kind] && r[kind] > Date.now(); } catch (_) { return false; }
-}
-function restNudge(kind) {
-  try { const r = JSON.parse(localStorage.getItem(restKey) || '{}'); r[kind] = Date.now() + 7 * DAY; localStorage.setItem(restKey, JSON.stringify(r)); } catch (_) { /* ignore */ }
-}
-
 // A 5-week grid of practice minutes (read-only on Home; Me owns the full one). days: [{day, minutes}].
 export function ProgressGrid({ days = [], goal = 20 }) {
   const byDay = new Map(days.map((d) => [String(d.day).slice(0, 10), Number(d.minutes || 0)]));
@@ -77,16 +68,25 @@ export function ProgressGrid({ days = [], goal = 20 }) {
   return <div class="pgrid" role="img" aria-label="Practice minutes over the last 5 weeks">{cells}</div>;
 }
 
-export function Home({ me, profile, stats, subject, resumable, home, onStart, onResume, go, view: view0 = null, refreshMe }) {
+export function Home({ me, profile, stats, subject, resumable, home, onStart, onResume, go, view: view0 = null, refreshMe, uid = null }) {
   const [view, setView] = useState(() => (LEARN_SUBS.includes(view0) ? view0 : lastSub('learn', LEARN_SUBS, 'today')));
   const [qn, setQn] = useState(null); // quests done today, for the chest on the Today card
   useEffect(() => { import('./Quests.jsx').then((m) => m.loadQuests()).then((q) => setQn({ done: (q.quests || []).filter((x) => x.done).length, n: (q.quests || []).length, claimed: q.claimed })).catch(() => {}); }, [view]);
   const [planOpen, setPlanOpen] = useState(false);
   const wide = useLayout() === 'laptop';
-  const [tips, setTips] = useState(null);
-  useEffect(() => { if (home) loadTips().then((f) => setTips(f({ streak: profile?.streak || 0, examSet: !!home.countdown }))).catch(() => {}); }, [!!home]);
   const [setError, setSetError] = useState(null);
-  const [nudgeGone, setNudgeGone] = useState(false);
+  const [tipUp, setTipUp] = useState(false); // a tip today means no marketing card today
+  useEffect(() => { const f = () => setTipUp(true); window.addEventListener('cc:tip', f); return () => window.removeEventListener('cc:tip', f); }, []);
+  // The tip's button: the plan, a short set or five on the topic open right here; everything else goes to its screen.
+  function openTip(id, pick) {
+    if (id === 'study_plan' || id === 'exam_soon') { setPlanOpen(true); return true; }
+    if (id === 'streak_due') { startSet('short'); return true; }
+    if (id === 'idle_topic' && pick?.topic) {
+      onStart({ mode: 'lesson', subject: pick.subject || subj.code, topicId: pick.topic, dmin: 1, dmax: 3, limit: 5, title: 'Back to this topic' }).then((e) => { if (e) setSetError(e); });
+      return true;
+    }
+    return false;
+  }
   useEffect(() => { track('home_view'); }, []);
 
   const name = (profile?.display_name || '').split(' ')[0];
@@ -140,8 +140,6 @@ export function Home({ me, profile, stats, subject, resumable, home, onStart, on
   const showFocus = answered >= 20 && focus.length > 0;
   const cd = normCountdown(home?.countdown);
   const badge = home?.next_badge || null;
-  const nudge = !nudgeGone && home?.nudge && !nudgeResting(home.nudge.kind) ? home.nudge : null;
-  useEffect(() => { if (nudge) track('nudge_shown', { id: nudge.id, kind: nudge.kind }); }, [nudge?.id]);
 
   const countdownTile = (
     <button type="button" class="half-tile countdown" onClick={() => { track('countdown_tap'); if (cd) setPlanOpen(true); else go('me'); }}>
@@ -174,8 +172,6 @@ export function Home({ me, profile, stats, subject, resumable, home, onStart, on
       {!wide && tabs}
       <div class="home-main">
         <p class="greet">{greeting()}{name ? `, ${name}` : ''}</p>
-        {/* A tip or the day's nudge, never both. */}
-        {tips && !home?.nudge && <TipSlot tips={tips} seen={profile?.tips_seen || []} onAct={(t) => (t.route === 'start' ? startSet('short') : go(t.route))} />}
         <section class="card today-card">
           <div class="today-top">
             <Ring value={todayMin / goal} size={120} stroke={10}
@@ -197,6 +193,7 @@ export function Home({ me, profile, stats, subject, resumable, home, onStart, on
           )}
           <Btn kind="quiet" class="block" onClick={() => go('practice')}>Choose something else</Btn>
         </section>
+        {home && uid && <TipSlot uid={uid} subject={subj.code} subjectName={subj.name} setDone={todayMin > 0} streak={profile?.streak || 0} examDays={normCountdown(home.countdown)?.days ?? null} go={go} onOpen={openTip} />}
 
         {paperResume && (
           <section class="card list-card list-rows paper-resume">
@@ -222,13 +219,8 @@ export function Home({ me, profile, stats, subject, resumable, home, onStart, on
 
       {wide && <div class="home-quests-col"><QuestsPane refreshMe={refreshMe} /></div>}
       <div class="home-side">
-        {nudge && (
-          <NudgeCard text={nudge.text} action={nudge.action} tone={nudge.tone || 'brand'}
-            onAction={() => { track('nudge_tap', { id: nudge.id, kind: nudge.kind }); NUDGE_EVENT?.('tap', nudge); setNudgeGone(true); if (nudge.route === 'start') startSet('short'); else if (nudge.cfg) onStart(nudge.cfg); else if (nudge.route) go(nudge.route); }}
-            onDismiss={() => { track('nudge_dismiss', { id: nudge.id, kind: nudge.kind }); NUDGE_EVENT?.('dismiss', nudge); restNudge(nudge.kind); setNudgeGone(true); }} />
-        )}
-        {/* The nudge or a marketing card on a given day, never both (UX review batch 3). */}
-        <MkHomeCard page="home" blocked={!home || !!home.nudge} />
+        {/* A tip or a marketing card on a given day, never both (UX review batch 3). */}
+        <MkHomeCard page="home" blocked={!home || tipUp} />
         <div class="half-tiles">{countdownTile}{badgeTile}</div>
         {home?.radar && <p class="muted small radar">{home.radar}</p>}
         {home?.progress_days && (

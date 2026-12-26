@@ -20,7 +20,10 @@ import * as SF from '../smoke/support-fixtures.js';
 import { rpcMocks, sb } from '../smoke/mock-api.js';
 
 const duel = (o) => ({ id: 'd', subject_code: '9702', kind: 'link', max_players: 2, status: 'active', done: false, players: 2, opponent: { name: 'ayesha_k' }, ...o });
-Object.assign(rpcMocks, { app_quests: () => ({ reward: 2, claimed: false, quests: [{ label: 'Answer 10 questions', icon: 'target', progress: 10, target: 10, done: true }, { label: 'Practise for 15 minutes', icon: 'clock', progress: 12, target: 15 }, { label: 'Fix 3 mistakes', icon: 'review', progress: 1, target: 3 }] }),
+const tipCfg = JSON.parse(CFG); // eslint-disable-line no-undef
+Object.assign(rpcMocks, { app_tip_sync: () => ({ ok: true }), app_tips: () => ({ on: true, v: 1, config: { ...tipCfg, limits: { ...tipCfg.limits, quiet_from: 24, quiet_to: 0 } }, weights: {}, state: {},
+    facts: { uid: 'x', account_days: 5, sets: 5, study_days: 3, away: 0, friends: 0, school_set: false, exam_set: false, exam_days: null, set_done_today: true, last_set_pct: 80, busy: false, tips_off: false, slot_used_today: false, under16: false, exam_today: false, held: false, streak: 0 } }),
+  app_quests: () => ({ reward: 2, claimed: false, quests: [{ label: 'Answer 10 questions', icon: 'target', progress: 10, target: 10, done: true }, { label: 'Practise for 15 minutes', icon: 'clock', progress: 12, target: 15 }, { label: 'Fix 3 mistakes', icon: 'review', progress: 1, target: 3 }] }),
   app_arena_counts: () => ({ enabled: true, counts: { 9702: { waiting: 3 } } }), app_my_duels: () => [duel({ id: 'a' }), duel({ id: 'b', done: true }), duel({ id: 'c', done: true, status: 'finished', result: 'win', score: 9, opponent: { name: 'zainr', score: 7 } })],
   app_duel_invites: () => [{ from: 'hamza', subject_code: '9702', n: 10, code: 'ABC23456', max_players: 2 }], app_boss: () => [{ subject_code: '9702', solved_pct: 18, tried: 240, reward: 5, mine: null }],
   app_challenges: () => [{ id: 1, title: '100 questions this month', description: 'Any subject', progress: 40, target: 100, state: 'running', days_left: 5, reward: 5 }],
@@ -72,7 +75,7 @@ function App() {
     <div class="app">
       <Ribbon streak={profile.streak} credits={me.credits} subject="9702" subjects={SUBS} setSubject={() => {}} go={go} />
       <main>
-        {tab === 'home' && <Home me={me} profile={profile} stats={stats} subject="9702" home={homeFull} onStart={start} onResume={() => go('player')} go={go} />}
+        {tab === 'home' && <Home uid="p1" me={me} profile={profile} stats={stats} subject="9702" home={homeFull} onStart={start} onResume={() => go('player')} go={go} />}
         {tab === 'home-new' && <Home me={me} profile={{ ...profile, onboarded_at: new Date().toISOString() }} stats={{ ...stats, by_topic: [] }} subject="9702" home={null} onStart={start} onResume={() => {}} go={go} />}
         {tab === 'home-done' && <Home me={me} profile={profile} stats={stats} subject="9702" home={{ ...homeFull, today_minutes: 24, nudge: null }} onStart={start} onResume={() => {}} go={go} />}
         {tab === 'practice' && <Practice subject="9702" setSubject={() => {}} onAddSubject={() => {}} topics={topics} ready={ready} stats={stats} profile={profile} me={me} view={sub || 'topics'}
@@ -82,7 +85,7 @@ function App() {
         {tab === 'me' && sub === 'progress' && <div class="screen"><ProgressScreen subject="9702" stats={stats} topics={topics} ready={ready} profile={profile} onStart={start} /></div>}
         {tab === 'me' && sub !== 'progress' && <MeScreen {...shared} subpage={sub} />}
         {tab === 'store' && <Store me={me} refreshMe={() => {}} />}
-        {tab === 'help' && <Help subpage={sub} go={go} />}
+        {tab === 'help' && <Help subpage={sub} go={go} uid="p1" profile={profile} subject="9702" />}
         {tab === 'admin' && <Admin me={me} />}
       </main>
       <TabBar who={{ name: 'Sachal' }} onSwitch={() => {}} onSignOut={() => {}} dot={{ me: 1, admin: 1 }} tab={t === 'store' || t === 'help' ? 'me' : t} go={go} isAdmin streak={profile.streak} credits={me.credits} />

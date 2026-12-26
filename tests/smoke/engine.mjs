@@ -49,14 +49,12 @@ ok(/14 min · Physics and Chemistry/.test(text()), 'set line describes today');
 ok(text().includes('138') && text().includes('days to Physics Paper 2'), 'countdown tile');
 ok(text().includes('Week warrior · 5 of 7 days'), 'next badge tile');
 ok(text().includes('9 marks on the table · examined in most papers'), 'Focus next row with marks left');
-ok(text().includes('Your 5 day streak ends at midnight') && btn('start 5 min'), 'nudge shows with its action label');
+ok(!text().includes('Your 5 day streak ends at midnight'), 'the old reminder is gone: the tip engine has the one slot');
 await click(btn("start today's practice")); await tick(40);
 ok(called('app_today_set') && started && started.today && started.questions.length === 1, "Start today's practice uses the engine set, questions included");
 started = null;
 await click($$('.list-row, button').find((b) => b.textContent.includes('Moments') && b.textContent.includes('marks on the table')));
 ok(started && started.topicId === 5 && started.limit === 5, 'Focus next starts a 5-part set in one tap');
-await click($$('button').find((b) => (b.getAttribute('aria-label') || '').toLowerCase().includes('dismiss') || b.textContent.trim().toLowerCase() === 'not now')); await tick(30);
-ok(!text().includes('Your 5 day streak ends at midnight') && engineCalls.some((c) => c[0] === 'app_nudge_action' && c[1].p_action === 'dismiss'), 'dismissing a nudge hides it and tells the server');
 await reset();
 const hd = await homeData({ user: { id: uid } });
 ok(called('app_home') && hd.next_badge.progress === 5 && hd.countdown.subject === 'Physics' && hd.nudge.route === 'start', 'HOME_DATA maps the engine payload for the shell');
@@ -118,24 +116,20 @@ await click([...document.body.querySelectorAll('button')].find((b) => b.textCont
 ok([...document.body.querySelectorAll('input')].some((i) => i.value.endsWith('#/report/abcdefghijklmnopqrstuvwxyz012345')), 'parent link made and shown once');
 await reset();
 
-// Setup: 5 taps to the first question; flag hidden for Years 9 to 11; school row optional
+// Setup: two screens; the walkthrough (tests/smoke/tour.mjs) takes it from there
 let done = null;
 render(h(Setup, { profile: {}, onDone: (p, x) => { done = { p, x }; } }), root); await tick();
-ok(text().includes("Hi, I'm Nib. Three quick screens") && primaries() === 1, 'setup screen 1');
+ok(text().includes("Hi, I'm Nib. Two quick screens") && primaries() === 1, 'setup screen 1');
 await click($$('.choice').find((b) => b.textContent.includes('AS & A Level')));
 await click(btn('year 11'));
 await click(btn('13 to 15'));
 await click(btn('continue'));
 await click($$('.choice').find((b) => b.textContent.includes('Physics')));
 await click($$('.chip').find((b) => b.textContent.includes('May/June')));
-await click(btn('continue')); await tick(40);
-ok(called('app_first_quiz'), 'first quiz fetched while screen 3 is open');
-ok(text().includes('Pakistan') && text().includes('hidden') && text().includes('Find your school'), 'flag suggested from time zone and hidden for Year 11; school optional');
-await tick(450);
-await click($$('.uname-field .chip')[0]); await tick(450);
+await tick(1100);
+ok(called('app_tour_quiz'), 'first questions fetched while screen 2 is open');
 await click(btn('start my first quiz')); await tick(40);
 ok(done && done.p.school_year === 11 && done.p.exam_series === 's' && done.p.subjects[0] === '9702' && done.p.onboarded_at, 'setup saves level, year, subjects and exam');
-ok(done.x.questions.length === 1 && done.x.subject === '9702', 'first quiz questions handed over');
 ok(isUnder16(11) && isUnder16(0) && isUnder16(null) && !isUnder16(12) && isUnder16(12, 'A', 'na') && isUnder16(12, 'A', '13_15') && !isUnder16(13, 'A', '18_plus'), 'under-16 from school year and age range, stricter wins');
 ok(suggestCountry('Asia/Dubai') === 'AE' && suggestCountry('America/Lima') === null, 'flag suggestion from time zone');
 const ns = nextSeries(new Date('2026-12-26T10:00:00'));

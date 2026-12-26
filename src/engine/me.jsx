@@ -1,5 +1,7 @@
 // Me sections from the engine (spec 05): this week, predicted grades, 5-week grid, subject grids, badges,
 // parent report and study settings. Lazy-loaded with the Me tab; paints from the cached me_v1 payload first.
+import { TipSettings } from '../tips/TipSettings.jsx';
+import { featureUsed } from '../nudges.js';
 import { useEffect, useState } from 'preact/hooks';
 import { SUBJECTS, saveProfile, subjectMeta } from '../api.js';
 import { Btn, ErrorBox, Ring, Sheet, SubjectTile, Toggle } from '../ui.jsx';
@@ -25,6 +27,7 @@ export function WeekStats({ week }) {
 export function PredictedGrades({ rows, onPaper }) {
   const list = rows || [];
   const any = list.some((r) => r.status === 'ok');
+  useEffect(() => { if (any) featureUsed('done.grade'); }, [any]);
   return (
     <section class="card">
       <h3>Predicted grades</h3>
@@ -195,7 +198,7 @@ export function StudySettings({ user, settings, onSaved }) {
     <section class="card">
       <h3>Study</h3>
       <p class="label">Daily goal</p>
-      <div class="eng-setup-chips">{GOALS.map((g) => <button class={`chip ${s.daily_goal_min === g ? 'on' : ''}`} onClick={() => save({ daily_goal_min: g })}>{g} min</button>)}</div>
+      <div class="eng-setup-chips">{GOALS.map((g) => <button class={`chip ${s.daily_goal_min === g ? 'on' : ''}`} onClick={() => { save({ daily_goal_min: g }); featureUsed('done.goal'); }}>{g} min</button>)}</div>
       <p class="label">Next exam</p>
       <div class="eng-setup-chips">
         {series.map((x) => <button class={`chip ${s.exam_series === x.series && s.exam_year === x.year ? 'on' : ''}`} onClick={() => save({ exam_series: x.series, exam_year: x.year })}>{x.label}</button>)}
@@ -207,7 +210,7 @@ export function StudySettings({ user, settings, onSaved }) {
       <p class="label">Target grade</p>
       <div class="eng-setup-chips">{TARGETS.map(([v, l]) => <button class={`chip ${target === v ? 'on' : ''}`}
         onClick={() => save({ target_grades: Object.fromEntries(SUBJECTS.map((x) => [x.code, v])) })}>{l}</button>)}</div>
-      <Toggle on={!s.nudges_off} label="One tip a day on Home" hint="Never during a quiz. You can dismiss any tip." onChange={(on) => save({ nudges_off: !on })} />
+      <TipSettings uid={user?.id} off={!!s.nudges_off} onToggle={(v) => save({ nudges_off: v })} />
       {msg && <p class="form-ok small">{msg}</p>}
     </section>
   );

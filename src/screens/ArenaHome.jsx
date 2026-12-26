@@ -11,6 +11,7 @@ import { leaderboard } from '../api/social.js';
 import { Blot, Edge } from '../mascots.jsx';
 import { SubTabs, lastSub } from '../shell/SubTabs.jsx';
 import { useLayout } from '../shell/useLayout.js';
+import { featureUsed } from '../nudges.js';
 import { RematchBox } from './arena-ui.jsx';
 import { DuelCreateSheet } from './Duel.jsx';
 import { BossCard, BossSheet, ChallengeRow, DuelRow } from './Compete.jsx';
@@ -46,6 +47,8 @@ export function ArenaHome({ subject, go, subpage = '' }) {
   };
   useEffect(load, []);
   useEffect(() => { setBoard(null); leaderboard(scope, subject || null).then(setBoard).catch(() => setBoard({ rows: [] })); }, [subject, scope]);
+
+  useEffect(() => { if (sub === 'board') featureUsed('compete.board'); }, [sub]);
 
   const meta = subject ? subjectMeta(subject) : null;
   const waiting = counts?.counts?.[subject]?.waiting || 0;

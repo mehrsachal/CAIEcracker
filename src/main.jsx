@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks';
 import './styles.css';
 import './shell.css';
 import { setTimeSubject, startTimeLog } from './timeLog.js';
-import { watchFeatures } from './nudges.js';
+import { featureUsed, setNudgeUser, watchFeatures } from './nudges.js';
 import { idleWatch, rememberStudent, signOutClean } from './shell/device.js';
 import { SUPABASE_URL, applyMySubjects, isDailyLimit, setMinorNow, claimInvite, friendByInvite, deviceTimeZone, loadSubjects, setSubjects, loadMe, loadPaper, loadQuestions, loadReadyCounts, loadStats, loadTopics, saveProfile, sb, withTimeout, resetDevice } from './api.js';
 import { ErrorBox, setHelpLink } from './kit.jsx';
@@ -180,6 +180,12 @@ function Signed({ user }) {
   // Time studying (spec 11 section 13): counted while signed in; a set in progress counts for its subject.
   useEffect(() => { if (uid) startTimeLog((name, args) => sb.rpc(name, args)); }, [uid]);
   useEffect(watchFeatures, []);
+  // Tips belong to the student, not the browser. A walkthrough left half-way in the last 30 minutes carries on.
+  useEffect(() => {
+    if (!uid || !profile?.onboarded_at) return;
+    setNudgeUser(uid, profile.created_at);
+    whenIdle(() => import('./tour/open.js').then((m) => m.resumeTour({ uid, profile, subject })).catch(() => {}));
+  }, [uid, !!profile?.onboarded_at]); // eslint-disable-line react-hooks/exhaustive-deps
   // Shared family computers (spec 11 section 16): who studied here (first name only), switching, idle sign-out.
   const [switcher, setSwitcher] = useState(false);
   useEffect(() => { if (uid && profile) rememberStudent({ id: uid, name: profile.display_name || 'Student' }); }, [uid, profile?.display_name]);
@@ -248,6 +254,7 @@ function Signed({ user }) {
     } catch (e) { setError(e); }
   }, [uid]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => { const f = () => { refresh(); refreshHome?.(); }; window.addEventListener('cc:refresh', f); return () => window.removeEventListener('cc:refresh', f); }, [refresh, refreshHome]); // the walkthrough closed
   useEffect(() => { boot(); }, [boot]);
   useEffect(() => {
     if (!uid || !profile?.onboarded_at) return;
@@ -367,6 +374,7 @@ function Signed({ user }) {
         closeUpgrade(); setPlay(null); setResult({ ...d, streakBefore: profile?.streak ?? null }); if (d.res.profile) setProfile(d.res.profile); if (d.res.credits != null) setCredits(d.res.credits);
         patchHome(patchHomeFromResult(uid, d.res.engine));
         if (play.cfg.firstQuiz) logEvent('first_quiz_done', 'result');
+        if (play.cfg.mode === 'lesson' && play.cfg.topicId) featureUsed('done.topic_set');
         refresh();
       }} /></>;
   }
@@ -401,7 +409,7 @@ function Signed({ user }) {
         {loadingPlay && <div class="overlay" role="status" aria-label="Getting your questions"><SkeletonFor shape="list" /></div>}
         {locked && (tab === 'home' || tab === 'practice') && <ComingSoon me={me} profile={profile} go={go} />}
         {!locked && tab === 'home' && renewSoon && <RenewalNotice me={me} />}
-        {!locked && tab === 'home' && <Home me={me} profile={profile} stats={stats} subject={subject} resumable={resumable} home={home} onStart={start} onResume={resume} go={go} view={sub || null} refreshMe={refreshMe} />}
+        {!locked && tab === 'home' && <Home uid={uid} me={me} profile={profile} stats={stats} subject={subject} resumable={resumable} home={home} onStart={start} onResume={resume} go={go} view={sub || null} refreshMe={refreshMe} />}
         {!locked && tab === 'practice' && <Practice subject={subject} setSubject={setSubject} onAddSubject={addSubject} topics={topics} ready={ready} stats={stats} profile={profile} me={me}
           view={sub || 'topics'} resumable={resumable} onStart={start} onStartPaper={startPaper} onResume={resume} go={go} paperAccess={me?.papers_access !== false}
           wide={typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(min-width: 1024px)').matches} />}
@@ -419,7 +427,7 @@ function Signed({ user }) {
         {tab === 'store' && <Store me={me} refreshMe={refreshMe} />}
         {tab === 'earn' && <Earn go={go} />}
         {tab === 'focus' && <FocusScreen subject={subject} onClose={() => (history.length > 1 ? history.back() : go('home'))} />}
-        {tab === 'help' && <Help subpage={sub} go={go} />}
+        {tab === 'help' && <Help subpage={sub} go={go} uid={uid} profile={profile} subject={subject} />}
         {tab === 'admin' && <Admin me={me} />}
         {['terms', 'privacy', 'refunds', 'contact'].includes(tab) && <Legal page={tab} onBack={() => go('me')} />}
       </main>

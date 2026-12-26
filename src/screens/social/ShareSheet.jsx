@@ -1,5 +1,6 @@
 // Share sheet (spec 07): live preview, story/square, "Show my school" and "Show my flag" (off each time;
 // school not offered under 16), then Share (system sheet with the image), Save image, Copy link.
+import { featureUsed } from '../../nudges.js';
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { countryName, profileLink, socialMe } from '../../api/social.js';
@@ -58,11 +59,12 @@ function ShareUI({ input, onClose }) {
   async function share() {
     try {
       const f = await file();
-      if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }); setMsg('Shared'); return; }
+      if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }); setMsg('Shared'); featureUsed('done.share_card'); return; }
       download(f);
     } catch (e) { if (e?.name !== 'AbortError') setMsg('Could not share. Try Save image.'); }
   }
   function download(f) {
+    featureUsed('done.share_card');
     const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000); setMsg('Saved');
   }

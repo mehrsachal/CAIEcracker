@@ -4,6 +4,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { sb } from '../api.js';
 import { Btn, ErrorBox, Nib, Skeleton } from '../kit.jsx';
 import { Icon } from '../icons-more.jsx';
+import { featureUsed } from '../nudges.js';
 import { animate, haptic } from '../motion.js';
 
 let cache = null;
@@ -28,7 +29,7 @@ export function Quests({ refreshMe }) {
     try {
       const { data, error } = await sb.rpc('app_quest_claim');
       if (error) throw error;
-      cache = { at: Date.now(), q: data }; setQ(data); setGot(data.credited);
+      cache = { at: Date.now(), q: data }; setQ(data); setGot(data.credited); featureUsed('done.quest');
       animate(el, 'shine'); haptic('done'); refreshMe?.();
     } catch (x) { setErr(x); } finally { setBusy(false); }
   }
