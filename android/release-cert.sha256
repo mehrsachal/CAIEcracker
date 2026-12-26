@@ -1,2 +1,4 @@
 # SHA-256 of the APK signing certificate. The site build publishes the APK only when it matches.
 # Empty until Sachal makes the key: the first signed build prints the value to check and paste on the next line.
+# In that same change, delete public/app/caie-cracker.apk and public/app/apk-info.json (the throwaway-signed test build),
+# so a failed pin hides the button instead of serving the old test file (security review batch 5).

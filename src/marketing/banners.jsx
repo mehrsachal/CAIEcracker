@@ -165,14 +165,20 @@ export function AndroidCta({ page, banner = null, compact = false }) {
   );
 }
 
+// What the site serves: apk-info.json says whether it is the test build (throwaway key) or the final one.
+let infoP = null;
+function apkInfo() {
+  if (!infoP) {
+    infoP = fetch('./app/apk-info.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+      .then((j) => (j && /^[0-9a-f]{64}$/.test(j.sha256 || '') ? { channel: j.channel === 'final' ? 'final' : 'test', sha256: j.sha256 } : null));
+  }
+  return infoP;
+}
+
 function InstallSteps() {
   const [open, setOpen] = useState(false);
-  const [sum, setSum] = useState(null);
-  useEffect(() => {
-    if (!open || sum !== null) return;
-    fetch('./app/caie-cracker.apk.sha256', { cache: 'no-store' })
-      .then((r) => (r.ok ? r.text() : '')).then((t) => setSum(/^[0-9a-f]{64}$/.test(t.trim()) ? t.trim() : ''), () => setSum(''));
-  }, [open]);
+  const [info, setInfo] = useState(null);
+  useEffect(() => { if (open && !info) apkInfo().then(setInfo); }, [open]);
   return (
     <div class="mk-steps small">
       <button class="link-btn" onClick={() => setOpen(!open)}>{open ? 'Hide install steps' : 'How to install'}</button>
@@ -183,7 +189,9 @@ function InstallSteps() {
             <li>If Android asks, tap <b>Settings</b> and allow installs from this source (your browser).</li>
             <li>Tap <b>Install</b>, then open CAIE Cracker and sign in.</li>
           </ol>
-          {sum && <p class="muted mk-sum">Only install the file from this site. Its SHA-256 checksum is <code>{sum}</code></p>}
+          {info?.channel === 'test' && <p class="mk-note">This is a test version. When the full version arrives, uninstall this one first, then install the new one. Your progress is saved to your account, so nothing is lost.</p>}
+          {info?.channel === 'final' && <p class="mk-note">If you installed the earlier test version and Android says "App not installed", uninstall the test version first, then install this one. Your progress is saved to your account.</p>}
+          {info?.sha256 && <p class="muted mk-sum">Only install the file from this site. Its SHA-256 checksum is <code>{info.sha256}</code></p>}
         </>
       )}
     </div>
