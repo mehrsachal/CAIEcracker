@@ -2,6 +2,7 @@
 // Replaces the old Learn and Papers tabs. Grid data comes from the engine (PRACTICE_DATA slot) when it
 // is plugged in; until then it is worked out on the device from topics and the student's stats.
 import { useEffect, useMemo, useState } from 'preact/hooks';
+import { SubTabs, lastSub, rememberSub } from '../shell/SubTabs.jsx';
 import { DIFFICULTY, SUBJECTS, papersFor, subjectMeta } from '../api.js';
 import { Btn, ListRow, Nib, Sheet, Skeleton, Toggle, getPrefs, subjectMark } from '../kit.jsx';
 import { Icon } from '../icons.jsx';
@@ -232,8 +233,9 @@ export function Practice({ subject, setSubject, onAddSubject, topics, ready, sta
     : PRACTICE_DATA && !serverError ? { ...local, coverage: null, mistakes: 0 } : local;
   const s = subjectMeta(subject);
   const drillsOn = !!(DRILLS && DRILLS.has && DRILLS.has(subject));
-  const v = view === 'papers' && !paperAccess ? 'topics' : view === 'drills' && !drillsOn ? 'topics' : view;
-  const setView = (x) => { track('segment_switch', { to: x }); go(x === 'topics' ? 'practice' : `practice/${x}`); };
+  const v0 = view === 'topics' ? lastSub('practice', ['topics', 'papers', 'mistakes', 'drills'], 'topics') : view;
+  const v = v0 === 'papers' && !paperAccess ? 'topics' : v0 === 'drills' && !drillsOn ? 'topics' : v0;
+  const setView = (x) => { track('segment_switch', { to: x }); rememberSub('practice', x); go(x === 'topics' ? 'practice' : `practice/${x}`); };
   const pick = (c) => { track('subject_switch', { to: c }); setSubject(c); };
   const paperResume = resumable && resumable.cfg?.mode === 'paper' ? resumable : null;
   const totalReady = countReady(ready, { subject });
@@ -259,15 +261,6 @@ export function Practice({ subject, setSubject, onAddSubject, topics, ready, sta
 
   return (
     <div class="screen practice">
-      <div class="subj-chips" role="tablist" aria-label="Your subjects">
-        {SUBJECTS.map((x) => (
-          <button role="tab" aria-selected={x.code === subject ? 'true' : 'false'} class={`chip ${x.code === subject ? 'on' : ''}`} onClick={() => pick(x.code)}>
-            <b>{subjectMark(x).code}</b> {x.short || x.name}
-          </button>
-        ))}
-        {onAddSubject && <button class="chip" onClick={() => setAdding(true)} aria-label="Add a subject"><Icon name="plus" size={16} /> Add</button>}
-      </div>
-
       <section class="card subj-head">
         <div class="sh-top">
           <span class={`grade-pill ${pred?.grade ? '' : 'none'}`} aria-label={pred?.grade ? `Predicted grade ${pred.grade}` : 'No predicted grade yet'}>{pred?.grade || '–'}</span>
@@ -288,23 +281,15 @@ export function Practice({ subject, setSubject, onAddSubject, topics, ready, sta
       </section>
       {serverError && <p class="muted small">Couldn't refresh {s.short}. Showing what's on this device. <a onClick={retry}>Try again</a></p>}
 
-      {(paperAccess || drillsOn) && (
-        <div class="segmented" role="tablist" aria-label="Practice type">
-          <button role="tab" aria-selected={v === 'topics' ? 'true' : 'false'} class={v === 'topics' ? 'on' : ''} onClick={() => setView('topics')}>Topics</button>
-          {paperAccess && <button role="tab" aria-selected={v === 'papers' ? 'true' : 'false'} class={v === 'papers' ? 'on' : ''} onClick={() => setView('papers')}>Papers</button>}
-          {drillsOn && <button role="tab" aria-selected={v === 'drills' ? 'true' : 'false'} class={v === 'drills' ? 'on' : ''} onClick={() => setView('drills')}>Drills</button>}
-        </div>
-      )}
+      <SubTabs tab="practice" label="Practice" value={v} onChange={setView} items={[
+        { id: 'topics', label: 'Topics', icon: 'target' },
+        ...(paperAccess ? [{ id: 'papers', label: 'Papers', icon: 'paper' }] : []),
+        { id: 'mistakes', label: 'Mistakes', icon: 'review', count: mistakes || due || null },
+        ...(drillsOn ? [{ id: 'drills', label: 'Drills', icon: 'zap' }] : []),
+      ]} />
 
       {v === 'topics' && (
         <>
-          {(due || mistakes) ? (
-            <section class="card list-card list-rows">
-              <ListRow lead={<Icon name="review" />} title={due ? `${due} questions due for review` : `${mistakes} mistakes to fix`}
-                trail={<span class="go-text">Review</span>}
-                onClick={() => onStart({ mode: 'review', subject, title: 'Review', qmode: 'mistakes', limit: 10 })} />
-            </section>
-          ) : null}
           {data.units.length > 0
             ? <SubjectGrid units={data.units} subject={subject} wide={wide} onOpen={(p) => { track('topic_sheet_open', { topic: p.id }); setPoint(p); }} />
             : byPaper.length > 0 ? (
@@ -318,6 +303,19 @@ export function Practice({ subject, setSubject, onAddSubject, topics, ready, sta
             ) : <Skeleton lines={3} class="plain" />}
           <Btn kind="secondary" class="block custom-quiz" disabled={!totalReady} onClick={() => { track('custom_quiz_open'); setCustom(true); }}>Custom quiz</Btn>
         </>
+      )}
+
+      {v === 'mistakes' && (
+        <section class="card empty-state mistakes-pane">
+          <Nib size={72} mood="thinking" />
+          {(due || mistakes) ? (
+            <>
+              <p><b>{due ? `${due} questions due for review` : `${mistakes} ${mistakes === 1 ? 'mistake' : 'mistakes'} to fix`}</b></p>
+              <p class="muted small">Wrong answers count too. Fixing them is the quickest way to gain marks.</p>
+              <Btn class="block" onClick={() => onStart({ mode: 'review', subject, title: 'Review', qmode: 'mistakes', limit: 10 })}>Fix my mistakes</Btn>
+            </>
+          ) : <p class="muted">No mistakes waiting in {s.short}. Questions you get wrong will show up here to try again.</p>}
+        </section>
       )}
 
       {v === 'papers' && (
