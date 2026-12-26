@@ -1,45 +1,59 @@
-// Me tab (spec 05): the social profile on top, then the engine's pieces (week, predicted grades, grids,
-// badges, study settings, parent report), then plan, classes and account rows. Sub-pages open in the tab.
-import { Btn, ListRow } from '../kit.jsx';
-import { Icon } from '../icons.jsx';
+// Me tab (spec 05, redone in spec 11 section 11): icon sub-tabs Stats, Badges, Credits and Settings, each fitting on a
+// screen. Sub-pages (privacy, account, study, classes, teacher) open in the tab with a way back to Settings.
+import { useState } from 'preact/hooks';
+import { Btn } from '../kit.jsx';
 import { MeEngine } from '../engine/me.jsx';
 import { MeSocial } from './social/Me.jsx';
 import { SocialSettings } from './social/Settings.jsx';
-import { PlanRow, RenewalNotice } from './Billing.jsx';
-import { AndroidRow } from '../marketing/lazy.jsx';
+import { RenewalNotice } from './Billing.jsx';
 import { Classes } from './Classes.jsx';
 import { Teacher } from './Teacher.jsx';
 import { Profile } from './Profile.jsx';
+import { Store } from './Store.jsx';
+import { SettingsHub } from './SettingsHub.jsx';
+import { SubTabs, lastSub } from '../shell/SubTabs.jsx';
+
+const SUBS = ['stats', 'badges', 'credits', 'prefs'];
 
 function Back({ go }) {
-  return <Btn kind="quiet" onClick={() => go('me')}>Back to Me</Btn>;
+  return <Btn kind="quiet" onClick={() => go('me/prefs')}>Back to Settings</Btn>;
 }
 
 export function MeTab(props) {
-  const { user, me, go, subpage = '' } = props;
+  const { user, me, go, subpage = '', refreshMe } = props;
   const [first, second] = String(subpage || '').split('/');
+  const [view, setView] = useState(() => (SUBS.includes(first) ? first : lastSub('me', SUBS, 'stats')));
   if (first === 'settings') return <><Back go={go} /><SocialSettings go={go} /></>;
   if (first === 'classes') return <><Back go={go} /><Classes go={go} /></>;
   if (first === 'teacher') return <><Back go={go} /><Teacher me={me} go={go} /></>;
   if (first === 'account') return <><Back go={go} /><Profile {...props} /></>;
-  const focusBadge = first === 'badges' ? (second || null) : null;
+  if (first === 'study') return <><Back go={go} /><div class="screen"><MeEngine uid={user?.id} user={user} go={go} part="study" /></div></>;
+  const v = SUBS.includes(first) ? first : view;
+  const pick = (id) => { setView(id); go(`me/${id}`); };
+  const tabs = (
+    <SubTabs tab="me" label="Me" value={v} onChange={pick} items={[
+      { id: 'stats', label: 'Stats', icon: 'chart' },
+      { id: 'badges', label: 'Badges', icon: 'badge' },
+      { id: 'credits', label: 'Credits', icon: 'coin' },
+      { id: 'prefs', label: 'Settings', icon: 'gear' },
+    ]} />
+  );
+  const goMe = (r) => go(r === 'settings' ? 'me/settings' : r);
+  if (v === 'credits') return <div class="me-credits"><div class="screen me-tabs-wrap">{tabs}</div><Store me={me} refreshMe={refreshMe} /></div>;
+  if (v === 'prefs') return <div class="screen">{tabs}<SettingsHub me={me} go={go} /></div>;
+  if (v === 'badges') {
+    return (
+      <div class="screen">{tabs}
+        <MeEngine uid={user?.id} user={user} go={go} part="badges" focusBadge={first === 'badges' ? (second || null) : null} />
+        <p class="small muted center">Pin up to 3 badges to your profile: View profile, then Edit.</p>
+      </div>
+    );
+  }
   const extra = (
     <>
       <RenewalNotice me={me} />
-      <MeEngine uid={user?.id} user={user} go={go} focusBadge={focusBadge} />
-      <section class="card list-card list-rows me-rows">
-        <ListRow lead={<Icon name="chart" />} title="Progress and history" sub="Weak spots, marks by topic and past quizzes" onClick={() => go('me/progress')} />
-        <ListRow lead={<Icon name="coin" />} title="Credits and plan" trail={<span class="num">{me?.credits ?? 0}</span>} onClick={() => go('store')} />
-        <PlanRow me={me} go={go} />
-        <AndroidRow page="me" />
-        <ListRow lead={<Icon name="friends" />} title="My classes" sub="Join a class with your teacher's code" onClick={() => go('me/classes')} />
-        <ListRow lead={<Icon name="paper" />} title="I'm a teacher" onClick={() => go('me/teacher')} />
-        <ListRow lead={<Icon name="me" />} title="Profile and privacy" sub="Username, flag, school and who sees what" onClick={() => go('me/settings')} />
-        <ListRow lead={<Icon name="review" />} title="Account and appearance" sub="Name, theme and sign out" onClick={() => go('me/account')} />
-        {(me?.settings?.support_enabled || me?.is_admin) && <ListRow lead={<Icon name="help" />} title="Help and support" sub="How things work, and asking for help" onClick={() => go('help')} />}
-        {me?.is_admin && <ListRow lead={<Icon name="admin" />} title="Admin dashboard" onClick={() => go('admin')} />}
-      </section>
+      <MeEngine uid={user?.id} user={user} go={go} part="stats" />
     </>
   );
-  return <MeSocial go={(r) => go(r === 'settings' ? 'me/settings' : r)} extra={extra} />;
+  return <><div class="screen me-tabs-wrap">{tabs}</div><MeSocial go={goMe} extra={extra} /></>;
 }

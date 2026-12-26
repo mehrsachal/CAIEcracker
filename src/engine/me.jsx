@@ -250,7 +250,8 @@ export function StudyPlanSheet({ open, onClose }) {
   );
 }
 
-export function MeEngine({ uid, user, go, onPaper, focusBadge = null }) {
+// part (Me sub-tabs, spec 11 section 11): 'stats', 'badges' or 'study'; null shows every card.
+export function MeEngine({ uid, user, go, onPaper, focusBadge = null, part = null }) {
   const [me, setMe] = useState(() => readCache('me_v1', uid));
   const [err, setErr] = useState(null);
   const refresh = () => loadMeEngine(uid).then((d) => { setMe(d); setErr(null); }).catch(setErr);
@@ -258,13 +259,17 @@ export function MeEngine({ uid, user, go, onPaper, focusBadge = null }) {
   if (!me) return err ? <ErrorBox error={err} onRetry={refresh} /> : <div class="eng-placeholder" style={{ minHeight: '400px' }} aria-busy="true" />;
   return (
     <div class="eng-me">
-      <WeekStats week={me.week} />
-      <PredictedGrades rows={me.predicted} onPaper={onPaper || (go ? () => go('papers') : null)} />
-      <ProgressGridCard grid={me.grid} />
-      <SubjectGrids rows={me.subject_grids} onOpen={(c) => { try { localStorage.setItem('cc.subject', c); } catch (_) { /* ignore */ } go?.('learn'); }} />
-      <BadgesSection badges={me.badges} earned={me.badges_earned} focusId={focusBadge} />
-      <StudySettings user={user} settings={me.settings} onSaved={refresh} />
-      <ParentReportRow links={me.parent_links} onChange={refresh} />
+      {(!part || part === 'stats') && <>
+        <WeekStats week={me.week} />
+        <PredictedGrades rows={me.predicted} onPaper={onPaper || (go ? () => go('papers') : null)} />
+        <ProgressGridCard grid={me.grid} />
+        <SubjectGrids rows={me.subject_grids} onOpen={(c) => { try { localStorage.setItem('cc.subject', c); } catch (_) { /* ignore */ } go?.('learn'); }} />
+      </>}
+      {(!part || part === 'badges') && <BadgesSection badges={me.badges} earned={me.badges_earned} focusId={focusBadge} />}
+      {(!part || part === 'study') && <>
+        <StudySettings user={user} settings={me.settings} onSaved={refresh} />
+        <ParentReportRow links={me.parent_links} onChange={refresh} />
+      </>}
     </div>
   );
 }
