@@ -20,11 +20,16 @@
 /* drills */
 .drill-pic { position: relative; width: 100%; max-width: 560px; margin: 0 auto; touch-action: manipulation; user-select: none; }
 .drill-pic img { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); background: #fff; }
-.drill-pin { position: absolute; transform: translate(-50%, -50%); min-width: 34px; height: 34px; border-radius: 999px; border: 2px solid #fff;
-  background: var(--ink, #1B2145); color: #fff; font: inherit; font-weight: 900; font-size: 15px; cursor: pointer; box-shadow: 0 2px 6px rgba(27,33,69,.25); padding: 0 6px; }
-.drill-pin.chosen { background: var(--sc-brand); }
-.drill-pin.right { background: var(--sc-earned); }
-.drill-pin.missed { background: var(--sc-missed); border-style: dashed; }
+/* Spots (26 Dec): a see-through outline on the target, the number in a badge just outside it. Fixed colours,
+   because the picture is always white, so they read the same in light and dark mode. */
+.drill-spot { position: absolute; transform: translate(-50%, -50%); aspect-ratio: 1; min-height: 0; padding: 0; border-radius: 999px;
+  border: 3px solid #1B2145; background: transparent; box-shadow: 0 0 0 2px rgba(255,255,255,.9); cursor: pointer; }
+.drill-spot.chosen { border-color: #D4213D; } .drill-spot.right { border-color: #178A55; } .drill-spot.missed { border-color: #B01A33; border-style: dashed; }
+.drill-badge { position: absolute; transform: translate(-50%, -50%); min-width: 22px; height: 22px; padding: 0 5px; border-radius: 999px; pointer-events: none;
+  background: #1B2145; color: #FFFFFF; border: 2px solid #FFFFFF; font: 900 12px/18px Nunito, system-ui, sans-serif; text-align: center; box-shadow: 0 1px 3px rgba(27,33,69,.3); }
+.drill-badge.chosen { background: #D4213D; } .drill-badge.right { background: #178A55; } .drill-badge.missed { background: #B01A33; }
+.drill-spot:focus-visible { outline: 3px solid #2F7CF6; outline-offset: 2px; }
+.drill-player > .link-btn { display: inline-flex; align-items: center; min-height: 44px; margin-top: 12px; position: relative; z-index: 1; }
 .drill-tap { position: absolute; width: 18px; height: 18px; border-radius: 999px; transform: translate(-50%, -50%); border: 3px solid var(--sc-brand); pointer-events: none; }
 .drill-ring { position: absolute; transform: translate(-50%, -50%); border-radius: 999px; border: 3px dashed var(--sc-earned); pointer-events: none; }
 .drill-ring.missed { border-color: var(--sc-missed); }
@@ -40,4 +45,7 @@
 .drill-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .drill-cards button { text-align: left; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 10px; cursor: pointer; }
 .drill-cards .placeholder { display: flex; align-items: center; justify-content: center; font-weight: 900; color: var(--muted); }
-@media (prefers-reduced-motion: reduce) { .drill-pin { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .drill-spot { transition: none; } }
+/* Admin's drill editor preview keeps small pins (fixed colours, readable in dark mode). */
+.drill-pin { position: absolute; transform: translate(-50%, -50%); min-width: 26px; height: 26px; border-radius: 999px; border: 2px solid #fff;
+  background: #1B2145; color: #fff; font: 900 13px/22px Nunito, system-ui, sans-serif; text-align: center; padding: 0 5px; }

@@ -131,8 +131,8 @@ ok(root.textContent.includes('Name the parts'), 'Drills can still show all subje
 await fresh(h(DrillPlayer, { id: 11, onExit() {} }));
 ok($('.drill-pic img') && $('.drill-pic img').getAttribute('src').startsWith('data:image/svg+xml'), 'drill picture shown through an img');
 ok(btn('check').disabled, 'check waits until every pin has an answer');
-await click($$('.drill-pin')[0]); await click($$('.sheet .chip').find((b) => b.textContent === 'Ammeter'));
-await click($$('.drill-pin')[1]); await click($$('.sheet .chip').find((b) => b.textContent === 'Fuse'));
+await click($$('.drill-spot')[0]); await click($$('.sheet .chip').find((b) => b.textContent === 'Ammeter'));
+await click($$('.drill-spot')[1]); await click($$('.sheet .chip').find((b) => b.textContent === 'Fuse'));
 await click(btn('check'), 80);
 const att = called('app_drill_attempt').pop();
 ok(att && att[1].p_drill === 11 && JSON.stringify(att[1].p_missed) === '["v"]', 'drill sends only the missed items');

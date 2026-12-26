@@ -633,3 +633,5 @@ select pg_temp.ok(jsonb_typeof(pp__social_days('eeeeeeee-0000-0000-0000-00000000
 update pp_profiles set timezone = 'Asia/Karachi', tz_changed_at = null where user_id = 'eeeeeeee-0000-0000-0000-0000000000e2';
 update pp_profiles set timezone = 'UTC' where user_id = 'eeeeeeee-0000-0000-0000-0000000000e2';
 select pg_temp.ok((select timezone from pp_profiles where user_id = 'eeeeeeee-0000-0000-0000-0000000000e2') = 'Asia/Karachi', 'V01 plain UTC from a device keeps the real time zone');
+-- V01: the titration table drawing is cut to its content and its spots follow
+select pg_temp.ok((select svg like '%viewBox="0 0 400 240"%' and abs((spec->'spots'->0->>'y')::numeric - 0.604) < 0.001 from pp_drills where slug = '9701-results-table'), 'V01 titration drawing cropped, spots moved to match');

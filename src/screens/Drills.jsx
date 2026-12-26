@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { subjectMeta } from '../api.js';
 import {
   DRILL_FORMATS, choiceOptions, drillItems, gradeChoices, gradeMistakes, gradeOrder, loadDrill, loadDrills, sendDrillAttempt,
-  shuffle, spotsFound, svgRatio, svgSrc,
+  shuffle, spotGeom, spotsFound, svgRatio, svgSrc, svgTextBoxes,
 } from '../api/schools.js';
 import { Btn, ErrorBox, Nib, Sheet } from '../ui.jsx';
 import './schools.css';
@@ -90,6 +90,7 @@ export function DrillPlayer({ id, onExit }) {
   if (error) return <div class="screen sc-screen"><ErrorBox error={error} onRetry={load} /><Btn kind="ghost" class="block" onClick={() => onExit(false)}>Back to drills</Btn></div>;
   if (!d) return <div class="screen sc-screen"><div class="card muted">Loading…</div></div>;
   const items = drillItems(d.format, d.spec);
+  const ratio = svgRatio(d.svg); const texts = svgTextBoxes(d.svg);
   const missed = result ? new Set(result.missed) : null;
   const found = d.format === 'mistake' ? new Set(spotsFound(d.spec, taps)) : null;
   const ready = d.format === 'order' ? true : d.format === 'mistake' ? taps.length > 0 : items.every((p) => answers[p.id]);
@@ -125,13 +126,20 @@ export function DrillPlayer({ id, onExit }) {
       <h2>{d.title}</h2>
       <p class="small">{d.prompt || DRILL_FORMATS[d.format]?.how}</p>
       {d.svg && (
-        <div class="drill-pic" ref={picRef} onClick={tapPicture} style={{ aspectRatio: `1 / ${svgRatio(d.svg)}` }}>
+        <div class="drill-pic" ref={picRef} onClick={tapPicture} style={{ aspectRatio: `1 / ${ratio}` }}>
           <img src={svgSrc(d.svg)} alt={`Diagram: ${d.title}`} draggable={false} />
-          {(d.format === 'label' || d.format === 'audit') && items.map((p, i) => (
-            <button class={`drill-pin ${pinClass(p)}`} style={{ left: `${p.x * 100}%`, top: `${p.y * 100}%` }}
-              aria-label={`Part ${i + 1}${answers[p.id] ? `, you picked ${answers[p.id]}` : ''}`}
-              onClick={(e) => { e.stopPropagation(); if (!result) setPicking(p); }}>{i + 1}</button>
-          ))}
+          {(d.format === 'label' || d.format === 'audit') && items.map((p, i) => {
+            // The outline marks the target and stays see-through; the number sits outside it (26 Dec).
+            const g = spotGeom(p, d.format, ratio, texts);
+            return (
+              <>
+                <button class={`drill-spot ${pinClass(p)}`} style={{ left: `${g.cx * 100}%`, top: `${(g.cy / ratio) * 100}%`, width: `max(40px, ${g.r * 200}%)` }}
+                  aria-label={`${d.format === 'audit' ? 'Spot' : 'Part'} ${i + 1}${answers[p.id] ? `, you picked ${answers[p.id]}` : ''}`}
+                  onClick={(e) => { e.stopPropagation(); if (!result) setPicking(p); }} />
+                <span class={`drill-badge ${pinClass(p)}`} aria-hidden="true" style={{ left: `${g.badge.x * 100}%`, top: `${(g.badge.y / ratio) * 100}%` }}>{i + 1}</span>
+              </>
+            );
+          })}
           {d.format === 'mistake' && taps.map((t) => <span class="drill-tap" style={{ left: `${t.x * 100}%`, top: `${t.y * 100}%` }} />)}
           {d.format === 'mistake' && result && items.map((s) => (
             <span class={`drill-ring ${missed.has(s.id) ? 'missed' : ''}`} style={{ left: `${s.x * 100}%`, top: `${s.y * 100}%`, width: `${(s.r || 0.08) * 200}%`, aspectRatio: '1' }} />

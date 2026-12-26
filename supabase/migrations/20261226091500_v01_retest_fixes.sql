@@ -299,3 +299,12 @@ begin
 end $$;
 revoke execute on function public.app_upgrade_pitch(text) from public, anon;
 grant execute on function public.app_upgrade_pitch(text) to authenticated;
+
+-- The titration table drill had a large empty band under the mean titre line (Sachal's screenshot, 26 Dec):
+-- the drawing is cut from 300 to 240 units tall and its spots are moved to match. Runs once (only on the old size).
+update public.pp_drills d
+   set svg = replace(replace(d.svg, 'viewBox="0 0 400 300"', 'viewBox="0 0 400 240"'), 'height="300"', 'height="240"'),
+       spec = jsonb_set(d.spec, '{spots}', (
+         select jsonb_agg(s || jsonb_build_object('y', round((s->>'y')::numeric * 300 / 240, 3)) order by o)
+         from jsonb_array_elements(d.spec->'spots') with ordinality e(s, o)))
+ where d.slug = '9701-results-table' and d.svg like '%viewBox="0 0 400 300"%' and jsonb_typeof(d.spec->'spots') = 'array';

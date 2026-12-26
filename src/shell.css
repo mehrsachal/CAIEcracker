@@ -294,3 +294,5 @@ main { padding: 0 16px 24px; }
 .empty-card, .friends-empty { text-align: center; } .friends-empty .nib, .empty-card .nib { margin: 0 auto; display: block; }
 .board-row, .lb-row { padding-right: 12px; }
 .result-row, .res-row { flex-wrap: nowrap; } .result-row > :last-child, .res-row > :last-child { flex: 0 0 auto; }
+/* A disabled main button reads clearly in both modes (26 Dec: grey on dark red was hard to read). */
+.btn-primary:disabled { opacity: 1; background: var(--surface-2); color: var(--muted); box-shadow: none !important; }
