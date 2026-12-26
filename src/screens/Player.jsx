@@ -57,9 +57,11 @@ function SnapAnswer({ q, value, onChange, locked }) {
   const list = PHOTOS.get(pid) || [];
   const [, force] = useState(0);
   const [err, setErr] = useState(null);
-  async function pick(e) {
-    const files = [...(e.target.files || [])].slice(0, MAX_PHOTOS - list.length);
-    e.target.value = '';
+  const [cam, setCam] = useState(null); // webcam preview on a laptop, only after a tap
+  const [drag, setDrag] = useState(false);
+  async function addFiles(files0) {
+    const files = [...files0].filter((f) => /^image\//.test(f.type)).slice(0, MAX_PHOTOS - list.length);
+    if (!files.length) return;
     setErr(null);
     try {
       const add = [];
@@ -68,6 +70,28 @@ function SnapAnswer({ q, value, onChange, locked }) {
       onChange({ ...(value || {}), photos: PHOTOS.get(pid).length });
       force((n) => n + 1);
     } catch (_) { setErr('That photo could not be opened. Try another one.'); }
+  }
+  const pick = (e) => { const fl = e.target.files; addFiles(fl || []); e.target.value = ''; };
+  // Laptop ways in (spec 11 section 16): paste (Ctrl+V), drag and drop, or the webcam after a tap. Same limits.
+  useEffect(() => {
+    if (locked) return undefined;
+    const onPaste = (e) => { const fl = [...(e.clipboardData?.files || [])]; if (fl.length) { e.preventDefault(); addFiles(fl); } };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [locked, list.length]);
+  async function openCam() {
+    setErr(null);
+    try { const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1600 } }, audio: false }); setCam(st); }
+    catch (_) { setErr("The camera didn't open. You can choose a file instead."); }
+  }
+  function closeCam() { cam?.getTracks().forEach((t) => t.stop()); setCam(null); }
+  useEffect(() => () => cam?.getTracks().forEach((t) => t.stop()), [cam]);
+  async function shoot(video) {
+    const c = document.createElement('canvas'); c.width = video.videoWidth; c.height = video.videoHeight;
+    c.getContext('2d').drawImage(video, 0, 0);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9));
+    closeCam();
+    if (blob) addFiles([new File([blob], 'webcam.jpg', { type: 'image/jpeg' })]);
   }
   function remove(i) {
     const next = list.filter((_, k) => k !== i);
@@ -84,11 +108,22 @@ function SnapAnswer({ q, value, onChange, locked }) {
           ))}
         </div>
       )}
-      {!locked && list.length < MAX_PHOTOS && (
-        <label class="photo-pick">
-          <input type="file" accept="image/*" capture="environment" multiple onChange={pick} hidden />
-          <span class="btn btn-secondary block">{list.length ? 'Add another page' : 'Snap your written answer'}</span>
-        </label>
+      {!locked && list.length < MAX_PHOTOS && !cam && (
+        <div class={`snap-drop ${drag ? 'over' : ''}`} onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
+          onDrop={(e) => { e.preventDefault(); setDrag(false); addFiles(e.dataTransfer?.files || []); }}>
+          <label class="photo-pick">
+            <input type="file" accept="image/*" capture="environment" multiple onChange={pick} hidden />
+            <span class="btn btn-secondary block">{list.length ? 'Add another page' : 'Snap your written answer'}</span>
+          </label>
+          {typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia && <Btn kind="quiet" class="desk-tab-only" onClick={openCam}>Use webcam</Btn>}
+          <p class="muted tiny desk-tab-only">Or drop a picture here, or paste one (Ctrl+V).</p>
+        </div>
+      )}
+      {cam && (
+        <div class="webcam">
+          <video autoPlay playsInline muted ref={(v) => { if (v && v.srcObject !== cam) v.srcObject = cam; }} />
+          <div class="row"><Btn onClick={(e) => shoot(e.currentTarget.closest('.webcam').querySelector('video'))}>Take picture</Btn><Btn kind="ghost" onClick={closeCam}>Cancel</Btn></div>
+        </div>
       )}
       {err && <p class="form-error small">{err}</p>}
     </div>
@@ -211,9 +246,11 @@ function QuestionCard({ q, value, onChange, locked, deferred, follows, extras, p
         <Blocks blocks={q.stem_blocks} class="stem" />
       </div>
       {isScan(q) && <p class="zoom-hint">Tap the page to zoom in. Pinch to zoom further.</p>}
-      <AnswerInput q={q} value={value} onChange={onChange} locked={locked} deferred={deferred} />
-      {practice && !locked && isWritten(q) && <KeywordBingo keywords={ex.keywords} text={value?.text} />}
-      {practice && !locked && <HintLadder hints={ex.hints} used={Number(value?.hints) || 0} onUse={(n) => onChange({ ...(value || {}), hints: n })} />}
+      <div class="qanswer">
+        <AnswerInput q={q} value={value} onChange={onChange} locked={locked} deferred={deferred} />
+        {practice && !locked && isWritten(q) && <KeywordBingo keywords={ex.keywords} text={value?.text} />}
+        {practice && !locked && <HintLadder hints={ex.hints} used={Number(value?.hints) || 0} onUse={(n) => onChange({ ...(value || {}), hints: n })} />}
+      </div>
     </div>
   );
 }

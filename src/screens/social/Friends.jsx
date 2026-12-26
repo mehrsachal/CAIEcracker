@@ -7,6 +7,7 @@ import { dismissSuggestion, dismissedSuggestions, feed as loadFeed, friendReques
 import { Btn, ErrorBox, Nib, Sheet } from '../../ui.jsx';
 import { Icon } from '../../icons-more.jsx';
 import { SubTabs, lastSub } from '../../shell/SubTabs.jsx';
+import { useLayout } from '../../shell/useLayout.js';
 import { AvatarArt } from '../../avatars.jsx';
 import { burst, haptic } from '../../motion.js';
 import { featureUsed } from '../../nudges.js';
@@ -23,20 +24,26 @@ export function Friends({ go, initial = null }) {
   const [seg, setSeg] = useState(() => (SUBS.includes(initial) ? initial : lastSub('friends', SUBS, null)));
   useEffect(() => { loadFriends().then(setFr).catch(() => setFr({ friends: [], incoming: [], outgoing: [] })); }, []);
   // No friends yet: People opens by default.
-  const shown = seg || (fr && !fr.friends.length ? 'people' : 'feed');
+  const wide = useLayout() === 'laptop';
+  let shown = seg || (fr && !fr.friends.length ? 'people' : 'feed');
+  if (wide && shown === 'people') shown = 'feed';
   const pick = (id) => { setSeg(id); featureUsed(`friends.${id}`); };
+  const items = [
+    { id: 'feed', label: 'Feed', icon: 'chat' },
+    { id: 'people', label: 'People', icon: 'userPlus', count: fr?.incoming?.length || 0 },
+    { id: 'school', label: 'School', icon: 'school' },
+    { id: 'classes', label: 'Classes', icon: 'paper' },
+  ];
   return (
-    <div class="screen soc friends-tab">
-      <SubTabs tab="friends" label="Friends" value={shown} onChange={pick} items={[
-        { id: 'feed', label: 'Feed', icon: 'chat' },
-        { id: 'people', label: 'People', icon: 'userPlus', count: fr?.incoming?.length || 0 },
-        { id: 'school', label: 'School', icon: 'school' },
-        { id: 'classes', label: 'Classes', icon: 'paper' },
-      ]} />
-      {shown === 'feed' && <><Stories fr={fr} go={go} /><Feed onFindFriends={() => pick('people')} go={go} /></>}
-      {shown === 'people' && <People fr={fr} setFr={setFr} go={go} />}
-      {shown === 'school' && <MySchool go={go} />}
-      {shown === 'classes' && <ClassesPane go={go} />}
+    <div class={`screen soc friends-tab ${wide ? 'two-pane' : ''}`}>
+      <div class="pane-main">
+        <SubTabs tab="friends" label="Friends" value={shown} onChange={pick} items={wide ? items.filter((i) => i.id !== 'people') : items} />
+        {shown === 'feed' && <><Stories fr={fr} go={go} /><Feed onFindFriends={() => pick('people')} go={go} /></>}
+        {shown === 'people' && <People fr={fr} setFr={setFr} go={go} />}
+        {shown === 'school' && <MySchool go={go} />}
+        {shown === 'classes' && <ClassesPane go={go} />}
+      </div>
+      {wide && <aside class="pane-side"><h3 class="pane-title">People</h3><People fr={fr} setFr={setFr} go={go} /></aside>}
     </div>
   );
 }

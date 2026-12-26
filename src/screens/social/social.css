@@ -155,3 +155,14 @@
 .kudo { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--s-line, #E5E7EE); background: var(--s-surface, #fff); font: inherit; font-size: 14px; font-weight: 700; color: inherit; }
 .kudo.on { border-color: #D4213D; background: #FDE7EB; color: #B01A33; }
 .kudo-n { font-variant-numeric: tabular-nums; opacity: .8; }
+
+.short-code { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.short-code b { font-size: 22px; letter-spacing: .08em; }
+.add-code { width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 6px; }
+.add-code .row { display: flex; gap: 8px; }
+.add-code input { flex: 1; min-height: 44px; text-transform: uppercase; }
+@media (min-width: 700px) { .phone-only { display: none !important; } }
+
+.share-row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.desk-tab-only-inline { display: none !important; }
+@media (min-width: 700px) { .desk-tab-only-inline { display: inline-flex !important; } }

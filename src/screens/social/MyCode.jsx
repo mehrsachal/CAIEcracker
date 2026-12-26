@@ -28,7 +28,7 @@ export function MyCode({ p, onClose }) {
   useEffect(() => { rpc('app_my_code', { p_new: false }).then((r) => { setOn(r); if (!r.on) { keep(null); setCode(null); } }).catch(setErr); }, []);
   async function fresh() {
     setBusy(true); setErr(null);
-    try { const r = await rpc('app_my_code', { p_new: true }); const c = { token: r.token, expires_at: r.expires_at }; keep(c); setCode(c); setOn({ on: true, expires_at: r.expires_at, minor: r.minor }); } catch (e) { setErr(e); } finally { setBusy(false); }
+    try { const r = await rpc('app_my_code', { p_new: true }); const c = { token: r.token, short: r.short, expires_at: r.expires_at }; keep(c); setCode(c); setOn({ on: true, expires_at: r.expires_at, minor: r.minor }); } catch (e) { setErr(e); } finally { setBusy(false); }
   }
   async function off() {
     setBusy(true); try { await rpc('app_my_code_off', {}); keep(null); setCode(null); setOn({ on: false }); } catch (e) { setErr(e); } finally { setBusy(false); }
@@ -56,14 +56,34 @@ export function MyCode({ p, onClose }) {
           ? <><p class="center">Your code is off. Turn it on to show a friend in person; it switches off after 24 hours.</p><Btn class="block" loading={busy} onClick={fresh}>Turn on 24 h</Btn></>
           : <><p class="center">{on.on ? 'Your code is on, but it was made on another phone.' : 'Make your code so friends can add you by scanning it.'}</p><Btn class="block" loading={busy} onClick={fresh}>Make my code</Btn></>)}
       <div class="icon-row">
-        <button type="button" class="icon-tile" onClick={() => setScan(true)}><span><Icon name="eye" size={22} /></span><small>Scan a friend</small></button>
+        <button type="button" class="icon-tile phone-only" onClick={() => setScan(true)}><span><Icon name="eye" size={22} /></span><small>Scan a friend</small></button>
         <button type="button" class="icon-tile" disabled={!showing} onClick={share}><span><Icon name="share" size={22} /></span><small>Share</small></button>
         <button type="button" class="icon-tile" disabled={busy} onClick={showing && minor ? off : fresh}><span><Icon name={showing && minor ? 'lock' : 'zap'} size={22} /></span><small>{showing && minor ? 'Turn off' : 'New code'}</small></button>
       </div>
+      {showing && code.short && (
+        <div class="short-code">
+          <span>Or type this code</span><b class="num">{code.short}</b>
+          <Btn kind="secondary" class="btn-sm" onClick={() => { navigator.clipboard?.writeText(code.short).then(() => setMsg('Code copied'), () => setMsg(code.short)); }}>Copy</Btn>
+        </div>
+      )}
       {scan && <p class="s-card center" role="status">Open your phone's camera and point it at their code. The link opens here.</p>}
+      <AddByCode />
       {msg && <p class="form-ok center" role="status">{msg}</p>}
       {minor && <p class="muted tiny center">Show it in person only. Please don't post it.</p>}
     </div>
+  );
+}
+
+// "Add a friend by code" (spec 11 section 16): for laptops, where nobody scans. Same rules as the QR.
+function AddByCode() {
+  const [v, setV] = useState('');
+  const ok = /^[2-9A-HJ-NP-Za-hj-np-z]{4}-?[2-9A-HJ-NP-Za-hj-np-z]{4}$/.test(v.trim());
+  return (
+    <form class="add-code" onSubmit={(e) => { e.preventDefault(); if (ok) location.hash = `#/f/${v.trim().toUpperCase()}`; }}>
+      <label for="fcode">Add a friend by code</label>
+      <div class="row"><input id="fcode" class="input" value={v} maxLength={9} autoCapitalize="characters" autoComplete="off" placeholder="ABCD-2345" onInput={(e) => setV(e.target.value)} />
+        <Btn type="submit" disabled={!ok}>Add</Btn></div>
+    </form>
   );
 }
 

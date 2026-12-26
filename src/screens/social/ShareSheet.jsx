@@ -66,6 +66,12 @@ function ShareUI({ input, onClose }) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000); setMsg('Saved');
   }
+  // Laptop share row (spec 11 section 16): copy the picture, email or WhatsApp Web with the plain link.
+  const shareUrl = () => input.link || (card.username ? profileLink(card.username) : location.origin + location.pathname);
+  async function copyImage() {
+    try { const b = await cardBlob(card); await navigator.clipboard.write([new ClipboardItem({ [b.type]: b })]); setMsg('Picture copied'); }
+    catch (_) { setMsg('Could not copy the picture. Try Save image.'); }
+  }
   async function copy() {
     const link = input.link || (card.username ? profileLink(card.username) : location.origin + location.pathname);
     try { await navigator.clipboard.writeText(link); setMsg('Link copied'); } catch (_) { setMsg(link); }
@@ -88,9 +94,12 @@ function ShareUI({ input, onClose }) {
         {qr && <Toggle on={addQr} label="Add my code to the picture" onChange={setAddQr} />}
         {code && input.template !== 'invite' && !(qr && addQr) && <Toggle on={showCode} label="Add my invite code" onChange={setShowCode} />}
         <Btn class="block" onClick={share} disabled={!url}>Share</Btn>
-        <div class="row-btns" style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
+        <div class="row-btns share-row">
           <Btn kind="secondary" onClick={async () => download(await file())} disabled={!url}>Save image</Btn>
           <Btn kind="secondary" onClick={copy}>Copy link</Btn>
+          {typeof ClipboardItem !== 'undefined' && <Btn kind="secondary" class="desk-tab-only-inline" disabled={!url} onClick={copyImage}>Copy image</Btn>}
+          <a class="btn btn-secondary desk-tab-only-inline" href={`mailto:?subject=${encodeURIComponent('CAIE Cracker')}&body=${encodeURIComponent(shareUrl())}`}>Email</a>
+          <a class="btn btn-secondary desk-tab-only-inline" target="_blank" rel="noopener noreferrer" href={`https://wa.me/?text=${encodeURIComponent(shareUrl())}`}>WhatsApp</a>
         </div>
         {msg && <p class="form-ok" role="status">{msg}</p>}
       </div>

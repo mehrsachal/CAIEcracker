@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { signOutClean } from '../shell/device.js';
 import { clearStudentData, saveProfile, sb } from '../api.js';
 import { Btn, Sheet } from '../ui.jsx';
 
@@ -32,7 +33,7 @@ export function Profile({ user, profile, setProfile, me, go }) {
         {msg && <p class="form-ok">{msg}</p>}
       </section>
       <p class="legal-links tiny center"><a href="#/terms">Terms</a> · <a href="#/privacy">Privacy</a> · <a href="#/refunds">Refunds</a> · <a href="#/contact">Contact</a></p>
-      <Btn kind="ghost" class="block" onClick={() => { clearStudentData(); sb.auth.signOut(); }}>Sign out</Btn>
+      <Btn kind="ghost" class="block" onClick={() => signOutClean(sb)}>Sign out</Btn>
       <button type="button" class="link center-link small" onClick={() => setDel({ typed: '' })}>Delete my account</button>
       <Sheet open={!!del} onClose={() => setDel(null)} title="Delete your account?">
         <p>Your progress, credits and history will be deleted within 30 days, and you'll be signed out now. Payment records the law asks us to keep stay. This can't be undone.</p>

@@ -725,10 +725,14 @@ select pg_temp.ok((app_my_code()->>'on')::boolean is not true, 'W02 an under-16'
 insert into qr_tok select 'minor', app_my_code(true)->>'token';
 select pg_temp.ok((app_my_code()->>'expires_at')::timestamptz between now() + interval '23 hours' and now() + interval '25 hours', 'W02 an under-16''s code lasts 24 hours');
 select pg_temp.ok(app_code_preview('NotARealCode1234')->>'reason' = 'bad_code', 'W02 a wrong code is refused');
+insert into qr_tok select 'short', app_my_code(true)->>'short';
+select pg_temp.ok((select tok ~ '^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$' from qr_tok where who = 'short'), 'W02 the typed code has 8 characters with no 0, O, 1 or I');
+update qr_tok set tok = null where who = 'minor';
 reset role;
 select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e1');
 set role authenticated;
-select pg_temp.ok(not (app_code_preview((select tok from qr_tok where who = 'minor')) ?| array['username', 'avatar', 'level']), 'W02 an under-16''s code shows nothing about them');
+update qr_tok set tok = (select tok from qr_tok where who = 'short') where who = 'minor';
+select pg_temp.ok(not (app_code_preview(lower((select tok from qr_tok where who = 'short'))) ?| array['username', 'avatar', 'level']) and (app_code_preview((select tok from qr_tok where who = 'short'))->>'minor')::boolean, 'W02 an under-16''s typed code works, in any case, and shows nothing about them');
 select pg_temp.ok(app_code_friend_request((select tok from qr_tok where who = 'minor'))->>'relation' = 'requested', 'W02 the code makes a friend request');
 reset role;
 select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e2');
@@ -756,3 +760,10 @@ reset role;
 select pg_temp.ok((select (value->>'boss_reward')::int from pp_settings where key = 'arena') = 5, 'W03 the boss gives 5 credits (inside the monthly cap)');
 select pg_temp.ok(exists (select 1 from pp_badges where id = 'boss_beaten' and criteria->>'metric' = 'boss_wins'), 'W03 a Boss beaten badge');
 select pg_temp.ok(pp__badge_metrics('eeeeeeee-0000-0000-0000-0000000000e1') ? 'boss_wins', 'W03 badges count boss wins');
+-- W04: tips seen
+select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e1');
+set role authenticated;
+select pg_temp.ok((app_tip_seen('little_often')->>'ok')::boolean and (app_tip_seen('little_often')->>'ok')::boolean, 'W04 a dismissed tip is saved once');
+select pg_temp.fails($$select app_tip_seen('<script>')$$, 'Unknown', 'W04 only tip ids are saved');
+reset role;
+select pg_temp.ok((select tips_seen = array['little_often'] from pp_profiles where user_id = 'eeeeeeee-0000-0000-0000-0000000000e1'), 'W04 tips_seen holds the id once');

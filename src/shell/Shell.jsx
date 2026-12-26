@@ -36,6 +36,23 @@ export function Ribbon({ streak, credits, subject, subjects, setSubject, onAddSu
   const [mod, setMod] = useState(sheetsMod);
   const setSheet = (v) => { if (v && !mod) loadSheets().then((m) => { setMod(m); setSheetState(v); }).catch(() => {}); else setSheetState(v); };
   const meta = subject ? subjectMeta(subject) : null;
+  // Keys (spec 11 section 16): ? opens the shortcuts; G then L, P, C, F or M goes to a tab. Ignored while typing.
+  useEffect(() => {
+    let g = 0;
+    const onKey = (e) => {
+      const t = e.target; if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      if (e.key === '?') { e.preventDefault(); setSheet('keys'); return; }
+      const k = e.key.toLowerCase();
+      if (k === 'g') { g = Date.now(); return; }
+      if (g && Date.now() - g < 1200) {
+        const to = { l: 'home', p: 'practice', c: 'arena', f: 'friends', m: 'me' }[k];
+        g = 0; if (to) { e.preventDefault(); go(to); }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   return (
     <header class="cc-ribbon">
       <a class="logo desk-only" href="#/home" aria-label="CAIE Cracker home"><img src="./icon.svg" alt="" width="28" height="28" /></a>
@@ -45,15 +62,17 @@ export function Ribbon({ streak, credits, subject, subjects, setSubject, onAddSu
         </button>
       ) : <a class="logo mob-only" href="#/home" aria-label="CAIE Cracker home"><img src="./icon.svg" alt="" width="28" height="28" /></a>}
       <div class="rib-stats"><Stats streak={streak} credits={credits} />
+        <button class="help-btn kbd-btn" onClick={() => setSheet('keys')} aria-label="Keyboard shortcuts"><Icon name="key" size={20} /></button>
         <button class="help-btn" onClick={() => setSheet('help')} aria-label="Help"><Icon name="lifebuoy" size={20} /></button>
       </div>
       {mod && <mod.SubjectSheet open={sheet === 'subj'} onClose={() => setSheet(null)} subject={subject} subjects={subjects} setSubject={setSubject} onAddSubject={onAddSubject} />}
       {mod && <mod.HelpSheet open={sheet === 'help'} onClose={() => setSheet(null)} go={go} />}
+      {mod && <mod.KeysSheet open={sheet === 'keys'} onClose={() => setSheet(null)} />}
     </header>
   );
 }
 
-export function TabBar({ tab, go, isAdmin, streak, credits, dot = null }) {
+export function TabBar({ tab, go, isAdmin, streak, credits, dot = null, who = null, onSwitch = null, onSignOut = null }) {
   // dot: { me, admin, friends }: new support replies, unseen urgent cases for an admin, friend requests waiting.
   const n = { me: (dot?.me || 0) + (dot?.admin || 0), admin: dot?.admin || 0, friends: dot?.friends || 0 };
   return (
@@ -68,6 +87,11 @@ export function TabBar({ tab, go, isAdmin, streak, credits, dot = null }) {
       ))}
       {isAdmin && <button class={`tab side-only ${tab === 'admin' ? 'on' : ''}`} onClick={() => go('admin')} aria-label="Admin"><span class="tab-icon"><Icon name="admin" />{n.admin ? <span class="dot1" aria-hidden="true" /> : null}</span><span class="tab-label">Admin</span></button>}
       <div class="side-foot"><Stats streak={streak} credits={credits} /></div>
+      {who && <div class="side-account">
+        <span class="sa-av" aria-hidden="true">{(who.name || '?').slice(0, 1).toUpperCase()}</span>
+        <div class="sa-text"><b>{who.name}</b><button type="button" class="link small" onClick={onSwitch}>Not you? Switch</button></div>
+        <button type="button" class="sa-out" aria-label="Sign out" onClick={onSignOut}><Icon name="logout" size={20} /></button>
+      </div>}
     </nav>
   );
 }

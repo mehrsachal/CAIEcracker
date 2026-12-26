@@ -429,3 +429,79 @@ html[data-motion="off"] .tab.on .tab-icon, html[data-motion="off"] .sheet { anim
 .quest .bar i { display: block; height: 100%; border-radius: 999px; background: #F5B800; transition: width .3s ease-out; }
 .quest.done .bar i { background: #22B573; }
 .chest-btn { margin-top: 12px; }
+
+/* ---------- Laptop and tablet (spec 11 section 16) ---------- */
+/* Tablet and small laptop: an icon rail with small words on the left instead of the bottom bar. */
+@media (min-width: 700px) and (max-width: 1023px) {
+  .app { padding-left: 84px; padding-bottom: 0; }
+  .tabs { position: fixed; top: 0; bottom: 0; left: 0; right: auto; width: 84px; height: auto; flex-direction: column; justify-content: flex-start; gap: 6px; padding: 14px 6px; border-top: 0; border-right: 1px solid var(--line); }
+  .tab { flex: none; min-height: 64px; }
+  .tab.centre .tab-icon { width: 56px; height: 30px; margin: 0; border: 0; box-shadow: none; }
+  .two-pane .pane-side { display: none; }
+  .subj-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+/* Two panes: Compete (board on the right), Friends (People on the right), Learn (Today, Quests). */
+@media (min-width: 1024px) {
+  .two-pane { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(320px, 1fr); gap: 0 24px; align-items: start; }
+  .two-pane .pane-side { position: sticky; top: 16px; max-height: calc(100dvh - 32px); overflow: auto; }
+  .pane-title { margin: 6px 0 10px; }
+  .home.learn-wide { grid-template-columns: minmax(0, 6fr) minmax(0, 4fr) minmax(0, 4fr); }
+  .home-quests-col { min-width: 0; }
+  /* Profile: header, actions and numbers on the left; medals, grid and subjects on the right. */
+  .profile2 { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 0 28px; align-items: start; }
+  .profile2 > .p2-head, .profile2 > .p2-bio, .profile2 > .p2-btns, .profile2 > .btn, .profile2 > .icon-row, .profile2 > .p2-nums { grid-column: 1; }
+  .profile2 > .p2-medals, .profile2 > .p2-sec { grid-column: 2; }
+  .profile2 > .p2-medals { grid-row: 1; margin-top: 8px; }
+  .profile2 .subj-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  /* Settings in two columns. */
+  .settings-hub { columns: 2; column-gap: 24px; }
+  .settings-hub .set-group, .settings-hub .set-search { break-inside: avoid; }
+  .settings-hub .set-search { column-span: all; }
+  /* Question screen: the page large on the left, the answers on the right. */
+  .qcard { display: grid; grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr); gap: 0 24px; align-items: start; }
+  .qcard > .qmeta, .qcard > .zoom-hint { grid-column: 1 / -1; }
+  .qcard > .paper-sheet { grid-column: 1; }
+  .qcard > .qanswer { grid-column: 2; position: sticky; top: 12px; }
+  .player-body.split .qcard { display: block; }
+  /* Hover and focus. */
+  .set-row:hover, .quest:hover, .kudo:hover, .icon-tile:hover span, .mode-tile:hover, .story:hover .story-ring { filter: brightness(.97); }
+}
+:focus-visible { outline: 3px solid var(--blue, #2F7CF6); outline-offset: 2px; }
+@media (min-width: 1440px) { .app main { max-width: 1280px; margin: 0 auto; } }
+.kbd-btn { display: none; }
+@media (min-width: 700px) and (hover: hover) { .kbd-btn { display: inline-flex; } }
+.keys-list { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; align-items: center; margin: 0; }
+.keys-list dd { margin: 0; }
+kbd { display: inline-block; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--line, #D9DCE5); border-bottom-width: 2px; font: 800 13px/1.6 Nunito, system-ui, sans-serif; background: var(--surface-2, #F2F3F7); }
+/* Shared computer: account block at the bottom of the sidebar or rail, the switcher, and the sign-in box. */
+.side-account { display: none; }
+@media (min-width: 1024px) {
+  .side-account { display: flex; align-items: center; gap: 10px; padding: 12px 8px 4px; border-top: 1px solid var(--line); }
+  .sa-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .sa-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sa-out { width: 40px; height: 40px; border-radius: 12px; border: 0; background: none; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; }
+}
+@media (min-width: 700px) and (max-width: 1023px) {
+  .side-account { display: flex; flex-direction: column; align-items: center; margin-top: auto; gap: 4px; }
+  .side-account .sa-text { display: none; }
+  .sa-out { width: 44px; height: 44px; border: 0; background: none; color: var(--muted); }
+}
+.sa-av { width: 36px; height: 36px; flex: none; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--brand-soft, #FDE7EB); color: var(--brand, #D4213D); font-weight: 900; }
+.switch-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.switch-row { display: flex; align-items: center; gap: 10px; min-height: 48px; }
+.switch-row .grow { flex: 1; }
+.shared-box { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 10px; font-weight: 700; }
+.shared-box input { width: 22px; height: 22px; margin-top: 2px; flex: none; }
+.shared-box small { display: block; font-weight: 600; }
+.desk-tab-only { display: none; }
+@media (min-width: 700px) { .desk-tab-only { display: block; } }
+.snap-drop { border: 2px dashed transparent; border-radius: 16px; padding: 4px; }
+@media (min-width: 700px) { .snap-drop { border-color: var(--line); padding: 12px; text-align: center; } .snap-drop.over { border-color: var(--blue, #2F7CF6); background: var(--surface-2); } }
+.webcam video { width: 100%; max-height: 60dvh; border-radius: 14px; background: #000; }
+.webcam .row { display: flex; gap: 8px; margin-top: 8px; }
+
+/* Tips (spec 11 section 10): one at a time, Nib at 50 px, short words, a cross. */
+.tip { display: flex; align-items: flex-start; gap: 12px; position: relative; padding-right: 44px; }
+.tip .tip-text b { display: block; }
+.tip .tip-text p { margin: 2px 0 4px; color: var(--muted); }
+.tip .tip-x { position: absolute; top: 6px; right: 6px; width: 40px; height: 40px; border: 0; background: none; font-size: 22px; color: var(--muted); }

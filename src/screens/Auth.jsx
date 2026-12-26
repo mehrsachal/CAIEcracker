@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { isShared, setShared as setSharedFlag } from '../shell/device.js';
 import { SUBJECT_META, cachedSigninOptions, loadSigninOptions, sb } from '../api.js';
 import { Btn } from '../kit.jsx';
 import { AndroidRow } from '../marketing/lazy.jsx';
@@ -42,6 +43,7 @@ const redirect = () => window.location.origin + window.location.pathname;
 
 export function Auth() {
   const [first] = useState(takeTyped);
+  const [shared, setShared] = useState(isShared);
   // First visit on this device opens on Create account; an invite link too (tester P4, P6).
   // main.jsx saves the code and moves to #/home before this screen opens, so read the saved code too (tester P4 retest).
   const invite = /^#\/join\/[A-Za-z0-9]{4,20}/.test(window.location.hash) || (() => { try { return !!localStorage.getItem('cc.invite'); } catch (_) { return false; } })();
@@ -165,6 +167,10 @@ export function Auth() {
             <span class="pw-row"><input id="s-password" type={showPw ? 'text' : 'password'} required minLength={6} value={password} onInput={(e) => setPassword(e.target.value)}
               autocomplete={mode === 'signup' ? 'new-password' : 'current-password'} />
             <button type="button" class="pw-show" aria-pressed={showPw ? 'true' : 'false'} onClick={() => setShowPw(!showPw)}>{showPw ? 'Hide' : 'Show'}</button></span></label>
+        )}
+        {(mode === 'signin' || mode === 'magic' || mode === 'signup') && (
+          <label class="shared-box"><input type="checkbox" checked={shared} onChange={(e) => { setShared(e.target.checked); setSharedFlag(e.target.checked); }} />
+            <span>This is a shared computer <small class="muted">(don't keep me signed in; sign out after 30 minutes idle)</small></span></label>
         )}
         {needCaptcha && !(mode === 'phone' && codeSent) && <BotCheck key={captchaN} siteKey={opts.turnstile} onToken={setCaptcha} />}
         {err && <p class="form-error">{err}</p>}

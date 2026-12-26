@@ -2,6 +2,7 @@
 // value and a chevron. Sign out (asks once) and Delete account are always at the bottom. Under-16s see the same screen;
 // their locked defaults show as values with a short note, never a switch to loosen them.
 import { useState } from 'preact/hooks';
+import { signOutClean } from '../shell/device.js';
 import { clearStudentData, isMinorNow, sb } from '../api.js';
 import { Btn } from '../kit.jsx';
 import { Icon } from '../icons-more.jsx';
@@ -27,6 +28,8 @@ export function SettingsHub({ me, go }) {
   const [askOut, setAskOut] = useState(false);
   const [mo, setMo] = useState(motionOn);
   const [vib, setVib] = useState(vibrationOn);
+  const [canInstall, setCanInstall] = useState(() => typeof window !== 'undefined' && !!window.__ccInstall && window.matchMedia?.('(min-width: 700px)').matches);
+  async function install() { const e = window.__ccInstall; if (!e) return; e.prompt(); try { await e.userChoice; } catch (_) { /* closed */ } window.__ccInstall = null; setCanInstall(false); }
   const minor = isMinorNow();
   const nextTheme = () => {
     const i = THEMES.findIndex(([k]) => k === theme); const t = THEMES[(i + 1) % THEMES.length][0];
@@ -43,6 +46,7 @@ export function SettingsHub({ me, go }) {
       { ic: 'eye', colour: '#1B2145', label: 'Theme', value: THEMES.find(([k]) => k === theme)?.[1], run: nextTheme },
       { ic: 'zap', colour: '#8B5CF6', label: 'Animations', value: mo ? 'On' : 'Off', run: () => { setMotion(!mo); setMo(!mo); } },
       ...(canVibrate() ? [{ ic: 'heart', colour: '#FF7FA3', label: 'Vibration', value: vib ? 'On' : 'Off', run: () => { setVibration(!vib); setVib(!vib); } }] : []),
+      ...(canInstall ? [{ ic: 'down', colour: '#22B573', label: 'Install on this computer', run: install }] : []),
       { ic: 'target', colour: '#F08A24', label: 'Daily goal and next exam', to: 'me/study' },
       { ic: 'chart', colour: '#D4213D', label: 'Progress and history', to: 'me/progress' },
     ]],
@@ -87,7 +91,7 @@ export function SettingsHub({ me, go }) {
           {!askOut ? <Row ic="me" colour="#6E7499" label="Sign out" onClick={() => setAskOut(true)} /> : (
             <div class="set-confirm" role="group" aria-label="Sign out?">
               <b>Sign out on this device?</b>
-              <div class="row"><Btn onClick={() => { clearStudentData(); sb.auth.signOut(); }}>Sign out</Btn><Btn kind="ghost" onClick={() => setAskOut(false)}>Cancel</Btn></div>
+              <div class="row"><Btn onClick={() => signOutClean(sb)}>Sign out</Btn><Btn kind="ghost" onClick={() => setAskOut(false)}>Cancel</Btn></div>
             </div>
           )}
           <Row ic="alert" colour="#B01A33" label="Delete account" note="Explains what is deleted, then asks you to confirm" danger onClick={() => go('me/account')} />
