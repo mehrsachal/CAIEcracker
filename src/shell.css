@@ -499,3 +499,9 @@ kbd { display: inline-block; padding: 2px 8px; border-radius: 6px; border: 1px s
 @media (min-width: 700px) { .snap-drop { border-color: var(--line); padding: 12px; text-align: center; } .snap-drop.over { border-color: var(--blue, #2F7CF6); background: var(--surface-2); } }
 .webcam video { width: 100%; max-height: 60dvh; border-radius: 14px; background: #000; }
 .webcam .row { display: flex; gap: 8px; margin-top: 8px; }
+
+/* Tips (spec 11 section 10): one at a time, Nib at 50 px, short words, a cross. */
+.tip { display: flex; align-items: flex-start; gap: 12px; position: relative; padding-right: 44px; }
+.tip .tip-text b { display: block; }
+.tip .tip-text p { margin: 2px 0 4px; color: var(--muted); }
+.tip .tip-x { position: absolute; top: 6px; right: 6px; width: 40px; height: 40px; border: 0; background: none; font-size: 22px; color: var(--muted); }

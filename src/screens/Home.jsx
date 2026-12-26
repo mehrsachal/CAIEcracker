@@ -14,6 +14,8 @@ import { useLayout } from '../shell/useLayout.js';
 
 // Learn sub-tabs (spec 11 section 11): Today and Quests; the learning path joins them in the next release.
 const QuestsPane = lazyScreen(() => import('./Quests.jsx'), 'Quests', 'list');
+const TipSlot = lazyScreen(() => import('./Tip.jsx'), 'Tip', 'none');
+const loadTips = () => import('./Tip.jsx').then((m) => m.startingTips);
 const LEARN_SUBS = ['today', 'quests'];
 
 function greeting() {
@@ -81,6 +83,8 @@ export function Home({ me, profile, stats, subject, resumable, home, onStart, on
   useEffect(() => { import('./Quests.jsx').then((m) => m.loadQuests()).then((q) => setQn({ done: (q.quests || []).filter((x) => x.done).length, n: (q.quests || []).length, claimed: q.claimed })).catch(() => {}); }, [view]);
   const [planOpen, setPlanOpen] = useState(false);
   const wide = useLayout() === 'laptop';
+  const [tips, setTips] = useState(null);
+  useEffect(() => { loadTips().then((f) => setTips(f({ streak: profile?.streak || 0, examSet: !!home?.countdown }))).catch(() => {}); }, [!!home]);
   const [setError, setSetError] = useState(null);
   const [nudgeGone, setNudgeGone] = useState(false);
   useEffect(() => { track('home_view'); }, []);
@@ -170,6 +174,7 @@ export function Home({ me, profile, stats, subject, resumable, home, onStart, on
       {!wide && tabs}
       <div class="home-main">
         <p class="greet">{greeting()}{name ? `, ${name}` : ''}</p>
+        {tips && <TipSlot tips={tips} seen={profile?.tips_seen || []} onAct={(t) => (t.route === 'start' ? startSet('short') : go(t.route))} />}
         <section class="card today-card">
           <div class="today-top">
             <Ring value={todayMin / goal} size={120} stroke={10}
