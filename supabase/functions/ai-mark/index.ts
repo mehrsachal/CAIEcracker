@@ -70,7 +70,7 @@ function systemPrompt(level: string, subject: string): string {
 
 function errorCode(e: unknown): string {
   const m = (e as any)?.message || String(e);
-  for (const c of ['insufficient_credits', 'ai_disabled', 'ai_busy', 'ai_rate_limited', 'no_question', 'no_recheck', 'recheck_used', 'recheck_expired']) if (m.includes(c)) return c;
+  for (const c of ['photo_limit', 'insufficient_credits', 'ai_disabled', 'ai_busy', 'ai_rate_limited', 'no_question', 'no_recheck', 'recheck_used', 'recheck_expired']) if (m.includes(c)) return c;
   return 'unknown';
 }
 
@@ -78,6 +78,7 @@ const MESSAGES: Record<string, [number, string]> = {
   insufficient_credits: [402, 'You need more credits for an AI check.'],
   ai_disabled: [503, 'AI marking is switched off right now.'],
   ai_busy: [429, 'Your last AI check is still running. Try again in a moment.'],
+  photo_limit: [402, 'Picture answers come with paid plans and packs. You can type your answer instead.'],
   ai_rate_limited: [429, 'You have used a lot of AI checks this hour. Try again later.'],
   no_question: [404, 'That question could not be found.'],
   no_recheck: [404, 'That AI check can\'t be re-checked.'],

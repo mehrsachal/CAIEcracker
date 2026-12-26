@@ -209,13 +209,18 @@ function BannerForm({ row, campaigns, vouchers, banners, run, onDone }) {
       {r.cta_kind === 'page' && <label class="field">Page<select value={r.cta_target || ''} onChange={f('cta_target')}><option value="">Pick</option>{['#/practice', '#/friends', '#/arena', '#/me', '#/store', '#/practice/drills'].map((p) => <option value={p}>{p}</option>)}</select></label>}
       {r.cta_kind === 'voucher' && <label class="field">Voucher<select value={r.cta_target || ''} onChange={f('cta_target')}><option value="">Pick</option>{vouchers.filter((v) => v.active).map((v) => <option value={v.code}>{v.code}</option>)}</select></label>}
       <div class="row2">
-        <label class="field">Where<select value={r.placement} onChange={f('placement')}><option value="popup">Popup</option><option value="top_bar">Top bar</option><option value="home_card">Home card</option></select></label>
+        <label class="field">Where<select value={r.placement} onChange={(e) => setR({ ...r, placement: e.target.value, feature: r.feature || (e.target.value === 'upgrade' ? 'photo_answers' : null) })}><option value="popup">Popup</option><option value="top_bar">Top bar</option><option value="home_card">Home card</option><option value="upgrade">Upgrade prompt</option></select></label>
+        {r.placement === 'upgrade' && <label class="field">Pitches<select value={r.feature || 'photo_answers'} onChange={f('feature')}>
+          <option value="photo_answers">Picture answers (tapped while locked)</option><option value="ai_checks">AI checks (no credits)</option>
+          <option value="daily_limit">Daily questions (limit reached)</option><option value="good_result">Good result (once a day)</option>
+          <option value="last_credit">Last credit used (once a day)</option></select></label>}
         <label class="field">Who<select value={r.audience} onChange={f('audience')}><option value="all">Everyone</option><option value="signed_out">Visitors not signed in</option><option value="signed_in">Signed-in students</option><option value="free">Free students</option><option value="paid">Paying students</option></select></label>
       </div>
       <p class="small">Devices: {DEVICES.map((d) => <label class="check inline"><input type="checkbox" checked={(r.devices || []).includes(d)} onChange={() => toggle('devices', d)} /> {d}</label>)}</p>
       <p class="small">Pages: <label class="check inline"><input type="checkbox" checked={allPages} onChange={() => setR({ ...r, pages: allPages ? ['home'] : [] })} /> All pages</label>
         {!allPages && PAGES.map((p) => <label class="check inline"><input type="checkbox" checked={(r.pages || []).includes(p)} onChange={() => toggle('pages', p)} /> {p}</label>)}</p>
       {r.placement === 'home_card' && <p class="small muted">Home cards show only on Home, on days with no nudge.</p>}
+      {r.placement === 'upgrade' && <p class="small muted">Shown when a student taps the locked feature or at that moment, never on a timed paper or a help screen, never to under-16s. The plans and prices under it come from Payments, so don't type prices here.</p>}
       {r.placement === 'popup' && (allPages || (r.pages || []).includes('landing')) && <p class="small muted">Popups never show on the sign-in page or on a student's first day.</p>}
       <div class="row2">
         <label class="field">Starts<input type="date" value={r.starts_at} onInput={f('starts_at')} required /></label>

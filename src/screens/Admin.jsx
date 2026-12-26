@@ -22,6 +22,7 @@ const TABS = [
   { id: 'arena', label: 'Arena and bots' },
   { id: 'schools', label: 'Schools and drills' },
   { id: 'marketing', label: 'Marketing' },
+  { id: 'signup', label: 'Sign-up' },
   { id: 'planner', label: 'Planner' },
   { id: 'system', label: 'System' },
   { id: 'settings', label: 'Settings' },
@@ -68,6 +69,7 @@ export function Admin({ me }) {
       {tab === 'marketing' && <LazyMarketing />}
       {tab === 'planner' && <LazyTab load={() => import('./AdminPlanner.jsx')} name="AdminPlanner" />}
       {tab === 'system' && <LazyTab load={() => import('./AdminSystem.jsx')} name="AdminSystem" />}
+      {tab === 'signup' && <LazyTab load={() => import('./AdminSignup.jsx')} name="AdminSignup" />}
     </div>
   );
 }
@@ -680,6 +682,7 @@ function PlanSheet({ plan, onClose, onSaved, rate = 280 }) {
         description: (p.description || '').trim() || null, currency: p.provider === 'safepay' ? 'pkr' : (p.currency || 'usd').toLowerCase(),
         provider: p.provider === 'safepay' ? 'safepay' : 'stripe', kind: p.provider === 'safepay' ? 'pack' : p.kind,
         ...(String(p.daily_scan_limit ?? '').trim() === '' ? {} : { daily_scan_limit: Math.trunc(Number(p.daily_scan_limit)) }),
+        photo_answers: Math.max(0, Math.min(1000, Math.trunc(Number(p.photo_answers) || 0))),
       });
       onSaved();
     } catch (e) { setErr(e); }
@@ -713,6 +716,7 @@ function PlanSheet({ plan, onClose, onSaved, rate = 280 }) {
       {p.provider !== 'safepay' && <label>Currency<input value={p.currency} onInput={up('currency')} maxLength={3} /></label>}
       {p.provider !== 'safepay' && <label>Stripe price id (optional, price_…)<input value={p.stripe_price_id || ''} onInput={up('stripe_price_id')} /></label>}
       <label>Questions a student can open each day with this plan (empty = the paid default)<input type="number" min="0" value={p.daily_scan_limit ?? ''} onInput={up('daily_scan_limit')} /></label>
+      <label>Picture answers {p.kind === 'subscription' ? 'every month' : 'with this pack'} (0 = none; free accounts get none)<input type="number" min="0" max="1000" value={p.photo_answers ?? 0} onInput={up('photo_answers')} /></label>
       <label>Order on the page<input type="number" value={p.sort} onInput={up('sort')} /></label>
       <label class="toggle"><input type="checkbox" checked={p.active} onChange={up('active')} /> Show to students</label>
       <p class="muted tiny">Changing the price of a monthly plan only affects new subscribers.</p>

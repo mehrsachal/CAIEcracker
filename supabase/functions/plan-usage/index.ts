@@ -2,13 +2,25 @@
 // Uses the PLAN_USAGE_TOKEN function secret, which only Sachal sets in Supabase (never in chat or the app): a token
 // scoped to this project with only Usage analytics, Read only (it opens just the usage counts endpoint).
 // Runs at most once every 6 hours however often it is called. Reads only; it changes nothing in Supabase.
-import { db, corsHeaders, fail, json } from './shared.ts';
+import { db, corsHeaders, fail, json, secret } from './shared.ts';
 
-const REF = 'huhzbqlixhhvonslybpn';
+// This database's own project, from its address (staging asks about staging, live about live).
+const REF = (Deno.env.get('SUPABASE_URL') || '').replace(/^https:\/\//, '').split('.')[0];
+
+function sameToken(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders(req) });
   if (req.method !== 'POST') return fail(req, 405, 'method', 'Use POST');
+  // Only the database's own nightly call, carrying its token.
+  const tok = await secret('cron_token').catch(() => null);
+  if (!tok || !sameToken(req.headers.get('x-cc-cron') || '', tok)) return fail(req, 401, 'auth', 'Not allowed.');
+  if (!/^[a-z0-9]{20}$/.test(REF)) return json(req, { ok: false, reason: 'unknown project' });
   const token = Deno.env.get('PLAN_USAGE_TOKEN') || '';
   if (!token) return json(req, { ok: false, reason: 'no token' });
   // Only a scoped token (one project, Usage analytics read only) is used; a full-access token is refused.

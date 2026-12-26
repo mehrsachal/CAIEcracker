@@ -41,6 +41,10 @@ function realInputs(days, settings) {
     arpu: payers ? Math.round(income / payers) : 799,
     aiPerActive: active30 ? Math.round((aiCost / active30) * 10) / 10 : 5,
     fixed: Math.round((num(costs.supabase_usd) + num(costs.domain_usd) + num(costs.email_usd) + num(costs.other_usd)) * 100),
+    // Phone checks at sign-up (off until the Admin switch is on): share checked, messages each, price each.
+    phoneShare: settings.phone_signup_enabled === true ? 100 : 0,
+    smsPerSignup: costs.sms_per_signup != null ? num(costs.sms_per_signup) : 1.3,
+    smsPrice: costs.sms_price_usd != null ? Math.round(num(costs.sms_price_usd) * 1000) / 10 : 1.7,
     active: active30,
   };
 }
@@ -50,9 +54,12 @@ function forecast(inp) {
   const out = [];
   let active = Math.max(inp.active, 1);
   for (let w = 1; w <= 26; w++) {
+    const before = active;
     active *= 1 + inp.growth / 100;
     const income = (active * (inp.payShare / 100) * inp.arpu) / 4.33;
-    const cost = (active * inp.aiPerActive) / 4.33 + inp.fixed / 4.33;
+    const signups = Math.max(active - before, 0);
+    const phone = signups * ((inp.phoneShare || 0) / 100) * (inp.smsPerSignup || 0) * (inp.smsPrice || 0);
+    const cost = (active * inp.aiPerActive) / 4.33 + inp.fixed / 4.33 + phone;
     out.push({ w, active, profit: income - cost });
   }
   return out;
@@ -97,7 +104,12 @@ const SLIDERS = [
   ['arpu', 'Money per paying student a month (after fees)', '¢', 100, 3000, 10],
   ['aiPerActive', 'AI cost per active student a month', '¢', 0, 100, 0.5],
   ['fixed', 'Fixed costs a month (Supabase, domain, email)', '¢', 0, 20000, 100],
+  ['phoneShare', 'New sign-ups checked by phone', '%', 0, 100, 5],
+  ['smsPerSignup', 'Phone messages per sign-up (resends included)', '', 1, 3, 0.1],
+  ['smsPrice', 'Price per phone message', '¢', 0, 60, 0.1],
 ];
+// Prices read on 26 Dec 2026, before tax, not confirmed with the sellers.
+export const SMS_PRICE_NOTE = 'Prices read on 26 Dec, before tax, not confirmed: a Pakistani SMS gateway about Rs 4.80 a code (Rs 10,000 upfront, about 1.7¢); WhatsApp about $0.015 by a news report, about Rs 25 through a local reseller; Twilio SMS to Pakistan $0.47.';
 
 export function AdminPlanner() {
   const [d, setD] = useState(null);
@@ -167,6 +179,7 @@ export function AdminPlanner() {
         ))}
         <p class="muted tiny">Until 30 days of real data exist, figures with no history start from the cost model's assumptions.</p>
         <Btn kind="secondary" onClick={() => setInp({ ...real })}>Back to real</Btn>
+        <p class="muted tiny">{SMS_PRICE_NOTE}</p>
       </section>
 
       <section class="card">

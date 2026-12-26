@@ -4,6 +4,14 @@
 // Only free endpoints: no AI tokens are spent. Addresses come from the status_targets setting.
 import { db, corsHeaders, fail, getUser, json, secret } from './shared.ts';
 
+/** Same length and every character compared, so the time taken says nothing about the token. */
+function sameToken(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
 type Result = { service: string; level: 'ok' | 'slow' | 'down' | 'not_set'; ms?: number; code?: number; detail?: string };
 const SLOW_MS = 2500;
 const SB = Deno.env.get('SUPABASE_URL')!;
@@ -47,7 +55,15 @@ async function round(): Promise<Result[]> {
     main ? probe('android', new URL('app/apk-info.json', main).toString()) : Promise.resolve({ service: 'android', level: 'not_set' } as Result),
   ];
   const rest = await Promise.all(jobs);
-  return [dbRes, ...rest, { service: 'email', level: 'not_set' }];
+  // Sign-up: what is switched on (not a probe). Off or not set up shows honestly as "Not set up".
+  const st = await db.rpc('srv_signup_state');
+  const su = (st.data || {}) as Record<string, boolean>;
+  const signup: Result[] = [
+    { service: 'bot_check', level: su.bot_check ? 'ok' : 'not_set' },
+    { service: 'signup_guard', level: su.guard_seen ? 'ok' : 'not_set' },
+    { service: 'phone', level: su.phone_on ? (su.gateway ? 'ok' : 'down') : 'not_set', detail: su.phone_on && !su.gateway ? 'switched on with no gateway' : undefined },
+  ];
+  return [dbRes, ...rest, { service: 'email', level: 'not_set' }, ...signup];
 }
 
 Deno.serve(async (req) => {
@@ -61,6 +77,12 @@ Deno.serve(async (req) => {
     const { data: adm } = await db.from('pp_admins').select('user_id').eq('user_id', user.id).maybeSingle();
     if (!adm) return fail(req, 403, 'forbidden', 'Admins only.');
     live = true;
+  } else {
+    // A scheduled round: only the database's own call, carrying its token, and not within 8 minutes of the last.
+    const tok = await secret('cron_token').catch(() => null);
+    if (!tok || !sameToken(req.headers.get('x-cc-cron') || '', tok)) return fail(req, 401, 'auth', 'Not allowed.');
+    const due = await db.rpc('srv_status_due');
+    if (due.data !== true) return json(req, { ok: true, skipped: true });
   }
   const results = await round();
   await db.rpc('srv_status_save', { p: results.map(({ service, level, ms, code, detail }) => ({ service, level, ms, code, detail })), p_live: live });

@@ -1,5 +1,6 @@
 import { render } from 'preact';
 import { MarketingHost, pageFor } from './marketing/lazy.jsx';
+import { UpgradeHost } from './marketing/upgradeHost.jsx';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import './styles.css';
 import './shell.css';
@@ -343,6 +344,7 @@ function Signed({ user }) {
       <Ribbon streak={profile?.streak} credits={me?.credits ?? 0} />
       <OfflineBar />
       <MarketingHost page={pageFor(`#/${tab}`, true)} signedIn />
+      <UpgradeHost />
       <main>
         {error && <ErrorBox error={error} onRetry={() => setError(null)} />}
         {loadingPlay && <div class="overlay" role="status" aria-label="Getting your questions"><SkeletonFor shape="list" /></div>}

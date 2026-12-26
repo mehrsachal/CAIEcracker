@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { loadPapers, papersFor, resetTime, scanQuota, subjectMeta } from '../api.js';
+import { showUpgrade } from '../marketing/pitch.js';
 import { Bar, Btn, ErrorBox, Sheet, Spinner, Toggle, getPrefs, setPrefs } from '../ui.jsx';
 
 export function Papers({ subject, stats, onStartPaper }) {
@@ -99,6 +100,7 @@ export function Papers({ subject, stats, onStartPaper }) {
             {left < need
               ? `This paper has ${need} questions and you have ${left} left today. More open at ${resetTime(quota.resets_at)} your time, and paid plans include more each day.`
               : `You have ${left} of today's ${quota.limit} questions left. This paper uses ${need}.`}
+            {left < need && <> <button class="link" onClick={() => showUpgrade('daily_limit')}>See plans</button></>}
           </p>;
         })()}
         <Btn class="block" disabled={!!(starting && quota && Math.max(0, quota.limit - quota.used) < Number(starting.ready_parts || starting.parts || 0))}

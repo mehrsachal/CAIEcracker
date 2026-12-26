@@ -196,12 +196,12 @@ export async function loadCreditHistory() {
 // Sign-in options readable before sign-in (anon): only whether "Continue with Google" shows. Cached on the
 // device so the button paints at once next time; off whenever the call fails.
 const SIGNIN_KEY = 'cc.signin.v1';
-export function cachedSigninOptions() { try { return JSON.parse(localStorage.getItem(SIGNIN_KEY)) || { google: false }; } catch (_) { return { google: false }; } }
+export function cachedSigninOptions() { try { return JSON.parse(localStorage.getItem(SIGNIN_KEY)) || { google: false, turnstile: '', phone: false }; } catch (_) { return { google: false, turnstile: '', phone: false }; } }
 export async function loadSigninOptions() {
   try {
     const { data, error } = await sb.rpc('app_signin_options');
     if (error) throw error;
-    const o = { google: data?.google === true };
+    const o = { google: data?.google === true, turnstile: /^[0-9A-Za-z_-]{1,80}$/.test(data?.turnstile || '') ? data.turnstile : '', phone: data?.phone === true };
     try { localStorage.setItem(SIGNIN_KEY, JSON.stringify(o)); } catch (_) {}
     return o;
   } catch (_) { return cachedSigninOptions(); }

@@ -42,12 +42,13 @@ const wss = t.supabaseRef ? `wss://${t.supabaseRef}.supabase.co` : '';
 const src = (...a) => a.filter(Boolean).join(' ');
 const csp = [
   "default-src 'none'",
-  src("script-src 'self'", ...scripts.map((s) => `'${s}'`)),
+  // Cloudflare Turnstile (the sign-up bot check) loads its script and frame from this one host (security, M4).
+  src("script-src 'self'", ...scripts.map((s) => `'${s}'`), 'https://challenges.cloudflare.com'),
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   src("img-src 'self' data: blob:", api, target === 'main' ? '' : 'https://tile.openstreetmap.org'),
   src("connect-src 'self'", api, wss),
-  "worker-src 'self'", "manifest-src 'self'", "frame-src 'none'",
+  "worker-src 'self'", "manifest-src 'self'", "frame-src https://challenges.cloudflare.com",
   "frame-ancestors 'none'", "base-uri 'none'", "form-action 'self'", "object-src 'none'",
 ].join('; ');
 

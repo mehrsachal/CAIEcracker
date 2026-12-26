@@ -28,8 +28,19 @@ export function Auth() {
   const [err, setErr] = useState(null);
   useEffect(() => { if (expired) { setMode('magic'); setErr('That link has expired or was already used. Send yourself a new one.'); } }, []);
   // "Continue with Google" (spec 08) shows only when Admin has switched google_signin on.
-  const [google, setGoogle] = useState(() => cachedSigninOptions().google === true);
-  useEffect(() => { let live = true; loadSigninOptions().then((o) => { if (live) setGoogle(o.google === true); }); return () => { live = false; }; }, []);
+  const [opts, setOpts] = useState(() => cachedSigninOptions());
+  const google = opts.google === true;
+  useEffect(() => { let live = true; loadSigninOptions().then((o) => { if (live) setOpts(o); }); return () => { live = false; }; }, []);
+  // Bot check (ledger 59): shown only once Admin saved a Turnstile site key; each token is used once.
+  const [captcha, setCaptcha] = useState('');
+  const [captchaN, setCaptchaN] = useState(0);
+  const needCaptcha = !!opts.turnstile;
+  const used = () => { if (needCaptcha) { setCaptcha(''); setCaptchaN((n) => n + 1); } };
+  const cap = needCaptcha ? { captchaToken: captcha } : {};
+  // Phone sign-up (ledger 60): only when Admin switched it on and a gateway is set up.
+  const [phone, setPhone] = useState('');
+  const [code, setCode] = useState('');
+  const [codeSent, setCodeSent] = useState(false);
 
   async function withGoogle() {
     setBusy(true); setErr(null); setMsg(null);
@@ -46,33 +57,45 @@ export function Auth() {
     e.preventDefault();
     setBusy(true); setErr(null); setMsg(null);
     try {
-      if (mode === 'signin') {
-        const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (needCaptcha && !captcha && !(mode === 'phone' && codeSent)) throw new Error('Please finish the quick check above the button first.');
+      if (mode === 'phone') {
+        const num = phone.replace(/[^0-9+]/g, '');
+        if (!codeSent) {
+          const { error } = await sb.auth.signInWithOtp({ phone: num, options: { ...cap, data: { display_name: name || 'Student' } } });
+          if (error) throw error;
+          setCodeSent(true); setMsg('We sent a code by text message. Type it below.');
+        } else {
+          const { error } = await sb.auth.verifyOtp({ phone: num, token: code.trim(), type: 'sms' });
+          if (error) throw error;
+        }
+      } else if (mode === 'signin') {
+        const { error } = await sb.auth.signInWithPassword({ email, password, options: cap });
         if (error) throw error;
       } else if (mode === 'signup') {
         const { data, error } = await sb.auth.signUp({
           email, password,
-          options: { emailRedirectTo: redirect(), data: { display_name: name || email.split('@')[0] } },
+          options: { emailRedirectTo: redirect(), data: { display_name: name || email.split('@')[0] }, ...cap },
         });
         if (error) throw error;
         if (!data.session) setMsg('Check your email and tap the confirmation link, then sign in here.');
       } else if (mode === 'magic') {
-        const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: redirect(), shouldCreateUser: false } });
+        const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: redirect(), shouldCreateUser: false, ...cap } });
         if (error) throw /signups not allowed|not found|user not found/i.test(error.message || '') ? new Error('No account uses that email yet. Create an account first.') : error;
         setMsg('We sent you a sign-in link. Open it on this device.');
       } else if (mode === 'reset') {
-        const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: redirect() });
+        const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: redirect(), ...cap });
         if (error) throw error;
         setMsg('If that email has an account, a reset link is on its way.');
       }
     } catch (ex) {
       setErr(ex.message || String(ex));
     } finally {
+      used();
       setBusy(false);
     }
   }
 
-  const titles = { signin: 'Welcome back', signup: 'Create your account', magic: 'Sign in with a link', reset: 'Reset your password' };
+  const titles = { signin: 'Welcome back', signup: 'Create your account', magic: 'Sign in with a link', reset: 'Reset your password', phone: 'Use your phone number' };
 
   return (
     <div class="auth">
@@ -96,25 +119,29 @@ export function Auth() {
         {mode === 'signup' && (
           <label>Name<input value={name} onInput={(e) => setName(e.target.value)} autocomplete="name" placeholder="What should we call you?" /></label>
         )}
-        <label>Email<input id="s-email" type="email" required value={email} onInput={(e) => setEmail(e.target.value)} autocomplete="email" /></label>
+        {mode !== 'phone' && <label>Email<input id="s-email" type="email" required value={email} onInput={(e) => setEmail(e.target.value)} autocomplete="email" /></label>}
+        {mode === 'phone' && !codeSent && <label>Phone number<input type="tel" required value={phone} onInput={(e) => setPhone(e.target.value)} autocomplete="tel" placeholder="+92 300 1234567" /></label>}
+        {mode === 'phone' && codeSent && <label>Code from the text message<input inputmode="numeric" required value={code} onInput={(e) => setCode(e.target.value)} autocomplete="one-time-code" /></label>}
         {(mode === 'signin' || mode === 'signup') && (
           <label>Password{mode === 'signup' && <span class="muted tiny"> (at least 6 characters)</span>}
             <span class="pw-row"><input id="s-password" type={showPw ? 'text' : 'password'} required minLength={6} value={password} onInput={(e) => setPassword(e.target.value)}
               autocomplete={mode === 'signup' ? 'new-password' : 'current-password'} />
             <button type="button" class="pw-show" aria-pressed={showPw ? 'true' : 'false'} onClick={() => setShowPw(!showPw)}>{showPw ? 'Hide' : 'Show'}</button></span></label>
         )}
+        {needCaptcha && !(mode === 'phone' && codeSent) && <BotCheck key={captchaN} siteKey={opts.turnstile} onToken={setCaptcha} />}
         {err && <p class="form-error">{err}</p>}
         {msg && <p class="form-ok">{msg}</p>}
         <Btn type="submit" kind={google && (mode === 'signin' || mode === 'signup') ? 'secondary' : 'primary'} disabled={busy} class="block">
-          {busy ? 'Please wait…' : mode === 'signin' ? 'Sign in' : mode === 'signup' ? 'Sign up' : mode === 'magic' ? 'Email me a link' : 'Send reset link'}
+          {busy ? 'Please wait…' : mode === 'signin' ? 'Sign in' : mode === 'signup' ? 'Sign up' : mode === 'magic' ? 'Email me a link' : mode === 'phone' ? (codeSent ? 'Check the code' : 'Text me a code') : 'Send reset link'}
         </Btn>
         <div class="auth-links">
           {mode !== 'signin' && <button type="button" class="link" onClick={() => setMode('signin')}>I have an account</button>}
           {mode !== 'signup' && <button type="button" class="link" onClick={() => setMode('signup')}>Create an account</button>}
           {mode !== 'magic' && <button type="button" class="link" onClick={() => setMode('magic')}>Sign in with an email link</button>}
           {mode === 'signin' && <button type="button" class="link" onClick={() => setMode('reset')}>Forgot password?</button>}
+          {opts.phone && mode !== 'phone' && <button type="button" class="link" onClick={() => { setMode('phone'); setCodeSent(false); setMsg(null); setErr(null); }}>Use my phone number</button>}
         </div>
-        {(mode === 'signup' || mode === 'magic') && <p class="muted tiny center">By creating an account you agree to the <a href="#/terms">terms</a> and <a href="#/privacy">privacy policy</a>.</p>}
+        {(mode === 'signup' || mode === 'magic' || mode === 'phone') && <p class="muted tiny center">By creating an account you agree to the <a href="#/terms">terms</a> and <a href="#/privacy">privacy policy</a>.</p>}
         <p class="legal-links tiny center"><a href="#/terms">Terms</a> · <a href="#/privacy">Privacy</a> · <a href="#/refunds">Refunds</a> · <a href="#/contact">Contact</a></p>
       </form>
       <AndroidRow page="landing" />
@@ -143,4 +170,32 @@ export function NewPassword({ onDone }) {
       </form>
     </div>
   );
+}
+
+// Cloudflare Turnstile, loaded only when Admin saved a site key. The token goes to Supabase with the request; the
+// secret key lives only in Supabase's own settings.
+let tsReady = null;
+function loadTurnstile() {
+  if (tsReady) return tsReady;
+  tsReady = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    s.async = true; s.onload = () => resolve(window.turnstile); s.onerror = () => { tsReady = null; reject(new Error('The quick check could not load. Check your connection and try again.')); };
+    document.head.appendChild(s);
+  });
+  return tsReady;
+}
+function BotCheck({ siteKey, onToken }) {
+  const [el, setEl] = useState(null);
+  const [err, setErr] = useState(null);
+  useEffect(() => {
+    if (!el) return undefined;
+    let id = null; let live = true;
+    loadTurnstile().then((ts) => {
+      if (!live || !ts) return;
+      id = ts.render(el, { sitekey: siteKey, callback: (t) => onToken(t), 'expired-callback': () => onToken(''), 'error-callback': () => onToken('') });
+    }).catch((e) => setErr(e.message));
+    return () => { live = false; try { if (id != null) window.turnstile?.remove(id); } catch (_) { /* gone */ } };
+  }, [el, siteKey]);
+  return <div class="bot-check">{err ? <p class="form-error small">{err}</p> : <div ref={setEl} />}</div>;
 }

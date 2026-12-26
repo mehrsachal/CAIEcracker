@@ -84,5 +84,20 @@ ok(m.popupClashes({ id: 9, placement: 'popup', active: true, pages: [], devices:
 await tick();
 ok(saved && saved[0] === 'android_app_source' && saved[1] === 'play', 'Admin: switching to Play saves the setting');
 m.render(null, root);
+// ---------- upgrade prompts (ledger 58) ----------
+m.rpcMocks.app_upgrade_pitch = ({ p_feature }) => ({ banner_id: 9, feature: p_feature, title: 'Answer with a photo of your working', body: 'Picture answers come with paid plans.', cta_label: 'See plans',
+  plans: [{ id: 'monthly', name: 'Monthly plan', kind: 'subscription', credits: 60, price_cents: 800, currency: 'usd', photo_answers: 30 }] });
+m.setPitchBlocked(true);
+ok(m.showUpgrade('photo_answers') === false, 'Upgrade: no prompt during a timed paper or on a help screen');
+m.setPitchBlocked(false);
+m.render(m.h(m.UpgradeHost, {}), root); await tick(20);
+ok(m.showUpgrade('photo_answers') === true, 'Upgrade: tapping a locked feature opens its prompt');
+await tick(120);
+ok(document.body.textContent.includes('Answer with a photo of your working') && document.body.textContent.includes('Monthly plan') && document.body.textContent.includes('30 picture answers a month'), 'Upgrade: the prompt pitches that feature and the plan that includes it, price from the plans table');
+const seePlans = [...document.querySelectorAll('.sheet button')].find((b) => b.textContent === 'See plans');
+seePlans && seePlans.dispatchEvent(new window.MouseEvent('click', { bubbles: true })); await tick(40);
+ok(location.hash === '#/store', 'Upgrade: See plans opens the store');
+ok(m.showUpgrade('good_result', { moment: true }) === true && m.showUpgrade('last_credit', { moment: true }) === false, 'Upgrade: at most one good-moment prompt a day');
+m.render(null, root); await tick();
 if (fails) { console.log(`MARKETING TESTS: ${fails} FAILED`); process.exit(1); }
 console.log('MARKETING TESTS ALL GOOD');

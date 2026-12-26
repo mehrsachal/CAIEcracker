@@ -15,6 +15,7 @@ import { isAuto } from '../marking.js';
 import { aiAll, aiSubscribe } from './aiStore.js';
 import { pacingLine, pickLines } from './lines.js';
 import { track } from './track.js';
+import { showUpgrade } from '../marketing/pitch.js';
 import { ReviewSheet, partLabel } from '../screens/Player.jsx';
 import { predictedLine } from '../engine/result.jsx';
 import { badgeCaption, nextActionCfg } from '../engine/home.jsx';
@@ -88,6 +89,17 @@ export function Results({ data, onDone, onRetry, onNext, onShare, ghostLine = nu
     if (!peak) return;
     track('celebrate', { peak });
     import('../celebrate.js').then((m) => m.celebrate()).catch(() => {});
+  }, []);
+  // A good moment to pitch (ledger 58): no credits left, or a strong result. Once a day at most; never for plan holders
+  // (the server answers nothing for them) or under-16s (no selling); a short wait so the result is seen first.
+  useEffect(() => {
+    const got = (attempts || []).reduce((a, x) => a + Number(x.marks_awarded || 0), 0);
+    const mx = (questions || []).reduce((a, q) => a + Number(q.marks || 1), 0);
+    const strong = mx >= 5 && (100 * got) / mx >= 80;
+    const noCredits = me && Number(me.credits ?? 1) <= 0 && Object.keys(aiAll() || {}).length > 0;
+    if (!noCredits && !strong) return undefined;
+    const t = setTimeout(() => showUpgrade(noCredits ? 'last_credit' : 'good_result', { moment: true }), 2500);
+    return () => clearTimeout(t);
   }, []);
   const byId = useMemo(() => new Map(questions.map((q) => [q.past_question_id, q])), [questions]);
 

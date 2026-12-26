@@ -9,7 +9,7 @@ const PARTS = [
   { id: 'main_site', name: 'Main site', col: 0, row: 0, uses: ['sign_in', 'database', 'storage'] },
   { id: 'app_site', name: 'App site', col: 0, row: 1, uses: ['sign_in', 'database', 'storage', 'realtime'] },
   { id: 'android', name: 'Android download', col: 0, row: 2, uses: ['main_site'] },
-  { id: 'sign_in', name: 'Sign-in', col: 1, row: 0, uses: ['database', 'email'] },
+  { id: 'sign_in', name: 'Sign-in', col: 1, row: 0, uses: ['database', 'email', 'bot_check', 'signup_guard', 'phone'] },
   { id: 'database', name: 'Database', col: 1, row: 1, uses: [] },
   { id: 'storage', name: 'Storage (papers)', col: 1, row: 2, uses: ['database'] },
   { id: 'realtime', name: 'Realtime (arena)', col: 1, row: 3, uses: ['database'] },
@@ -17,8 +17,12 @@ const PARTS = [
   { id: 'stripe', name: 'Stripe', col: 2, row: 1, uses: [] },
   { id: 'safepay', name: 'Safepay', col: 2, row: 2, uses: [] },
   { id: 'email', name: 'Email', col: 2, row: 3, uses: [] },
+  { id: 'bot_check', name: 'Bot check (Turnstile)', col: 3, row: 0, uses: [] },
+  { id: 'signup_guard', name: 'Throwaway email block', col: 3, row: 1, uses: ['database'] },
+  { id: 'phone', name: 'Phone codes (SMS)', col: 3, row: 2, uses: [] },
 ];
 const WORD = { ok: 'Working', slow: 'Slow', down: 'Down', not_set: 'Not set up', unknown: 'No recent check' };
+// Sign-up parts are switches, not probes: "Working" means switched on and seen working.
 const ago = (t) => { if (!t) return 'never'; const m = Math.round((Date.now() - new Date(t).getTime()) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
 const pct = (v) => (v == null ? '–' : `${v}%`);
 
@@ -27,7 +31,7 @@ function Map({ svc }) {
   const pos = (p) => ({ x: 10 + p.col * (W + GX), y: 10 + p.row * (H + GY) });
   const byId = Object.fromEntries(PARTS.map((p) => [p.id, p]));
   return (
-    <svg class="sys-map" viewBox={`0 0 ${20 + 3 * W + 2 * GX} ${20 + 4 * H + 3 * GY}`} role="img" aria-label="How the parts of CAIE Cracker depend on each other, with each part's state">
+    <svg class="sys-map" viewBox={`0 0 ${20 + 4 * W + 3 * GX} ${20 + 4 * H + 3 * GY}`} role="img" aria-label="How the parts of CAIE Cracker depend on each other, with each part's state">
       {PARTS.flatMap((p) => p.uses.map((u) => {
         const a = pos(p), b = pos(byId[u]);
         const x1 = a.x + (b.x > a.x ? W : b.x < a.x ? 0 : W / 2), y1 = a.y + (b.x === a.x ? (b.y > a.y ? H : 0) : H / 2);

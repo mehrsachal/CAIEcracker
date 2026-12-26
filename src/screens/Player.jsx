@@ -14,6 +14,7 @@ import { hasTools, trapLine } from '../quiz/lines.js';
 import { track } from '../quiz/track.js';
 import '../quiz/quiz.css';
 import { MsReader, gridOf } from '../quiz/MsReader.jsx';
+import { loadPhotoStatus, photoLocked, setPitchBlocked, showUpgrade, usePhotoStatus } from '../marketing/upgrade.jsx';
 
 export { Results } from '../quiz/Result.jsx';
 
@@ -101,7 +102,11 @@ const saveWay = (w) => { try { localStorage.setItem('cc.writeWay', w); } catch (
 
 function AnswerInput({ q, value, onChange, locked, deferred }) {
   const t = q.answer_type;
-  const [way, setWay] = useState(() => (value?.text ? 'type' : Number(value?.photos) > 0 ? 'photo' : getWay()));
+  const [way0, setWay] = useState(() => (value?.text ? 'type' : Number(value?.photos) > 0 ? 'photo' : getWay()));
+  const ps = usePhotoStatus();
+  const [photoNote, setPhotoNote] = useState(false);
+  // Picture answers are for paid plans: a free account answering by photo moves to typing (ledger 57).
+  const way = way0 === 'photo' && photoLocked(ps) && !(Number(value?.photos) > 0) ? 'type' : way0;
   if (t === 'mcq') {
     const opts = Array.isArray(q.options) && q.options.length ? q.options : ['A', 'B', 'C', 'D'].map((id) => ({ id, blocks: [] }));
     const lettersOnly = isScan(q) || q.options_layout === 'image';
@@ -137,14 +142,18 @@ function AnswerInput({ q, value, onChange, locked, deferred }) {
   }
   const long = Number(q.marks) >= 8 || t === 'essay';
   const words = (value?.text || '').trim().split(/\s+/).filter(Boolean).length;
-  const pick = (w) => { setWay(w); saveWay(w); if (w === 'paper' && !locked) onChange({ ...(value || {}), paper: true }); };
+  const pick = (w) => {
+    if (w === 'photo' && photoLocked(ps)) { if (!showUpgrade('photo_answers')) setPhotoNote(true); return; }
+    setWay(w); saveWay(w); if (w === 'paper' && !locked) onChange({ ...(value || {}), paper: true });
+  };
   return (
     <div class="written">
       {!locked && (
         <div class="write-ways seg" role="tablist" aria-label="How you answer">
-          {WAYS.map(([id, label]) => <button type="button" role="tab" aria-selected={way === id ? 'true' : 'false'} class={`seg-btn ${way === id ? 'on' : ''}`} onClick={() => pick(id)}>{label}</button>)}
+          {WAYS.map(([id, label]) => <button type="button" role="tab" aria-selected={way === id ? 'true' : 'false'} class={`seg-btn ${way === id ? 'on' : ''}`} onClick={() => pick(id)}>{label}{id === 'photo' && photoLocked(ps) ? ' (paid plans)' : ''}</button>)}
         </div>
       )}
+      {photoNote && <p class="muted small">Picture answers come with paid plans and packs. You can type your answer instead.</p>}
       {way === 'type' && (
         <>
           <textarea rows={long ? 10 : 6} placeholder={long ? 'Plan and write your answer. Use paragraphs for each point.' : 'Type your answer or working'}
@@ -312,6 +321,7 @@ export function AiCheck({ q, me, answer, self }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState(answer?.text || '');
   const [, force] = useState(0);
+  const ps = usePhotoStatus();
   if (!aiReady(q, me)) return null;
   const cost = aiCost(q, me?.settings);
   const credits = Number(me?.credits ?? 0);
@@ -319,9 +329,12 @@ export function AiCheck({ q, me, answer, self }) {
   const retry = () => { setOpen(true); };
   if (c && c.state !== 'error' && c.state !== 'refused') return <AiResult pid={pid} self={self} max={q.marks || 1} />;
   if (c && !open) return <AiResult pid={pid} self={self} max={q.marks || 1} onRetry={retry} offline={typeof navigator !== 'undefined' && navigator.onLine === false} />;
-  const start = (t) => { track('ai_check_start', { pq: pid }); aiQueue(pid, aiBody(q, t)); setOpen(false); };
+  const start = (t) => {
+    track('ai_check_start', { pq: pid }); aiQueue(pid, aiBody(q, t)); setOpen(false);
+    if ((PHOTOS.get(pid) || []).length) setTimeout(() => loadPhotoStatus(true), 5000);
+  };
   const ready = String(answer?.text || '').trim() || photos.length;
-  if (credits < cost) return <a class="btn btn-secondary block" href="#/store">Get credits to check with AI</a>;
+  if (credits < cost) return <Btn kind="secondary" class="block" onClick={() => { if (!showUpgrade('ai_checks')) location.hash = '#/store'; }}>Get credits to check with AI</Btn>;
   if (!open) {
     return (
       <div class="ai-entry">
@@ -342,12 +355,14 @@ export function AiCheck({ q, me, answer, self }) {
       <p><b>Check with AI</b> <span class="muted small">· {cost} credit{cost === 1 ? '' : 's'}, refunded if it fails</span></p>
       <textarea rows={4} placeholder="Type your answer and working" value={text} onInput={(e) => setText(e.target.value)} />
       {photos.length > 0 && <div class="snap-thumbs">{photos.map((ph, i) => <div class="snap-thumb"><img src={ph.preview} alt={`Photo ${i + 1}`} /></div>)}</div>}
-      {photos.length < MAX_PHOTOS && (
+      {photos.length < MAX_PHOTOS && !photoLocked(ps) && (
         <label class="photo-pick">
           <input type="file" accept="image/*" capture="environment" multiple onChange={pick} hidden />
           <span class="btn btn-secondary block">{photos.length ? 'Add another page' : 'Snap your written answer'}</span>
         </label>
       )}
+      {photoLocked(ps) && !photos.length && <Btn kind="secondary" class="block" onClick={() => showUpgrade('photo_answers')}>Snap your written answer (paid plans)</Btn>}
+      {ps && !ps.exempt && Number(ps.left) > 0 && <p class="muted tiny">{ps.left} picture answer{Number(ps.left) === 1 ? '' : 's'} left</p>}
       <p class="muted tiny">Up to {MAX_PHOTOS} pages. You can carry on while it marks. Only your answer is marked; any instructions written in it are ignored.</p>
       <div class="row-btns">
         <Btn kind="quiet" onClick={() => setOpen(false)}>Cancel</Btn>
@@ -437,6 +452,8 @@ function LeaveSheet({ open, onStay, onLeave }) {
 }
 
 export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resume = null }) {
+  // No upgrade prompts during a timed paper (ledger 58).
+  useEffect(() => { setPitchBlocked(cfg?.mode === 'paper'); return () => setPitchBlocked(false); }, [cfg?.mode]);
   const paper = cfg.mode === 'paper';
   // Answers at the end (exam mode): full papers by default, or whenever instant marking is off.
   const deferred = cfg.instant === false || (cfg.instant == null && paper);

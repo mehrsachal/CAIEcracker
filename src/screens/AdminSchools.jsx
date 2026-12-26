@@ -158,7 +158,7 @@ function Vouchers() {
         <ul class="card sc-list">{list.map((v) => (
           <li class="sc-row">
             <span class="grow"><span class="sc-code">{v.code}</span> {v.active ? '' : <span class="sc-tag">off</span>}<br />
-              <small class="muted">{v.kind === 'credits' ? `${v.amount} credits` : `${v.amount}% off${v.plan_ids?.length ? ` (${v.plan_ids.join(', ')})` : ''}`} · used {v.redeemed}{v.max_uses ? ` of ${v.max_uses}` : ''}{v.waiting ? ` · ${v.waiting} waiting` : ''}{v.expires_at ? ` · ends ${when(v.expires_at)}` : ''}</small></span>
+              <small class="muted">{v.kind === 'credits' ? `${v.amount} credits` : `${v.amount}% off${v.plan_ids?.length ? ` (${v.plan_ids.join(', ')})` : ''}`} · used {v.redeemed}{v.max_uses ? ` of ${v.max_uses}` : ''}{v.waiting ? ` · ${v.waiting} waiting` : ''}{v.double_used ? ` · paid twice: ${v.double_used} (check)` : ''}{v.expires_at ? ` · ends ${when(v.expires_at)}` : ''}</small></span>
             <Btn kind="ghost" onClick={async () => setReds({ v, rows: await A.voucherRedemptions(v.id) })}>Uses</Btn>
             <Btn kind="ghost" onClick={() => setEdit({ ...v, max_uses: v.max_uses ?? '', starts_at: (v.starts_at || '').slice(0, 16), expires_at: (v.expires_at || '').slice(0, 16), note: v.note || '', plan_ids: v.plan_ids || [] })}>Edit</Btn>
           </li>

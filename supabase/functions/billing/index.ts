@@ -49,13 +49,17 @@ Deno.serve(async (req) => {
       let discounts: { coupon: string }[] | undefined;
       const { data: disc } = await db.rpc('srv_discount_for_checkout', { p_user: user.id, p_plan: plan.id });
       const pct = Number((disc as any)?.percent);
-      if (disc && Number.isInteger(pct) && pct >= 1 && pct <= 90) {
+      // The voucher is taken by this checkout for 2 hours (the checkout expires in 1), so it can't discount a second payment.
+      const voucherRef = `stripe:${crypto.randomUUID()}`;
+      const took = disc ? await db.rpc('srv_discount_take', { p_id: (disc as any).id, p_user: user.id, p_ref: voucherRef }) : null;
+      if (disc && took?.data === true && Number.isInteger(pct) && pct >= 1 && pct <= 90) {
         const coupon = await stripe.coupons.create(
           { percent_off: pct, duration: 'once', max_redemptions: 1, name: `Voucher ${pct}% off`, metadata: { voucher_redemption: String((disc as any).id), user_id: user.id } },
-          { idempotencyKey: `voucher-${(disc as any).id}-${plan.id}` },
+          { idempotencyKey: `voucher-${voucherRef}-${plan.id}` },
         );
         discounts = [{ coupon: coupon.id }];
         meta.voucher_redemption = String((disc as any).id);
+        meta.voucher_ref = voucherRef;
       }
       const lineItem = plan.stripe_price_id
         ? { price: plan.stripe_price_id, quantity: 1 }
@@ -77,6 +81,7 @@ Deno.serve(async (req) => {
         ...(plan.kind === 'subscription'
           ? { subscription_data: { metadata: meta } }
           : { payment_intent_data: { metadata: meta } }),
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
         success_url: `${base}#/store?paid=1`,
         cancel_url: `${base}#/store`,
         // Stripe takes either a set discount or a box for promotion codes, not both.

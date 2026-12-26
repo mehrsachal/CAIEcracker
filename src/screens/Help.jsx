@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { askPerson, closeConversation, loadConversation, loadHelp, newId, sendSupport } from '../api/support.js';
 import { Btn, ErrorBox, ListRow, Sheet, Skeleton } from '../kit.jsx';
 import './support.css';
+import { setPitchBlocked } from '../marketing/pitch.js';
 
 const tel = (n) => `tel:${String(n).replace(/[^0-9+]/g, '')}`;
 // "2 h ago" for a day, then the date.
@@ -37,6 +38,7 @@ export function Help({ subpage = '', go }) {
   const [error, setError] = useState(null);
   const load = () => { setError(null); loadHelp().then(setData).catch(setError); };
   useEffect(load, [first === 'c' || first === 'new']);
+  useEffect(() => { setPitchBlocked(true); return () => setPitchBlocked(false); }, []);
   if (first === 'new' || (first === 'c' && id)) return <Conversation key={id || 'new'} id={first === 'c' ? id : null} articles={data?.articles} go={go} />;
   return <HelpHome data={data} error={error} reload={load} open={first === 't' ? id : null} go={go} />;
 }

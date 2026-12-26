@@ -374,3 +374,81 @@ insert into auth.users(id, email) values ('cccccccc-0000-0000-0000-0000000000b8'
 insert into pp_deletion_requests(user_id, email) values ('cccccccc-0000-0000-0000-0000000000b8', 'b8@h1.invalid');
 delete from auth.users where id = 'cccccccc-0000-0000-0000-0000000000b8';
 select pg_temp.ok(not exists (select 1 from pp_deletion_requests where user_id = 'cccccccc-0000-0000-0000-0000000000b8'), 'K01 deleting the account removes the deletion request and its email');
+
+-- ---------- N01: security fixes ----------
+reset role;
+insert into pp_duels(id, kind, subject_code, question_ids, per_q_s, created_by, ends_at, link_code, max_players)
+values ('dddddddd-0000-0000-0000-000000000011', 'link', '9702', '{1,2,3}', 45, 'cccccccc-0000-0000-0000-0000000000e5', now() + interval '1 day', 'GRPMINR2', 4);
+insert into pp_duel_players(duel_id, user_id, name) values ('dddddddd-0000-0000-0000-000000000011', 'cccccccc-0000-0000-0000-0000000000e5', 'E5');
+select pg_temp.as_user('cccccccc-0000-0000-0000-0000000000c3');
+set role authenticated;
+select pg_temp.fails($q$select app_duel_link_join('GRPMINR2')$q$, 'friends only', 'N01 an under-16 can''t join a stranger''s group duel from a forwarded link');
+reset role;
+insert into pp_duels(id, kind, subject_code, question_ids, per_q_s, created_by, ends_at, link_code, max_players)
+values ('dddddddd-0000-0000-0000-000000000012', 'link', '9702', '{1,2,3}', 45, 'cccccccc-0000-0000-0000-0000000000c3', now() + interval '1 day', 'GRPMINR3', 3);
+insert into pp_duel_players(duel_id, user_id, name) values ('dddddddd-0000-0000-0000-000000000012', 'cccccccc-0000-0000-0000-0000000000c3', 'C3');
+select pg_temp.as_user('cccccccc-0000-0000-0000-0000000000a7');
+set role authenticated;
+select pg_temp.fails($q$select app_duel_link_join('GRPMINR3')$q$, 'friends only', 'N01 a 16+ stranger can''t join an under-16''s group duel');
+reset role;
+insert into pp_vouchers(code, kind, amount) values ('PERCENTTAKE1', 'percent', 10);
+insert into pp_voucher_redemptions(voucher_id, user_id, status, percent, hold_expires_at)
+select id, 'cccccccc-0000-0000-0000-0000000000a7', 'held', 10, now() + interval '1 day' from pp_vouchers where code = 'PERCENTTAKE1';
+insert into r select 'take_id', to_jsonb((select r2.id from pp_voucher_redemptions r2 join pp_vouchers v on v.id = r2.voucher_id where v.code = 'PERCENTTAKE1'));
+select pg_temp.ok(srv_discount_take((select (v #>> '{}')::bigint from r where k = 'take_id'), 'cccccccc-0000-0000-0000-0000000000a7', 'stripe:one'), 'N01 a checkout takes the voucher');
+select pg_temp.ok(not srv_discount_take((select (v #>> '{}')::bigint from r where k = 'take_id'), 'cccccccc-0000-0000-0000-0000000000a7', 'safepay:two'), 'N01 a second payment can''t take the same voucher');
+select pg_temp.ok(srv_discount_for_checkout('cccccccc-0000-0000-0000-0000000000a7', 'monthly') is null, 'N01 a taken voucher isn''t offered to another checkout');
+select pg_temp.ok((srv_discount_used((select (v #>> '{}')::bigint from r where k = 'take_id'), 'cccccccc-0000-0000-0000-0000000000a7', 'stripe:one')->>'ok')::boolean, 'N01 the payment that took it uses it');
+select pg_temp.ok((srv_discount_used((select (v #>> '{}')::bigint from r where k = 'take_id'), 'cccccccc-0000-0000-0000-0000000000a7', 'safepay:two')->>'double')::boolean, 'N01 a second paid use is noted for the admin');
+select pg_temp.ok((select double_refs = '{safepay:two}' from pp_voucher_redemptions where id = (select (v #>> '{}')::bigint from r where k = 'take_id')), 'N01 the second payment''s ref is kept');
+select pg_temp.ok(not has_function_privilege('authenticated', 'public.pp__open_subjects(uuid)', 'execute'), 'N01 students can''t call the subjects helper');
+select pg_temp.ok(not has_function_privilege('authenticated', 'public.pp__call_function(text)', 'execute'), 'N01 students can''t make the database call functions');
+select pg_temp.ok(exists (select 1 from vault.secrets where name = 'cc_cron_token'), 'N01 a cron token is made in Vault');
+select pg_temp.ok(position('huhzbqlixhhvonslybpn' in pg_get_functiondef('public.pp__status_tick()'::regprocedure)) = 0
+  and position('huhzbqlixhhvonslybpn' in pg_get_functiondef('public.pp__plan_nightly()'::regprocedure)) = 0, 'N01 no fixed live address in the scheduled calls');
+-- ---------- P01: picture answers ----------
+select pg_temp.ok(pp__photo_take('cccccccc-0000-0000-0000-0000000000a7') is null, 'P01 a free account has no picture answers');
+insert into pp_payments(user_id, stripe_ref, plan_id, kind, amount_cents, currency, credits) values ('cccccccc-0000-0000-0000-0000000000a7', 'pi_test_photo', 'exam-pack', 'pack', 1200, 'usd', 50);
+select pg_temp.ok(pp__photo_take('cccccccc-0000-0000-0000-0000000000a7') is not null, 'P01 a paid pack adds picture answers');
+insert into pp_payments(user_id, stripe_ref, plan_id, kind, amount_cents, currency, credits) values ('cccccccc-0000-0000-0000-0000000000f6', 'safepay-test:x1', 'exam-pack', 'test', 1200, 'usd', 0);
+select pg_temp.ok(pp__photo_take('cccccccc-0000-0000-0000-0000000000f6') is null, 'P01 a test payment adds none');
+select pg_temp.as_user('cccccccc-0000-0000-0000-0000000000a7');
+set role authenticated;
+select pg_temp.ok((app_photo_status()->>'left')::int = 25, 'P01 the student sees 25 picture answers left');
+select pg_temp.ok((app_upgrade_pitch('photo_answers')->>'banner_id') is not null and jsonb_array_length(app_upgrade_pitch('photo_answers')->'plans') = 3, 'P01 the picture answer pitch lists the plans that include it');
+select pg_temp.ok(app_upgrade_pitch('scans') is null, 'P01 nothing pitches paper scans or unknown features');
+reset role;
+select pg_temp.as_user('cccccccc-0000-0000-0000-0000000000c3');
+set role authenticated;
+select pg_temp.ok((app_upgrade_pitch('photo_answers')->>'minor')::boolean and app_upgrade_pitch('photo_answers')->'plans' is null, 'P01 under-16s get no selling');
+reset role;
+-- ---------- P01: sign-up guard ----------
+select pg_temp.ok(pp_hook_before_user_created('{"metadata": {"ip_address": "10.0.0.1"}, "user": {"email": "a@mailinator.com"}}') ? 'error', 'P01 a disposable domain is refused');
+select pg_temp.ok(pp_hook_before_user_created('{"metadata": {"ip_address": "10.0.0.1"}, "user": {"email": "x@sub.yopmail.com"}}') ? 'error', 'P01 its subdomains too');
+insert into auth.users(id, email) values ('cccccccc-0000-0000-0000-0000000000b9', 'sachal.tester+cc@gmail.com');
+select pg_temp.ok(pp_hook_before_user_created('{"metadata": {"ip_address": "10.0.0.2"}, "user": {"email": "SachalTester@gmail.com"}}') ? 'error', 'P01 Gmail dots and +tags count as one inbox');
+select pg_temp.ok(pp_hook_before_user_created('{"metadata": {"ip_address": "10.0.0.3"}, "user": {"email": "new.student@gmail.com"}}') = '{}'::jsonb, 'P01 a normal Gmail sign-up goes through');
+update pp_settings set value = '2' where key = 'signup_conn_hourly_limit';
+select pp_hook_before_user_created('{"metadata": {"ip_address": "10.0.0.9"}, "user": {"email": "one@school.edu.pk"}}');
+select pp_hook_before_user_created('{"metadata": {"ip_address": "10.0.0.9"}, "user": {"email": "two@school.edu.pk"}}');
+select pg_temp.ok(pp_hook_before_user_created('{"metadata": {"ip_address": "10.0.0.9"}, "user": {"email": "three@school.edu.pk"}}') ? 'error', 'P01 too many sign-ups from one connection wait an hour');
+select pg_temp.ok(not exists (select 1 from pp_signup_blocks where conn like '10.%'), 'P01 connection addresses are stored only as hashes');
+select pg_temp.as_user('cccccccc-0000-0000-0000-0000000000e5');
+set role authenticated;
+select pg_temp.fails($q$select admin_disposable_domain('gmail.com', true)$q$, 'can''t be blocked', 'P01 Gmail can never be blocked');
+select pg_temp.fails($q$select admin_disposable_domain('lahore.edu.pk', true)$q$, 'can''t be blocked', 'P01 school domains can never be blocked');
+select pg_temp.ok(admin_disposable_domain('newtrash.example', true)->'domains' ? 'newtrash.example', 'P01 the admin adds a domain');
+select pg_temp.ok((admin_signup_guard()->'blocked_7d'->>'disposable')::int >= 2, 'P01 blocked attempts show in Admin');
+reset role;
+select pg_temp.as_user('cccccccc-0000-0000-0000-0000000000a7');
+set role authenticated;
+select pg_temp.fails($q$select admin_signup_guard()$q$, '', 'P01 only admins see the sign-up guard');
+reset role;
+-- ---------- P01: phone checks ----------
+select pg_temp.ok((srv_sms_allow('+923001234567')->>'reason') = 'off', 'P01 no message goes out while phone checks are off');
+update pp_settings set value = 'true' where key = 'phone_signup_enabled';
+select pg_temp.ok((srv_sms_allow('+923001234567')->>'reason') = 'no_bot_check', 'P01 the bot check must be on first');
+update pp_settings set value = 'true' where key = 'phone_bot_check_confirmed';
+select pg_temp.ok((srv_sms_allow('+15551234567')->>'reason') = 'country', 'P01 only allowed countries');
+select pg_temp.ok((srv_sms_allow('+923001234567')->>'reason') = 'no_gateway', 'P01 nothing is sent with no gateway');
+select pg_temp.ok(not exists (select 1 from pp_sms_log where phone_hash like '%3001234567%'), 'P01 phone numbers are stored only as hashes');

@@ -4,6 +4,7 @@ import { Btn, ErrorBox, Nib, Spinner } from '../ui.jsx';
 import { Icon } from '../icons-more.jsx';
 import { rupeeHint } from '../api/schools.js';
 import { RenewalNotice, VoucherBox, openCancel } from './Billing.jsx';
+import { upgradeBought } from '../marketing/upgrade.jsx';
 
 // A plan's description shouldn't repeat its credits line, and a long answer costs 2 credits, so checks are "up to" (tester P29).
 function desc(p) {
@@ -24,6 +25,7 @@ export function Store({ me, refreshMe }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const paid = /[?&]paid=1/.test(window.location.hash);
+  useEffect(() => { if (paid) upgradeBought(); }, [paid]);
   const cancelled = /[?&]cancelled=1/.test(window.location.hash);
   const [cancelBusy, setCancelBusy] = useState(false);
   const settings = me?.settings || {};
