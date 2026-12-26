@@ -169,6 +169,8 @@ export function svgProblem(svg) {
   if (SVG_BAD.test(svg)) return 'The picture has scripts or web links. Remove them first.';
   return null;
 }
+export { BADGE, SPOT_R, spotGeom, svgTextBoxes } from './drillGeom.js';
+
 // Shown through <img>, which never runs scripts or loads anything from the web.
 export const svgSrc = (svg) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg || '')}`;
 export function svgRatio(svg) {

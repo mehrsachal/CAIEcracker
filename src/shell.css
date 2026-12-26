@@ -356,3 +356,5 @@ main { padding: 0 16px 24px; }
 .league-h .shield { width: 40px; height: 44px; flex: none; }
 .league-h small { display: block; color: var(--muted); font-weight: 700; }
 @media (prefers-reduced-motion: reduce) { .live-pill i, .btn-primary { animation: none !important; transition: none !important; } }
+/* A disabled main button reads clearly in both modes (26 Dec: grey on dark red was hard to read). */
+.btn-primary:disabled { opacity: 1; background: var(--surface-2); color: var(--muted); box-shadow: none !important; }
