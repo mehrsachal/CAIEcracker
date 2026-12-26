@@ -65,13 +65,26 @@ export function normalize(s: string): string {
 }
 
 /** True when the quoted evidence really appears in one of the sources (allowing small OCR slips). */
+function bounded(hay: string, needle: string): boolean {
+  if (!needle) return false;
+  for (let i = hay.indexOf(needle); i >= 0; i = hay.indexOf(needle, i + 1)) {
+    const before = hay[i - 1], after = hay[i + needle.length];
+    if (!(before && /[a-z0-9]/.test(before)) && !(after && /[a-z0-9.]/.test(after) && !(after === '.' && !/[0-9]/.test(hay[i + needle.length + 1] || '')))) return true;
+  }
+  return false;
+}
+
 export function evidenceFound(evidence: string, sources: string[]): boolean {
   const e = normalize(evidence);
   if (e.length < 1) return false;
   const srcs = sources.map(normalize).filter(Boolean);
+  // Short quotes (Cu, NO, 12) count when they stand alone, never inside a longer word or number ("12" in "120").
+  if (e.replace(/ /g, '').length < 4) {
+    return srcs.some((s) => bounded(s, e) || bounded(s.replace(/ /g, ''), e.replace(/ /g, '')));
+  }
   if (srcs.some((s) => s.includes(e))) return true;
   const tight = e.replace(/ /g, '');
-  if (tight.length >= 2 && srcs.some((s) => s.replace(/ /g, '').includes(tight))) return true;
+  if (srcs.some((s) => s.replace(/ /g, '').includes(tight))) return true;
   // token overlap for longer quotes (handwriting reads are not word perfect)
   const toks = e.split(' ').filter((w) => w.length > 1);
   if (toks.length < 3) return false;
@@ -128,11 +141,19 @@ export function checkResult(parsed: any, opts: { typed: string; maxMarks: number
   if (parsed?.unreadable === true && status === 'answer') status = 'unreadable';
 
   const sources = [typed, transcription];
-  let removed = 0;
+  let removed = 0, repeats = 0;
+  const seen = new Set<string>();
   const points: Point[] = (Array.isArray(parsed?.points) ? parsed.points : []).slice(0, 30).map((p: any) => {
     const evidence = String(p?.evidence || '').slice(0, 400);
     let awarded = !!p?.awarded;
     if (awarded && !evidenceFound(evidence, sources)) { awarded = false; removed++; }
+    // The same words for the same marking point count once. One sentence can still earn two different points.
+    // Without the point's wording we can't tell two entries are the same point, so both stand.
+    const pointKey = normalize(String(p?.point || ''));
+    if (awarded && pointKey) {
+      const key = `${normalize(evidence)}|${pointKey}`;
+      if (seen.has(key)) { awarded = false; repeats++; } else seen.add(key);
+    }
     // "Too vague" needs the student's own close words, checked like evidence; otherwise the point is simply missing.
     const near = String(p?.near || '').slice(0, 200);
     const vague = !awarded && p?.vague === true && evidenceFound(near, sources);
@@ -150,6 +171,7 @@ export function checkResult(parsed: any, opts: { typed: string; maxMarks: number
   const flags = [...scanInjection(typed), ...scanInjection(transcription)];
   if (parsed?.injection_attempt === true) flags.push('model noticed an instruction in the answer');
   if (removed) flags.push(`${removed} awarded point(s) had no matching words in the answer`);
+  if (repeats) flags.push(`${repeats} repeated point(s) counted once`);
 
   const refused = status !== 'answer';
   const total = refused ? 0 : points.reduce((a, p) => a + (p.awarded ? markValue(p.mark) : 0), 0);

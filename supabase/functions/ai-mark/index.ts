@@ -143,11 +143,11 @@ function readPhotos(body: any): { b64: string; type: string }[] | null {
 
 // Examiner test (Sachal's yes, 26 Dec: one run, 51 answers x 3 passes, hard stop 153 calls or $0.25). Admin only,
 // checked in srv_exam_batch. Same callModel and checkResult as a student check; no credits, attempts or stats.
-// Each request marks a small batch so it never times out; the Admin screen calls again until done.
+// Each request marks at most 2 answers so it stays well inside the time limit; the Admin screen calls again until done.
 async function examinerBatch(req: Request, user: any) {
   const apiKey = await secret('openrouter_api_key');
   if (!apiKey) return fail(req, 503, 'ai_not_configured', 'AI marking is not set up yet.');
-  const b = await db.rpc('srv_exam_batch', { p_user: user.id, p_size: 5 });
+  const b = await db.rpc('srv_exam_batch', { p_user: user.id, p_size: 2 });
   if (b.error) return fail(req, errorCode(b.error) === '42501' ? 403 : 400, errorCode(b.error), String(b.error.message || 'Could not start the test.'));
   const batch = b.data as any;
   if (batch.done || batch.busy || !batch.items?.length) return json(req, { done: !!batch.done, busy: !!batch.busy, already_run: !!batch.already_run, calls: batch.calls, cost_usd: batch.cost_usd });
@@ -159,6 +159,9 @@ async function examinerBatch(req: Request, user: any) {
   try {
     for (const it of batch.items) {
       if (stop) break;
+      // Count the call before paying for it; a refusal means a cap is reached.
+      const rs = await db.rpc('srv_exam_reserve', { p_run: batch.run_id, p_sample: it.sample_id, p_pass: it.pass_no });
+      if (rs.error || rs.data !== true) { stop = true; break; }
       let q = qs.get(it.past_question_id);
       if (!q) { const { data } = await db.rpc('app__part_json', { p_pq: it.past_question_id }); q = data; qs.set(it.past_question_id, q); }
       const ms = visible(q?.mark_scheme_blocks);

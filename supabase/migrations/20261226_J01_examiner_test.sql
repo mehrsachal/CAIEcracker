@@ -71,7 +71,7 @@ begin
     from pp_examiner_samples s cross join generate_series(1, r.passes) p(pass_no)
     where not exists (select 1 from pp_examiner_results x where x.run_id = r.id and x.sample_id = s.id and x.pass_no = p.pass_no)
     order by p.pass_no, s.id
-    limit least(greatest(coalesce(p_size, 6), 1), 10, left_calls)) x;
+    limit least(greatest(coalesce(p_size, 2), 1), 2, left_calls)) x;
   if jsonb_array_length(items) = 0 then
     update pp_examiner_runs set finished_at = now(), locked_until = null where id = r.id;
     return jsonb_build_object('run_id', r.id, 'done', true, 'calls', r.calls, 'cost_usd', r.cost_usd, 'items', '[]'::jsonb);
@@ -83,24 +83,56 @@ end $$;
 revoke execute on function public.srv_exam_batch(uuid, int) from public, anon, authenticated;
 grant execute on function public.srv_exam_batch(uuid, int) to service_role;
 
--- Saves one result and says whether to stop. Counts the call even when it failed.
-create or replace function public.srv_exam_save(p_run int, p_sample int, p_pass int, p jsonb)
-returns jsonb language plpgsql security definer set search_path = public as $$
-declare r pp_examiner_runs; s pp_examiner_samples; c numeric := least(greatest(coalesce((p->>'cost_usd')::numeric, 0), 0), 1);
+-- Reserves one call before it is paid for (security review, 26 Dec): counts the call and a $0.01 estimate now,
+-- so a worker killed mid-batch has already counted what it spent, and the item is never sent again.
+create or replace function public.srv_exam_reserve(p_run int, p_sample int, p_pass int)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare r pp_examiner_runs; s pp_examiner_samples; est numeric := 0.01;
 begin
   select * into r from pp_examiner_runs where id = p_run for update;
-  if r.id is null or r.finished_at is not null then return jsonb_build_object('stop', true); end if;
+  if r.id is null or r.finished_at is not null then return false; end if;
+  if r.calls + 1 > r.max_calls or r.cost_usd + est > r.max_cost_usd then
+    update pp_examiner_runs set finished_at = now(), locked_until = null where id = p_run;
+    return false;
+  end if;
   select * into s from pp_examiner_samples where id = p_sample;
-  if s.id is null then return jsonb_build_object('stop', false); end if;
-  insert into pp_examiner_results(run_id, sample_id, past_question_id, answer_no, pass_no, marks_awarded, marks_max, expect, status, points, flags, removed,
-                                  model, input_tokens, output_tokens, cost_usd, error)
-  values (p_run, p_sample, s.past_question_id, s.answer_no, p_pass, (p->>'marks_awarded')::numeric, (p->>'marks_max')::numeric, s.expect, left(p->>'status', 20),
-          case when jsonb_typeof(p->'points') = 'array' then p->'points' end, case when jsonb_typeof(p->'flags') = 'array' then p->'flags' end,
-          (p->>'removed')::int, left(p->>'model', 80), (p->>'input_tokens')::int, (p->>'output_tokens')::int, nullif(c, 0), left(p->>'error', 300))
+  if s.id is null then return false; end if;
+  insert into pp_examiner_results(run_id, sample_id, past_question_id, answer_no, pass_no, expect, cost_usd, error)
+  values (p_run, p_sample, s.past_question_id, s.answer_no, p_pass, s.expect, est, 'reserved, no answer saved')
   on conflict (run_id, sample_id, pass_no) do nothing;
-  if not found then return jsonb_build_object('stop', false, 'calls', r.calls, 'cost_usd', r.cost_usd); end if;
-  update pp_examiner_runs set calls = calls + 1, cost_usd = cost_usd + c where id = p_run returning * into r;
-  return jsonb_build_object('stop', r.calls >= r.max_calls or r.cost_usd >= r.max_cost_usd, 'calls', r.calls, 'cost_usd', r.cost_usd);
+  if not found then return false; end if;
+  update pp_examiner_runs set calls = calls + 1, cost_usd = cost_usd + est where id = p_run;
+  return true;
+end $$;
+revoke execute on function public.srv_exam_reserve(int, int, int) from public, anon, authenticated;
+grant execute on function public.srv_exam_reserve(int, int, int) to service_role;
+
+-- Saves a reserved call's result and swaps the estimate for its cost. A missing cost is worked out from tokens
+-- at the price settings, doubled; with no tokens either, the $0.01 estimate stays.
+create or replace function public.srv_exam_save(p_run int, p_sample int, p_pass int, p jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare r pp_examiner_runs; x pp_examiner_results; c numeric; tin int; tout int;
+  pin numeric := coalesce((pp__setting('ai_price_in_per_m') #>> '{}')::numeric, 0.10);
+  pout numeric := coalesce((pp__setting('ai_price_out_per_m') #>> '{}')::numeric, 0.50);
+begin
+  select * into r from pp_examiner_runs where id = p_run for update;
+  if r.id is null then return jsonb_build_object('stop', true); end if;
+  select * into x from pp_examiner_results where run_id = p_run and sample_id = p_sample and pass_no = p_pass for update;
+  if x.id is null or x.error is distinct from 'reserved, no answer saved' then
+    return jsonb_build_object('stop', r.finished_at is not null, 'calls', r.calls, 'cost_usd', r.cost_usd);
+  end if;
+  tin := greatest(coalesce((p->>'input_tokens')::int, 0), 0);
+  tout := greatest(coalesce((p->>'output_tokens')::int, 0), 0);
+  c := least(greatest(coalesce((p->>'cost_usd')::numeric, 0), 0), 1);
+  if c = 0 and (tin + tout) > 0 then c := 2 * (tin * pin + tout * pout) / 1000000; end if;
+  if c = 0 then c := x.cost_usd; end if;
+  update pp_examiner_results set marks_awarded = (p->>'marks_awarded')::numeric, marks_max = (p->>'marks_max')::numeric,
+    status = left(p->>'status', 20), points = case when jsonb_typeof(p->'points') = 'array' then p->'points' end,
+    flags = case when jsonb_typeof(p->'flags') = 'array' then p->'flags' end, removed = (p->>'removed')::int,
+    model = left(p->>'model', 80), input_tokens = nullif(tin, 0), output_tokens = nullif(tout, 0), cost_usd = c, error = left(p->>'error', 300)
+  where id = x.id;
+  update pp_examiner_runs set cost_usd = cost_usd - x.cost_usd + c where id = p_run returning * into r;
+  return jsonb_build_object('stop', r.finished_at is not null or r.calls >= r.max_calls or r.cost_usd >= r.max_cost_usd, 'calls', r.calls, 'cost_usd', r.cost_usd);
 end $$;
 revoke execute on function public.srv_exam_save(int, int, int, jsonb) from public, anon, authenticated;
 grant execute on function public.srv_exam_save(int, int, int, jsonb) to service_role;
