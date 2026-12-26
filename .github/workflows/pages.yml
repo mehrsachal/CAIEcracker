@@ -178,8 +178,12 @@ jobs:
       - name: Test APK with a throwaway key (manual runs only)
         id: temp
         if: github.event_name == 'workflow_dispatch' && inputs.temp_apk && steps.apk.outputs.signed != 'true'
+        env:
+          HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_B64 != '' }}
         run: |
           set +x
+          # Security review batch 5: never make a throwaway-signed APK once the real signing key exists.
+          if [ "$HAS_KEY" = "true" ]; then echo "::error::The signing key exists: no test APK. Delete public/app/caie-cracker.apk and apk-info.json instead."; exit 1; fi
           bt="$ANDROID_HOME/build-tools/36.0.0"
           src=app/build/outputs/apk/release/app-release-unsigned.apk
           [ -f "$src" ] || src=app/build/outputs/apk/release/app-release.apk
@@ -225,8 +229,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0, pinned: this job can push
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0, pinned
         with:
           name: temp-apk
           path: public/app
