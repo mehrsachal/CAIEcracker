@@ -493,20 +493,22 @@ ok(root.textContent.includes('Most free credits per user a month') && root.textC
   const called = (n) => socialCalls.filter((c) => c[0] === n);
   dropCache('');
   // Feed: fixed template lines, five reactions, none on my own item, no text inputs at all
-  localStorage.setItem('cc.friends.seg', 'feed');
+  localStorage.setItem('cc.tab.friends', 'feed');
   render(null, root); await tick();
   render(h(Friends, { go() {} }), root); await tick(60);
   ok(root.textContent.includes('finished Physics Paper 2 · 2024 May/June · 44/60'), 'feed paper template line');
   ok(root.textContent.includes('earned Week warrior'), 'feed badge template line');
   const items = $$('.feed-item');
-  ok(items[0].querySelectorAll('.reacts button').length === 5 && !items[1].querySelector('.reacts'), 'five reactions, none on own item');
+  ok([...items[0].querySelectorAll('.kudos-row .kudo')].map((b) => b.textContent.replace(/\d+$/, '').trim()).join('|') === 'Nice one|On fire|Keep going' && !items[1].querySelector('.kudos-row'), 'three fixed kudos, none on own item');
+  ok(items[0].querySelector('.feed-art') && items[1].querySelector('.feed-art .medal'), 'feed cards carry a picture: score panel, medal');
+  ok($('.stories .story.invite'), 'stories strip starts with Invite');
   ok(!$('textarea') && !$('input'), 'no text field in the feed');
-  await click(items[0].querySelectorAll('.reacts button')[2]); await tick(30);
-  ok(called('app_kudos').some((c) => c[1].p_feed === 10 && c[1].p_reaction === 2) && $$('.feed-item')[0].querySelectorAll('.reacts button')[2].classList.contains('on'), 'one-tap reaction sent and shown');
+  await click(items[0].querySelectorAll('.kudos-row .kudo')[2]); await tick(30);
+  ok(called('app_kudos').some((c) => c[1].p_feed === 10 && c[1].p_reaction === 2) && $$('.feed-item')[0].querySelectorAll('.kudos-row .kudo')[2].classList.contains('on'), 'one-tap kudos sent and shown');
   // Friends keeps Feed and People; boards, duels and the arena moved to the Arena tab (spec 11)
-  ok(!btn('compete') && btn('feed') && btn('people'), 'Friends has Feed and People only');
+  ok(!btn('compete') && $$('.subtabs .st-label').map((b) => b.textContent).join('|') === 'Feed|People|School|Classes', 'Friends has Feed, People, School and Classes sub-tabs');
   // People: search, add, requests, suggestions with dismiss, friends with study time and mini grid
-  await click(btn('people')); await tick(60);
+  await click($$('.subtabs [role=tab]')[1]); await tick(60);
   const inputs = $$('input');
   ok(inputs.length === 1 && inputs[0].placeholder === 'Search by username', 'People has only the username search box');
   await type(inputs[0], 'ham'); await tick(350);

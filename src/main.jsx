@@ -42,6 +42,7 @@ const Earn = lazyScreen(() => import('./screens/Earn.jsx'), 'Earn', 'list');
 const FocusScreen = lazyScreen(() => import('./screens/Focus.jsx'), 'Focus', 'list');
 
 try { document.documentElement.dataset.theme = localStorage.getItem('cc.theme') || 'light'; } catch (_) { /* private mode */ }
+try { if (localStorage.getItem('cc.motion') === '0') document.documentElement.dataset.motion = 'off'; } catch (_) { /* private mode */ }
 
 // supabase-js keeps the session under this key. Knowing at once whether there is one lets a new visitor
 // see the sign-in form straight away and a returning student see Home's skeleton, never a spinner.

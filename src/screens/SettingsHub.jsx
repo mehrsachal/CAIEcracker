@@ -6,6 +6,7 @@ import { clearStudentData, isMinorNow, sb } from '../api.js';
 import { Btn } from '../kit.jsx';
 import { Icon } from '../icons-more.jsx';
 import { AndroidRow } from '../marketing/lazy.jsx';
+import { canVibrate, motionOn, setMotion, setVibration, vibrationOn } from '../motion.js';
 
 const THEMES = [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Match my phone']];
 
@@ -24,6 +25,8 @@ export function SettingsHub({ me, go }) {
   const [q, setQ] = useState('');
   const [theme, setTheme] = useState(() => { try { return localStorage.getItem('cc.theme') || 'light'; } catch (_) { return 'light'; } });
   const [askOut, setAskOut] = useState(false);
+  const [mo, setMo] = useState(motionOn);
+  const [vib, setVib] = useState(vibrationOn);
   const minor = isMinorNow();
   const nextTheme = () => {
     const i = THEMES.findIndex(([k]) => k === theme); const t = THEMES[(i + 1) % THEMES.length][0];
@@ -38,6 +41,8 @@ export function SettingsHub({ me, go }) {
     ]],
     ['App', [
       { ic: 'eye', colour: '#1B2145', label: 'Theme', value: THEMES.find(([k]) => k === theme)?.[1], run: nextTheme },
+      { ic: 'zap', colour: '#8B5CF6', label: 'Animations', value: mo ? 'On' : 'Off', run: () => { setMotion(!mo); setMo(!mo); } },
+      ...(canVibrate() ? [{ ic: 'heart', colour: '#FF7FA3', label: 'Vibration', value: vib ? 'On' : 'Off', run: () => { setVibration(!vib); setVib(!vib); } }] : []),
       { ic: 'target', colour: '#F08A24', label: 'Daily goal and next exam', to: 'me/study' },
       { ic: 'chart', colour: '#D4213D', label: 'Progress and history', to: 'me/progress' },
     ]],

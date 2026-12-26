@@ -18,7 +18,7 @@ export function FriendsTab({ subpage = '', go }) {
   if (first === 'school' && second) return <SchoolPage id={second} go={go} />;
   if (first === 'u' && second) return <ProfileView username={second} go={go} />;
   if (first === 'f' && second) return <FriendCodePage token={second} signedIn go={go} />;
-  return <Friends key={first || 'friends'} go={go} />;
+  return <Friends key={first || 'friends'} go={go} initial={first || null} />;
 }
 
 export function ArenaTab({ subject, user, go }) {

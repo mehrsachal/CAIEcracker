@@ -1,35 +1,99 @@
-// Friends tab (spec 04, redesign spec 11): Feed and People. Boards, duels and the arena moved to the Arena tab.
-// Plain reads on open, no live connection.
+// Friends tab (spec 04, redesign spec 11): icon sub-tabs Feed, People, School and Classes. Boards, duels and the
+// arena are under Compete. Plain reads on open, no live connection.
 import { useEffect, useState } from 'preact/hooks';
 import { inviteLink, loadMyInvite } from '../../api.js';
-import { REACTIONS, dismissSuggestion, dismissedSuggestions, feed as loadFeed, friendRequest, friendRespond, friends as loadFriends,
+import { dismissSuggestion, dismissedSuggestions, feed as loadFeed, friendRequest, friendRespond, friends as loadFriends,
   kudos, peek, socialMe, suggestions as loadSugg, userSearch } from '../../api/social.js';
 import { Btn, ErrorBox, Nib, Sheet } from '../../ui.jsx';
+import { Icon } from '../../icons-more.jsx';
+import { SubTabs, lastSub } from '../../shell/SubTabs.jsx';
+import { AvatarArt } from '../../avatars.jsx';
+import { burst, haptic } from '../../motion.js';
+import { featureUsed } from '../../nudges.js';
 import { Avatar, Grid35, Name, PersonMenu, Skeleton, minutesLabel, shareLink, timeAgo } from './common.jsx';
-import { feedLine } from './feedline.js';
+import { Medal } from './ProfileParts.jsx';
+import { badgeName, feedLine, paperLabel } from './feedline.js';
 
-const SEGS = [{ id: 'feed', label: 'Feed' }, { id: 'people', label: 'People' }];
+const SUBS = ['feed', 'people', 'school', 'classes'];
+// Fixed kudos only (spec 11 section 5): each is one of the server's reaction numbers 0 to 2.
+export const KUDOS = [['Nice one', 'tick'], ['On fire', 'flame'], ['Keep going', 'zap']];
 
-export function Friends({ go }) {
-  const [seg, setSeg] = useState(() => { const v = localStorage.getItem('cc.friends.seg'); return v === 'compete' ? null : v; });
+export function Friends({ go, initial = null }) {
   const [fr, setFr] = useState(peek('friends'));
+  const [seg, setSeg] = useState(() => (SUBS.includes(initial) ? initial : lastSub('friends', SUBS, null)));
   useEffect(() => { loadFriends().then(setFr).catch(() => setFr({ friends: [], incoming: [], outgoing: [] })); }, []);
   // No friends yet: People opens by default.
   const shown = seg || (fr && !fr.friends.length ? 'people' : 'feed');
-  const pick = (id) => { setSeg(id); try { localStorage.setItem('cc.friends.seg', id); } catch (_) { /* ignore */ } };
+  const pick = (id) => { setSeg(id); featureUsed(`friends.${id}`); };
   return (
     <div class="screen soc friends-tab">
-      <div class="seg" role="tablist">
-        {SEGS.map((s) => <button role="tab" aria-selected={shown === s.id} class={shown === s.id ? 'on' : ''} onClick={() => pick(s.id)}>{s.label}</button>)}
-      </div>
-      {shown === 'feed' && <Feed onFindFriends={() => pick('people')} />}
+      <SubTabs tab="friends" label="Friends" value={shown} onChange={pick} items={[
+        { id: 'feed', label: 'Feed', icon: 'chat' },
+        { id: 'people', label: 'People', icon: 'userPlus', count: fr?.incoming?.length || 0 },
+        { id: 'school', label: 'School', icon: 'school' },
+        { id: 'classes', label: 'Classes', icon: 'paper' },
+      ]} />
+      {shown === 'feed' && <><Stories fr={fr} go={go} /><Feed onFindFriends={() => pick('people')} go={go} /></>}
       {shown === 'people' && <People fr={fr} setFr={setFr} go={go} />}
+      {shown === 'school' && <MySchool go={go} />}
+      {shown === 'classes' && <ClassesPane go={go} />}
     </div>
   );
 }
 
+function MySchool({ go }) {
+  const [me, setMe] = useState(null);
+  const [Page, setPage] = useState(null);
+  useEffect(() => { socialMe().then(setMe).catch(() => setMe({})); import('./SchoolPage.jsx').then((m) => setPage(() => m.SchoolPage)).catch(() => {}); }, []);
+  if (!me || !Page) return <Skeleton rows={3} />;
+  if (!me.school) return <div class="s-card center"><Icon name="school" size={36} /><p>Add your school to see its page and this week's school board.</p><Btn onClick={() => go('me/settings')}>Add my school</Btn></div>;
+  return <Page id={me.school.id} go={go} embedded />;
+}
+
+function ClassesPane({ go }) {
+  const [C, setC] = useState(null);
+  useEffect(() => { import('../Classes.jsx').then((m) => setC(() => m.Classes)).catch(() => {}); }, []);
+  return C ? <C go={go} /> : <Skeleton rows={3} />;
+}
+
+// Stories strip: Invite first, then friends; those who practised today get the bright ring and their streak.
+// Friends only: never bots, never anyone whose study time is hidden.
+function Stories({ fr, go }) {
+  const [link, setLink] = useState(null);
+  useEffect(() => { loadMyInvite().then((i) => setLink(i?.code ? inviteLink(i.code) : null)).catch(() => {}); }, []);
+  const list = (fr?.friends || []).filter((f) => !f.bot && Array.isArray(f.grid));
+  const today = (f) => (f.grid[f.grid.length - 1] || 0) > 0;
+  const sorted = [...list].sort((a, b) => Number(today(b)) - Number(today(a)));
+  return (
+    <div class="stories" role="list" aria-label="Friends today">
+      <button type="button" class="story invite" role="listitem" onClick={() => (link ? shareLink(link, 'Practise past papers with me on CAIE Cracker') : go('friends/people'))}>
+        <span class="story-ring"><Icon name="userPlus" size={22} /></span><small>Invite</small>
+      </button>
+      {sorted.map((f) => (
+        <a class={`story ${today(f) ? 'lit' : ''}`} role="listitem" href={`#/u/${encodeURIComponent(f.username)}`} aria-label={`${f.username}${today(f) ? `, practised today, ${f.streak || 0} day streak` : ''}`}>
+          <span class="story-ring"><AvatarArt k={f.avatar} name={f.name || f.username} size={52} /></span>
+          {today(f) && f.streak > 0 && <span class="story-streak" aria-hidden="true"><Icon name="flame" size={12} />{f.streak}</span>}
+          <small>{f.username}</small>
+        </a>
+      ))}
+    </div>
+  );
+}
+
+// The picture in each feed card: a medal, a trophy and score, a flame and days, or a big score.
+function FeedArt({ it }) {
+  const d = it.data || {};
+  if (it.kind === 'badge') return <div class="feed-art t-gold"><Medal badge={{ id: d.badge, category: d.category }} i={0} size={52} /><b>{badgeName(d.badge)}</b></div>;
+  if (it.kind === 'duel_win') return <div class="feed-art t-blue"><Icon name="trophy" size={40} /><b>{d.me != null && d.them != null ? `${d.me}–${d.them}` : 'Won'}</b></div>;
+  if (it.kind === 'streak') return <div class="feed-art t-red"><Icon name="flame" size={40} /><b>{d.days} days</b></div>;
+  if (it.kind === 'paper_done') return <div class="feed-art t-navy"><Icon name="paper" size={36} /><b>{d.marks != null && d.max ? `${d.marks}/${d.max}` : 'Paper done'}</b><small>{paperLabel(d.paper)}</small></div>;
+  if (it.kind === 'quiz_great') return <div class="feed-art t-green"><Icon name="target" size={36} /><b>{d.pct}%</b></div>;
+  if (it.kind === 'boss_full') return <div class="feed-art t-purple"><Icon name="zap" size={36} /><b>Boss beaten</b></div>;
+  return null;
+}
+
 // ---------- Feed ----------
-function Feed({ onFindFriends }) {
+function Feed({ onFindFriends, go }) {
   const [items, setItems] = useState(peek('feed'));
   const [err, setErr] = useState(null);
   const [more, setMore] = useState(true);
@@ -42,35 +106,45 @@ function Feed({ onFindFriends }) {
     try { const r = await loadFeed(items[items.length - 1].id); setItems([...items, ...r]); setMore(r.length >= 20); } catch (e) { setErr(e); }
     setBusy(false);
   }
-  async function react(it, i) {
+  // Optimistic: the kudos shows at once and goes back if the server says no.
+  async function react(it, i, el) {
+    const before = items;
+    const was = it.mine;
+    const counts = [...(it.reactions || [0, 0, 0, 0, 0])];
+    if (was != null) counts[was] = Math.max(0, (counts[was] || 0) - 1);
+    const mine = was === i ? null : i;
+    if (mine != null) { counts[i] = (counts[i] || 0) + 1; burst(el); haptic('tap'); featureUsed('friends.kudos'); }
+    setItems(items.map((x) => (x.id === it.id ? { ...x, mine, reactions: counts, kudos: Math.max(0, (x.kudos || 0) + (mine == null ? -1 : was == null ? 1 : 0)) } : x)));
     try {
       const r = await kudos(it.id, i);
-      setItems(items.map((x) => (x.id === it.id ? { ...x, mine: r.mine, kudos: r.kudos, reactions: r.reactions } : x)));
-    } catch (e) { setErr(e); }
+      setItems((cur) => cur.map((x) => (x.id === it.id ? { ...x, mine: r.mine, kudos: r.kudos, reactions: r.reactions } : x)));
+    } catch (e) { setItems(before); setErr(e); }
   }
   if (err && !items) return <ErrorBox error={new Error("Couldn't load your feed. Duels and the arena still work.")} onRetry={load} />;
   if (!items) return <Skeleton rows={3} />;
   if (!items.length) {
-    return <div class="s-card center"><Nib mood="happy" size={56} /><p>When friends practise, it shows up here.</p><Btn onClick={onFindFriends}>Find friends</Btn></div>;
+    return <div class="s-card center"><Nib mood="happy" size={64} /><p><b>More friends, more cheering</b></p><Btn onClick={onFindFriends}><Icon name="userPlus" size={18} /> Invite friends</Btn></div>;
   }
   return (
     <div class="feed">
       {items.map((it) => (
         <div class="s-card feed-item">
           <div class="row" style={{ borderBottom: 0, minHeight: 0 }}>
-            <Avatar who={it.who} />
+            {it.who?.username && !it.who?.bot ? <a href={`#/u/${encodeURIComponent(it.who.username)}`} aria-label={`${it.who.username}'s profile`}><Avatar who={it.who} /></a> : <Avatar who={it.who} />}
             <div class="grow"><b><Name who={it.who} /></b><small>{feedLine(it)} · {timeAgo(it.at)}</small></div>
           </div>
+          <FeedArt it={it} />
           {!it.who?.me && (
-            <div class="reacts" aria-label="Reactions">
-              {REACTIONS.map((e, i) => (
-                <button class={it.mine === i ? 'on' : ''} aria-pressed={it.mine === i} onClick={() => react(it, i)}>
-                  {e}{it.reactions?.[i] ? ` ${it.reactions[i]}` : ''}
+            <div class="kudos-row" aria-label="Kudos">
+              {KUDOS.map(([label, ic], i) => (
+                <button type="button" class={`kudo ${it.mine === i ? 'on' : ''}`} aria-pressed={it.mine === i ? 'true' : 'false'} onClick={(e) => react(it, i, e.currentTarget)}>
+                  <Icon name={ic} size={16} /> {label}{it.reactions?.[i] ? <span class="kudo-n">{it.reactions[i]}</span> : null}
                 </button>
               ))}
+              {it.kind === 'duel_win' && !it.who?.bot && <button type="button" class="kudo" onClick={() => go && go('arena/duels')}><Icon name="swords" size={16} /> Rematch</button>}
             </div>
           )}
-          {it.who?.me && it.kudos > 0 && <p class="small muted">{it.kudos} {it.kudos === 1 ? 'reaction' : 'reactions'}</p>}
+          {it.who?.me && it.kudos > 0 && <p class="small muted">{it.kudos} {it.kudos === 1 ? 'friend sent kudos' : 'friends sent kudos'}</p>}
         </div>
       ))}
       {more ? <Btn kind="secondary" class="block" onClick={next} disabled={busy}>Show more</Btn> : <p class="end">You're up to date</p>}

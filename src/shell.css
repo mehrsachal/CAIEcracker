@@ -385,3 +385,29 @@ main { padding: 0 16px 24px; }
 .set-row.danger b { color: #B01A33; }
 .set-confirm { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .set-confirm .row { display: flex; gap: 8px; }
+
+/* Motion (ledger 85): short, transform-only, and off with reduced motion or the Animations switch. */
+.mo-pop { animation: mo-pop .26s cubic-bezier(.3,1.6,.5,1); }
+.mo-bounce { animation: mo-bounce .3s cubic-bezier(.3,1.6,.5,1); }
+.mo-shake { animation: mo-shake .3s ease-in-out; }
+.mo-shine { animation: mo-shine .4s ease-out; }
+.mo-slide-up { animation: mo-slide .24s ease-out; }
+@keyframes mo-pop { 0% { transform: scale(1); } 45% { transform: scale(1.22); } 100% { transform: scale(1); } }
+@keyframes mo-bounce { 0% { transform: translateY(0) scale(1); } 40% { transform: translateY(-4px) scale(1.12); } 100% { transform: none; } }
+@keyframes mo-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+@keyframes mo-shine { 0% { filter: brightness(1); transform: scale(.9); } 50% { filter: brightness(1.35); transform: scale(1.08); } 100% { filter: none; transform: none; } }
+@keyframes mo-slide { from { transform: translateY(16px); opacity: .4; } to { transform: none; opacity: 1; } }
+.mo-burst { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+.mo-burst i { position: absolute; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #FFC93C; transform: rotate(var(--a)) translateY(0); animation: mo-dot .42s ease-out forwards; }
+.mo-burst i:nth-child(even) { background: #D4213D; }
+@keyframes mo-dot { to { transform: rotate(var(--a)) translateY(-22px); opacity: 0; } }
+.btn:active, .chip:active, .tab:active, .kudo:active, .icon-tile:active { transform: scale(.96); }
+.tab.on .tab-icon { animation: mo-bounce .3s cubic-bezier(.3,1.6,.5,1); }
+.sheet { animation: mo-slide .22s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .mo-pop, .mo-bounce, .mo-shake, .mo-shine, .mo-slide-up, .tab.on .tab-icon, .sheet { animation: none !important; }
+  .mo-burst { display: none; }
+  .btn:active, .chip:active, .tab:active, .kudo:active, .icon-tile:active { transform: none; }
+}
+html[data-motion="off"] .mo-pop, html[data-motion="off"] .mo-bounce, html[data-motion="off"] .mo-shake, html[data-motion="off"] .mo-shine,
+html[data-motion="off"] .tab.on .tab-icon, html[data-motion="off"] .sheet { animation: none !important; }
