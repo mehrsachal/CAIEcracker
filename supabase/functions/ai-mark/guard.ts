@@ -75,6 +75,14 @@ function bounded(hay: string, needle: string): boolean {
 }
 
 export function evidenceFound(evidence: string, sources: string[]): boolean {
+  if (evidenceWhole(evidence, sources)) return true;
+  // A quote joined from two places ("x = -13 and x = -11/5") counts only if every part is found on its own
+  // (examiner live test, 26 Dec). The student's words are still required for each part.
+  const parts = String(evidence || '').split(/\s*(?:,|;|\.\.\.|…|\band\b)\s*/i).map((p) => p.trim()).filter(Boolean);
+  return parts.length >= 2 && parts.every((p) => evidenceWhole(p, sources));
+}
+
+function evidenceWhole(evidence: string, sources: string[]): boolean {
   const e = normalize(evidence);
   if (e.length < 1) return false;
   const srcs = sources.map(normalize).filter(Boolean);

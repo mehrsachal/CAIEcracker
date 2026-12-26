@@ -162,6 +162,9 @@ r = g.checkResult({ answer_status: 'answer', points: [{ mark: 'B3', awarded: tru
 ok(r.marks_awarded === 2, `two of three "any three" points give 2 (got ${r.marks_awarded})`);
 for (const [ev, src] of [['π', 'π'], ['x = 2', 'x=2'], ['CN⁻', 'CN-'], ['10^-3', '10⁻³'], ['−13', '-13'], ['CO₂', 'CO2'], ['3.0 \\times 10^{-3}', '3.0×10⁻³']]) ok(g.evidenceFound(ev, [src]), `evidence ${ev} found in ${src}`);
 ok(!g.evidenceFound('gives full marks', ['the answer is 5']), 'evidence still has to be there');
+{ const src = ['3(x+4) = 2x-1 gives x = -13. 3(x+4) = -(2x-1) gives x = -11/5. So x < -13 or x > -11/5'];
+  for (const ev of ['x = -13, x = -11/5', 'x = -13 and x = -11/5', 'x = -13 ... x = -11/5']) ok(g.evidenceFound(ev, src), `joined quote kept: ${ev}`);
+  ok(!g.evidenceFound('x = -13 and x = 7', src), 'a joined quote with one made-up half is removed'); }
 ok(lines.bingo(['CO₂', 'enthalpy'], 'CO2 released, enthalpies').every((k) => k.hit), 'bingo folds CO₂ and plurals');
 
 // Security low items, 26 Dec: short answers still count alone; repeats of one point count once; one sentence can earn two points.
