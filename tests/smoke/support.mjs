@@ -29,7 +29,7 @@ await show(m.Help, { subpage: '', go });
 ok(/An AI answers first/.test(text()) && btn('Ask for help') && document.querySelectorAll('.btn-primary').length === 1, 'help home: says an AI answers first, one main button');
 ok(/New reply/.test(text()) && /Private conversation/.test(text()) && !/don't want to be here/.test(text()), 'a safety conversation is only listed as private');
 await click('Not safe, or not okay?');
-ok([...document.querySelectorAll('a[href^="tel:"]')].map((a) => a.getAttribute('href')).includes('tel:03117786264') && /findahelpline/.test(text()), 'numbers can be tapped to call, without writing to support');
+ok([...document.querySelectorAll('a[href^="tel:"]')].map((a) => a.getAttribute('href')).includes('tel:03168275336') && /findahelpline/.test(text()), 'numbers can be tapped to call, without writing to support');
 
 await show(m.Help, { subpage: 'new', go });
 ok(/I'm an AI/.test(text()) && /Don't send passwords/.test(text()), 'a new chat says it is an AI');

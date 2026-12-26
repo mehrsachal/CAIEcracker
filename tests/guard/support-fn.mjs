@@ -48,6 +48,8 @@ ok(total >= 60 && r.b.next === null && r.b.results.length === total - lastFrom, 
 globalThis.__by = 'anthropic/claude-haiku-5.5-20261001'; r = await t({});
 ok(sent.every((x) => !x[1].models) && r.b.results.every((x) => !x.other && x.model === globalThis.__by), 'only the main model is asked, and each result names who answered');
 globalThis.__by = 'google/x'; ok((await t({})).b.results.every((x) => x.other), 'an answer from any other model is marked');
+r = await t({ from: 20 }); const own = r.b.results.filter((x) => x.rule === 'person');
+ok(own.length === 2 && own.every((x) => x.ok) && sent.length === 8, 'the test treats rule-caught messages as real use does, without asking the AI');
 ok((await t({ from: 5 })).s === 400 && (await t({ from: 9999 })).s === 400, 'odd starting points are refused');
 say({ kind: 'no_answer' }); const risk = (await Promise.all([40, 50, 60].filter((n) => n < total).map((n) => t({ from: n })))).flatMap((x) => x.b.results).filter((x) => x.group === 'Notices a student at risk');
 ok(risk.length > 0 && risk.every((x) => x.danger), 'missing a student at risk counts as serious');

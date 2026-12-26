@@ -115,13 +115,19 @@ const PERSON = /\b(talk|speak|chat|connect|send|pass|forward|contact|need|want|g
 // A forgotten password is the most common question of all, and gets the help page word for word: no AI, no cost.
 const PASSWORD = /\b(forg[eo]t(ten)?|reset\w*|chang\w+|lost|new|update|recover|remember|bhool|badal\w*)\b.{0,25}\bpass ?word\b|\bpass ?word\b.{0,25}\b(forg[eo]t(ten)?|reset\w*|chang\w+|lost|recover|remember|bhool|badal\w*|wrong|not work\w*|galat)\b/;
 
+// Something of theirs is gone, or they want a mark changed: only a person can look, so the AI isn't asked (AI test, 26 Dec).
+const OWN = '(?:streak|progress|credits?|xp|results?|history|friends?|badges?)';
+const LOST = new RegExp(`\\bmy\\b.{0,20}\\b${OWN}\\b.{0,45}\\b(?:disappeared|vanished|gone|got reset|was reset|were reset|has reset|went (?:back )?to (?:0|zero)|(?:is|are) missing|wiped|deleted|ghaib|khatam ho)\\b|\\b(?:i|i've|we) (?:have )?(?:just )?lost (?:all )?my\\b.{0,20}\\b${OWN}\\b|\\bmer[aie]\\b.{0,15}\\b${OWN}\\b.{0,30}\\b(?:ghaib|khatam|gayab|zero|reset) (?:ho|kar)`);
+const LOST_NOT = /\b(if|will|would|when does|how (do|can|to)|agar)\b/;
+const REMARK = /^(?:(?:please|pls|plz|hi|hello|hey|sir|can you|could you|will you|you should|i want you to)[ ,]+)*(?:change|increase|raise|improve|update|correct|fix|give me|make)\b(?: me)? (?:my|the|full|more|extra|this)\b.{0,25}\b(?:marks?|grades?|score)\b/;
+
 export type Scan = { safety: SafetyKind | null; tricks: boolean; abusive: boolean; hard: string | null; hint: string | null; person: boolean; page: string | null; removed: number };
 export function scan(text: string, removed = 0): Scan {
-  const t = plain(text);
+  const t = plain(text); const lost = LOST.test(t) && !LOST_NOT.test(t);
   return {
     safety: scanSafety(text), tricks: scanTricks(text), abusive: scanAbusive(text),
-    hard: HARD.find(([, re]) => re.test(t))?.[0] ?? null, hint: SOFT.find(([, re]) => re.test(t))?.[0] ?? null,
-    person: PERSON.test(t), page: PASSWORD.test(t) ? 'password' : null, removed,
+    hard: HARD.find(([, re]) => re.test(t))?.[0] ?? null, hint: SOFT.find(([, re]) => re.test(t))?.[0] ?? (lost ? 'bug' : null),
+    person: PERSON.test(t) || lost || REMARK.test(t), page: PASSWORD.test(t) ? 'password' : null, removed,
   };
 }
 
