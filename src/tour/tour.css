@@ -21,7 +21,7 @@
 .tour-foot { position: sticky; bottom: 0; background: var(--bg); padding: 10px 0 4px; display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
 .tour-verdict { display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 800; }
 .tour-verdict.ok { color: var(--earned); }
-.tour-vs { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; }
+.tour-vs { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; }
 .tour-bot .tag { font-style: normal; font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 99px; background: var(--pencil); color: #1B2145; }
 .tour-rows, .tour-board { text-align: left; }
 .tour-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
@@ -58,7 +58,15 @@
   .tour-q .options:not(.letters) { grid-template-columns: 1fr 1fr; }
   .tour .kbd { display: inline; font: var(--t-caption); margin-left: 8px; padding: 2px 8px; border: 1px solid var(--line-strong); border-radius: 6px; }
 }
-@media (min-width: 1024px) { .tour .on-wide { display: inline; } .tour .on-phone { display: none; } }
+@media (min-width: 1024px) {
+  .tour .on-wide { display: inline; } .tour .on-phone { display: none; }
+  /* The question beside its answers, as on the quiz screen (spec 11 section 16). */
+  .tour.wide { max-width: 1120px; }
+  .tour-q { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 8px 24px; align-items: start; }
+  .tour-q .paper-sheet { grid-row: 1 / span 3; max-height: calc(100vh - 420px); overflow: auto; }
+  .tour-q .options { margin-top: 0; } .tour-q .options:not(.letters) { grid-template-columns: 1fr; } .tour-q .options.letters { grid-template-columns: 1fr 1fr; }
+}
 @keyframes tour-in { from { opacity: 0; transform: translateY(8px); } }
 @keyframes tour-pop { from { transform: scale(.4); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .tour-body, .tour-medal, .tour-hero.chest.open svg { animation: none; } }
+[data-motion="off"] :is(.tour-body, .tour-medal, .tour-hero.chest.open svg) { animation: none; }

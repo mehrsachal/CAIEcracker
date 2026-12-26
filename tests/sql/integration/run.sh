@@ -17,5 +17,6 @@ for f in $(ls "$MIG"/*.sql | sort); do $P -d t -f "$f" >/dev/null 2>&1 || { echo
 echo "all migrations apply in order"
 ( echo "begin;"; cat "$HERE/../support.sql"; echo "rollback;" ) | $P -d t -At >/dev/null && echo "ok support: limits, ladder, privacy, log"
 ( echo "begin;"; cat "$HERE/smoke.sql"; echo "rollback;" ) | $P -d t -At
+( echo "begin;"; cat "$HERE/../tips.sql"; echo "rollback;" ) | $P -d t -At | grep "^ok"
 # Nightly job names must differ (each migration schedules its own job).
 n=$(grep -ho "cron.schedule('[a-z-]*'" "$MIG"/*.sql | sort | uniq -d | wc -l); [ "$n" -eq 0 ] && echo "ok nightly job names are distinct" || { echo "FAIL duplicate cron job names"; exit 1; }

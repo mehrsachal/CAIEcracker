@@ -289,6 +289,7 @@ language sql stable security definer set search_path = public as $$
     union all select 'school_add', coalesce(school_changed_at, updated_at)::date from pp_profiles where user_id = p_uid and school_id is not null
     union all select 'exam_date', coalesce(onboarded_at, updated_at)::date from pp_profiles where user_id = p_uid and exam_series is not null
     union all select 'vs_bot', round_done_at::date from pp_tour where user_id = p_uid and round_done_at is not null
+    union all select 'quests', created_at::date from pp_credit_ledger where user_id = p_uid and kind = 'reward' and source_ref like 'quest:%'
     union all select 'quests', chest_at::date from pp_tour where user_id = p_uid and chest_at is not null)
   select coalesce(jsonb_object_agg(k, jsonb_build_array(a, b, least(n, 99))), '{}')
   from (select k, pp__tip_day(min(dy)) a, pp__tip_day(max(dy)) b, count(distinct dy) n from d where dy is not null group by k) x

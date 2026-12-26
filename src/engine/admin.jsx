@@ -1,8 +1,9 @@
 // Admin › Engine: Supabase stats from SQL (C16), grade thresholds with CSV import (C5), exam dates (C7),
-// badges (C1), nudge rules (C11) and warm-up cards (C14). Admin only; the server refuses anyone else.
+// badges (C1), tips and the walkthrough (C11, ledger 80) and warm-up cards (C14). Admin only; the server refuses anyone else.
 import { useEffect, useState } from 'preact/hooks';
 import { Btn, ErrorBox, Toggle } from '../ui.jsx';
 import { SUPABASE_USAGE_URL, engineAdmin as A, seriesLabel } from '../api/engine.js';
+import { AdminTips } from '../tips/AdminTips.jsx';
 import './engine.css';
 
 const mb = (b) => (b == null ? '–' : `${(b / 1048576).toFixed(1)} MB`);
@@ -17,7 +18,7 @@ export function AdminEngine() {
       {sec === 'thresholds' && <Thresholds />}
       {sec === 'dates' && <ExamDates />}
       {sec === 'badges' && <Badges />}
-      {sec === 'nudges' && <Nudges />}
+      {sec === 'nudges' && <AdminTips />}
       {sec === 'drills' && <Drills />}
     </div>
   );
@@ -176,34 +177,6 @@ function BadgeRow({ b, metrics, onSave, isNew = false }) {
       </div>
       <Toggle on={v.active} label="On" onChange={(on) => setV({ ...v, active: on })} />
       <Btn kind="secondary" onClick={() => onSave(v)}>Save</Btn>
-    </details>
-  );
-}
-
-function Nudges() {
-  const [rows, err, reload] = useLoad(() => A.nudgeRules());
-  const [msg, setMsg] = useState(null);
-  if (err) return <ErrorBox error={err} onRetry={reload} />;
-  return (
-    <section class="card">
-      <h3>Tips on Home</h3>
-      <p class="small muted">Fixed rules. At most one tip a day, never in a quiz, nothing on a student's first day, and a dismissed kind rests 7 days. Words in braces are filled in, like {'{streak}'}.</p>
-      {msg && <p class="small">{msg}</p>}
-      {(rows || []).map((r) => <NudgeRow r={r} onSave={async (x) => { setMsg(null); try { await A.saveNudgeRule(x); setMsg('Saved'); reload(); } catch (e) { setMsg(e.message); } }} />)}
-    </section>
-  );
-}
-
-function NudgeRow({ r, onSave }) {
-  const [v, setV] = useState(r);
-  return (
-    <details class="eng-admin-row">
-      <summary>{r.id}{r.active ? '' : ' (off)'} · shown {r.shown_30d}, tapped {r.tapped_30d}, dismissed {r.dismissed_30d} in 30 days</summary>
-      <label>Message<input value={v.message} onInput={(e) => setV({ ...v, message: e.target.value })} /></label>
-      <label>Button<input value={v.action_label} onInput={(e) => setV({ ...v, action_label: e.target.value })} /></label>
-      <label>Order<input type="number" value={v.priority} onInput={(e) => setV({ ...v, priority: Number(e.target.value) })} /></label>
-      <Toggle on={v.active} label="On" onChange={(on) => setV({ ...v, active: on })} />
-      <Btn kind="secondary" onClick={() => onSave({ id: v.id, message: v.message, action_label: v.action_label, priority: v.priority, active: v.active })}>Save</Btn>
     </details>
   );
 }

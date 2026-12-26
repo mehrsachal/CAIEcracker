@@ -99,14 +99,14 @@ export function Tour({ uid, profile, subject, quiz = null, resume = false, again
 
   const P = { stop, next, cfg, setCfg, uid, profile, under16, subject: first?.subject || profile?.subjects?.[0] || subject };
   return (
-    <div class="tour" role="dialog" aria-modal="true" aria-label="Quick tour">
+    <div class={`tour ${stop?.id === 'first_q' || stop?.id === 'round' ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label="Quick tour">
       <header class="tour-top">
         <div class="tour-dots" role="progressbar" aria-valuemin={1} aria-valuemax={list.length || 1} aria-valuenow={i + 1} aria-label={`Stop ${i + 1} of ${list.length || 1}`}>
           {list.map((s, k) => <i class={k < i ? 'done' : k === i ? 'now' : ''} />)}
         </div>
         <button class="tour-skip" onClick={() => finish('left')}>Skip</button>
       </header>
-      <main class="tour-body" key={id}>
+      <div class="tour-body" key={id}>
         {!stop && !err && <Spinner label="Getting your first question" />}
         {err && <><p>That didn't load. You can take the tour later from Help.</p><Btn class="block tour-main" onClick={() => finish('left')}>Go to Learn</Btn></>}
         {stop && stop.id !== 'first_q' && <h1 ref={top} tabIndex={-1}>{titleFor(stop, set)}</h1>}
@@ -119,7 +119,7 @@ export function Tour({ uid, profile, subject, quiz = null, resume = false, again
         {stop?.id === 'chest' && <Chest {...P} />}
         {stop?.id === 'group' && <Group {...P} />}
         {stop?.kind === 'cards' && <Cards {...P} last={i === list.length - 1} rows={rowsFor(stop, under16)} />}
-      </main>
+      </div>
     </div>
   );
 }

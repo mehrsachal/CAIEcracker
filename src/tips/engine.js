@@ -125,13 +125,15 @@ export function pickTip(f, state, cfg, weights = {}, now) {
         if (!lapsed) continue;
         step = 2;
       } else if (t) {
-        const extra = t[0] >= shows && stage === 'exam' && fit >= 2 && !t[4];   // one fresh start when exams come near
+        const extra = t[0] >= shows && toured != null && stage === 'exam' && fit >= 2 && !t[4];   // one fresh start when exams come near, with the first wording, which only the walkthrough used
         if (t[0] >= shows && !extra) continue;
         const gap = t[2] === 'o' ? lim.opened_gap : lim.gaps[Math.min(t[0], lim.gaps.length) - 1];
         if (now.day - t[1] < (extra ? 30 : gap)) continue;
         step = t[0] + 1; restart = extra;
       } else if (toured != null && now.day - toured < (SOON.has(x.id) ? lim.tour_gap_soon : lim.tour_gap)) continue;
-      const words = restart ? 1 : lapsed ? 2 : t?.[2] === 'o' ? 3 : Math.min(3, step + (toured != null ? 1 : 0));   // which of the three wordings
+// Which of the three wordings: always one this student hasn't seen. None left means the tip is finished.
+      const words = restart ? 1 : (t?.[0] || 0) + 1 + (toured != null || t?.[3] > 0 || (lapsed && !t) ? 1 : 0);
+      if (words > 3) continue;
       const first = !use && !t;                                            // first tip for this feature: the only kind the learning counts
       if (!FIRST[x.id](f, now, compete)) continue;
       const need = NEED[x.id] ? NEED[x.id](f) : 1;

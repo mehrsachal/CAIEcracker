@@ -1,0 +1,13 @@
+export { render, h } from 'preact';
+export { Setup } from '../../src/engine/setup.jsx';
+export { openTour, resumeTour, isTourOpen } from '../../src/tour/open.js';
+export { STOPS, stopsFor, readTour, writeTour, shouldResume } from '../../src/tour/stops.js';
+export { TipSlot } from '../../src/tips/TipSlot.jsx';
+export { HelpExtras } from '../../src/tips/HelpExtras.jsx';
+export { TipSettings } from '../../src/tips/TipSettings.jsx';
+export { AdminTips } from '../../src/tips/AdminTips.jsx';
+export * as T from '../../src/tips/tips.js';
+export * as E from '../../src/tips/engine.js';
+export * as S from '../../src/tips/store.js';
+export * as N from '../../src/nudges.js';
+export { rpcCalls, rpcMocks, calls } from './mock-api.js';
