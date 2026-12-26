@@ -163,7 +163,7 @@ export function Invite({ stop, next, profile, cfg }) {
           {note && <p class="small" role="status">{note}</p>}
           <div class="tour-ways">
             {phone && navigator.share && <Btn kind="secondary" onClick={copy}>{copied ? 'Copied' : 'Copy link'}</Btn>}
-            <a class="btn btn-secondary" href={`mailto:?subject=${encodeURIComponent('Join me on CAIE Cracker')}&body=${encodeURIComponent(text)}`} onClick={() => way('email')}><Icon name="paper" size={20} /> Email</a>
+            <a class="btn btn-secondary" href={`mailto:?subject=${encodeURIComponent('Join me on CAIE Cracker')}&body=${encodeURIComponent(text)}`} onClick={() => way('email')}>Email</a>
             {Whats}
             <Btn kind="secondary" onClick={() => { setSheet('qr'); way('qr'); }}>QR code</Btn>
             <Btn kind="secondary" onClick={() => { setSheet('find'); way('username'); }}>Find a username</Btn>
@@ -173,7 +173,7 @@ export function Invite({ stop, next, profile, cfg }) {
         </>
       ) : <p class="muted">Your link didn't load. You'll find it in Friends.</p>}
       {used ? <Btn kind="secondary" class="block" onClick={() => next()}>Continue</Btn> : <NotNow onClick={() => next(false)} />}
-      <Sheet open={sheet === 'qr'} onClose={() => setSheet(null)} title="Scan to join me">{sheet === 'qr' && <Qr link={link} avatar={cfg.avatar} name={profile?.username} />}</Sheet>
+      <Sheet open={sheet === 'qr'} onClose={() => setSheet(null)} title="Scan to join me">{sheet === 'qr' && <div class="tour-qr"><Qr link={link} avatar={cfg.avatar} name={profile?.username} /></div>}</Sheet>
       <Sheet open={sheet === 'find'} onClose={() => setSheet(null)} title="Find a username"><Find /></Sheet>
     </>
   );
@@ -222,7 +222,7 @@ export function Avatar({ stop, next, profile, under16, cfg, setCfg }) {
       <div class="tour-avatars" role="radiogroup" aria-label="Avatar">
         {PICKS.map((a) => <button type="button" role="radio" aria-checked={k === a ? 'true' : 'false'} aria-label={`Avatar ${a + 1}`} class={k === a ? 'sel' : ''} onClick={() => setK(a)}><AvatarArt k={a} name={profile?.username || ''} size={56} /></button>)}
       </div>
-      <FlagRow value={flagNow} minor={under16} onChange={setF} />
+      <div class="soc"><FlagRow value={flagNow} minor={under16} onChange={setF} /></div>
       {err && <p class="form-err small" role="alert">That didn't save. Try again.</p>}
       <Main disabled={k == null} loading={busy} onClick={save}>Looks good</Main>
       <NotNow onClick={() => next(false)} />
@@ -335,7 +335,7 @@ export function Group({ stop, next, subject }) {
   return (
     <>
       <p>{stop.line}</p>
-      {!b ? <Spinner /> : rows.length ? <div class="soc s-card tour-board"><Board board={short} /></div> : <div class="tour-hero"><Icon name="trophy" size={64} /><p class="muted">{subjectMeta(subject).short || 'Your'} group fills up as students practise this week.</p></div>}
+      {!b ? <Spinner /> : rows.length ? <div class="soc tour-board"><div class="s-card"><Board board={short} /></div></div> : <div class="tour-hero"><Icon name="trophy" size={64} /><p class="muted">{subjectMeta(subject).short || 'Your'} group fills up as students practise this week.</p></div>}
       <Main onClick={() => next()}>Continue</Main>
     </>
   );

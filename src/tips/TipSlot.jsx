@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Btn, Nib } from '../kit.jsx';
 import { Icon } from '../icons-more.jsx';
-import { TARGET, ICON, tipDone, tipFor, tipSeen } from './tips.js';
+import { TARGET, tipDone, tipFor, tipSeen } from './tips.js';
 import './tips.css';
 
 // setDone: a set is finished today. onOpen(id, pick) may handle the button itself (plan, exam date, start); return true if so.
@@ -31,9 +31,8 @@ export function TipSlot({ uid, subject, subjectName, setDone, streak, examDays, 
   const close = () => { tipDone(uid, t, 'x'); setT(null); };
   return (
     <section class="tip-card" ref={box} aria-label="Tip">
-      <span class="tip-ic"><Icon name={ICON[t.pick.id] || 'target'} size={24} /></span>
+      <Nib size={50} mood="happy" />
       <div class="tip-text"><b>{t.words.bold}</b><p>{t.words.line}</p></div>
-      <Nib size={44} mood="happy" class="tip-nib" />
       <Btn class="tip-go" onClick={act}>{t.words.button}</Btn>
       <button type="button" class="tip-x" aria-label="Close this tip and don't show it again" onClick={close}><Icon name="close" size={20} /></button>
     </section>

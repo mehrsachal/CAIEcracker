@@ -37,3 +37,6 @@
 .eng-pill { display: inline-block; min-width: 32px; padding: 2px 8px; border-radius: 999px; background: var(--soft); font-weight: 700; text-align: center; }
 .eng-drill-opts { display: grid; gap: 8px; }
 .eng-setup-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Set-up: two plain progress dots and a full-size Back button. */
+.onb-top .dot { border: 0; background: none; padding: 0 3px; font-size: .9rem; } .onb-top .dot.on { color: var(--brand); }
+.onb-top .x { min-width: 44px; min-height: 44px; }
