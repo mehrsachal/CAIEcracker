@@ -108,6 +108,10 @@ export function Sheet({ open, onClose, children, title }) {
   );
 }
 
+// "Get help" shows under errors while support is open to this student, and never during a quiz or paper.
+let helpLink = false;
+export function setHelpLink(on) { helpLink = !!on; }
+
 export function ErrorBox({ error, onRetry, still }) {
   if (!error) return null;
   return (
@@ -115,6 +119,7 @@ export function ErrorBox({ error, onRetry, still }) {
       <p>{String(error.message || error)}</p>
       {still && <p class="muted small">{still}</p>}
       {onRetry && <Btn kind="secondary" onClick={onRetry}>Try again</Btn>}
+      {helpLink && !/^#\/help/.test(location.hash) && <a class="small err-help" href="#/help">Get help</a>}
     </div>
   );
 }

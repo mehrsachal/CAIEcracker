@@ -33,16 +33,18 @@ export function Ribbon({ streak, credits }) {
   );
 }
 
-export function TabBar({ tab, go, isAdmin, streak, credits }) {
+export function TabBar({ tab, go, isAdmin, streak, credits, dot = null }) {
+  // dot: { me, admin }: new support replies for the student, unseen urgent cases for an admin.
+  const n = { me: (dot?.me || 0) + (dot?.admin || 0), admin: dot?.admin || 0 };
   return (
     <nav class="tabs" aria-label="Main">
       <div class="side-brand"><img src="./icon.svg" alt="" width="34" height="34" /><b>CAIE Cracker</b></div>
       {TABS.map((t) => (
         <button class={`tab ${tab === t.id ? 'on' : ''}`} onClick={() => go(t.id)} aria-current={tab === t.id ? 'page' : undefined}>
-          <span class="tab-icon"><Icon name={t.icon} /></span><span>{t.label}</span>
+          <span class={`tab-icon ${n[t.id] ? 'has-dot' : ''}`}><Icon name={t.icon} /></span><span>{t.label}{n[t.id] ? <span class="sr-only">, something new</span> : null}</span>
         </button>
       ))}
-      {isAdmin && <button class={`tab side-only ${tab === 'admin' ? 'on' : ''}`} onClick={() => go('admin')}><span class="tab-icon"><Icon name="admin" /></span><span>Admin</span></button>}
+      {isAdmin && <button class={`tab side-only ${tab === 'admin' ? 'on' : ''}`} onClick={() => go('admin')}><span class={`tab-icon ${n.admin ? 'has-dot' : ''}`}><Icon name="admin" /></span><span>Admin</span></button>}
       <div class="side-foot"><Stats streak={streak} credits={credits} /></div>
     </nav>
   );
@@ -65,7 +67,7 @@ export const REDIRECTS = {
   settings: 'me/settings', classes: 'me/classes', teacher: 'me/teacher', drills: 'practice/drills',
   compete: 'friends/compete', school: 'friends/school', u: 'friends/u',
 };
-const EXTRA = ['store', 'admin', 'arena', 'duel', 'duelplay', 'warmup', 'terms', 'privacy', 'refunds', 'contact'];
+const EXTRA = ['store', 'admin', 'arena', 'duel', 'duelplay', 'warmup', 'terms', 'privacy', 'refunds', 'contact', 'help'];
 export function parseRoute(hash) {
   const full = String(hash || '').replace(/^#\/?/, '');
   const query = full.includes('?') ? full.slice(full.indexOf('?')) : '';

@@ -279,3 +279,5 @@ main { padding: 0 16px 24px; }
 @media (prefers-reduced-motion: reduce) {
   .ring-fill, .btn, .skel-bar::after, .skel-btn::after { transition: none !important; animation: none !important; }
 }
+.has-dot { position: relative; } .has-dot::after { content: ''; position: absolute; top: 2px; right: 12px; width: 9px; height: 9px; border-radius: 50%; background: var(--brand); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

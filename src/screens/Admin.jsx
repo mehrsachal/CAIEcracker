@@ -7,9 +7,11 @@ import { AdminEngine } from '../engine/lazy.jsx';
 import { AdminSocial } from './AdminSocial.jsx';
 import { AdminArena } from './AdminArena.jsx';
 import { AdminQuiz } from './AdminQuiz.jsx';
+import { adminSupport } from '../api/supportAdmin.js';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
+  { id: 'support', label: 'Support' },
   { id: 'access', label: 'Papers access' },
   { id: 'users', label: 'Users' },
   { id: 'credits', label: 'Credits' }, { id: 'payments', label: 'Payments' },
@@ -36,14 +38,19 @@ function useLoad(fn, deps = []) {
 
 export function Admin({ me }) {
   const [tab, setTab] = useState('overview');
+  const [sup, setSup] = useState(null);     // open support cases by level
+  useEffect(() => { if (me?.is_admin) adminSupport.counts().then(setSup).catch(() => {}); }, []);
+  const supN = (sup?.waiting || 0);
   if (!me?.is_admin) return <div class="screen"><div class="card">This page is for admins.</div></div>;
   return (
     <div class="screen admin">
       <h2>Admin</h2>
       <div class="chips admin-tabs">
-        {TABS.map((t) => <button class={`chip ${tab === t.id ? 'on' : ''}`} onClick={() => setTab(t.id)}>{t.label}</button>)}
+        {TABS.map((t) => <button class={`chip ${tab === t.id ? 'on' : ''}`} onClick={() => setTab(t.id)}>{t.label}{t.id === 'support' && supN > 0 ? ` (${supN})` : ''}</button>)}
       </div>
+      {tab === 'overview' && (sup?.safety_unseen || sup?.urgent_unseen || sup?.overdue) ? <LazySupport alert counts={sup} onOpen={() => setTab('support')} /> : null}
       {tab === 'overview' && <Analytics />}
+      {tab === 'support' && <LazySupport counts={sup} onCounts={setSup} />}
       {tab === 'access' && <PapersAccess />}
       {tab === 'users' && <Users me={me} />}
       {tab === 'credits' && <Credits />}
@@ -70,6 +77,18 @@ function LazyMarketing() {
   }, []);
   if (error) return <ErrorBox error={new Error('This section could not load. Reload the app.')} />;
   return MarketingComp ? <MarketingComp /> : <Spinner />;
+}
+
+let SupportMod = null;
+function LazySupport({ alert = false, ...props }) {
+  const [, force] = useState(0);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    if (!SupportMod) import('./AdminSupport.jsx').then((m) => { SupportMod = m; force((n) => n + 1); }).catch(setError);
+  }, []);
+  if (error) return <ErrorBox error={new Error('Support could not load. Reload the app.')} />;
+  if (!SupportMod) return <Spinner />;
+  return alert ? <SupportMod.SupportAlert {...props} /> : <SupportMod.AdminSupport {...props} />;
 }
 
 let SchoolsComp = null;

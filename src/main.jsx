@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks';
 import './styles.css';
 import './shell.css';
 import { SUPABASE_URL, applyMySubjects, claimInvite, friendByInvite, deviceTimeZone, loadSubjects, setSubjects, loadMe, loadPaper, loadQuestions, loadReadyCounts, loadStats, loadTopics, saveProfile, sb, withTimeout, resetDevice } from './api.js';
-import { ErrorBox } from './kit.jsx';
+import { ErrorBox, setHelpLink } from './kit.jsx';
 import { clearResume, loadResume } from './resume.js';
 import { lazyScreen, SkeletonFor, whenIdle } from './shell/lazy.jsx';
 import { OfflineBar, Ribbon, TabBar, useRoute } from './shell/Shell.jsx';
@@ -29,6 +29,7 @@ const RenewalNotice = lazyScreen(() => import('./screens/Billing.jsx'), 'Renewal
 const ComingSoon = lazyScreen(() => import('./screens/ComingSoon.jsx'), 'ComingSoon', 'list');
 const Legal = lazyScreen(() => import('./screens/Legal.jsx'), 'Legal', 'list');
 const Admin = lazyScreen(() => import('./screens/Admin.jsx'), 'Admin', 'list');
+const Help = lazyScreen(() => import('./screens/Help.jsx'), 'Help', 'list');
 const Store = lazyScreen(() => import('./screens/Store.jsx'), 'Store', 'list');
 
 try { document.documentElement.dataset.theme = localStorage.getItem('cc.theme') || 'light'; } catch (_) { /* private mode */ }
@@ -216,6 +217,14 @@ function Signed({ user }) {
     whenIdle(() => { refreshHome(); Practice.preload(); Player.preload(); });
   }, []);
 
+  // A support reply waiting (or, for an admin, an unseen urgent case) puts a dot on Me. Checked when idle, and
+  // only for students who have written to support.
+  const [dot, setDot] = useState(null);
+  const isAdmin = !!me?.is_admin;
+  setHelpLink(!play && me?.settings?.support_enabled === true);
+  const onHelp = route.tab === 'help' || route.tab === 'admin';
+  useEffect(() => { whenIdle(() => { import('./api/support.js').then((m) => m.supportDot(isAdmin)).then(setDot).catch(() => {}); }); }, [isAdmin, onHelp]);
+
   // Returns null when the set started, or the error so a screen can offer another way in.
   async function start(cfg) {
     setLoadingPlay(true); setError(null);
@@ -307,7 +316,7 @@ function Signed({ user }) {
   const locked = subjects.length === 0;
   // Props every tab slot receives (see src/screens/SHELL.md).
   const shared = { user, me, profile, setProfile, stats, topics, ready, subject, setSubject, go, onStart: start, refreshMe };
-  const tabFor = { store: 'me', arena: 'friends', duel: 'friends', duelplay: 'friends', warmup: 'practice' }[tab] || tab;
+  const tabFor = { store: 'me', arena: 'friends', duel: 'friends', duelplay: 'friends', warmup: 'practice', help: 'me' }[tab] || tab;
   const sub0 = me?.subscription;
   const renewSoon = !!(sub0 && ['active', 'trialing', 'past_due'].includes(sub0.status) && !sub0.cancel_at_period_end && sub0.current_period_end);
   return (
@@ -336,10 +345,11 @@ function Signed({ user }) {
         {(tab === 'duel' || tab === 'duelplay') && <DuelScreen kind={tab === 'duelplay' ? 'play' : 'link'} id={sub} go={go} />}
         {tab === 'warmup' && <WarmupScreen subjects={subjects.map((x) => x.code)} onClose={() => go('practice/drills')} />}
         {tab === 'store' && <Store me={me} refreshMe={refreshMe} />}
+        {tab === 'help' && <Help subpage={sub} go={go} />}
         {tab === 'admin' && <Admin me={me} />}
         {['terms', 'privacy', 'refunds', 'contact'].includes(tab) && <Legal page={tab} onBack={() => go('me')} />}
       </main>
-      <TabBar tab={tabFor} go={go} isAdmin={!!me?.is_admin} streak={profile?.streak} credits={me?.credits ?? 0} />
+      <TabBar tab={tabFor} go={go} isAdmin={!!me?.is_admin} streak={profile?.streak} credits={me?.credits ?? 0} dot={dot} />
     </div>
   );
 }

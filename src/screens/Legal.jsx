@@ -71,11 +71,13 @@ function Privacy({ name, mail }) {
       </ul>
       <h3>AI marking and photos</h3>
       <p>When you ask for an AI check, your answer (typed or photographed) and the question are sent to an AI model through OpenRouter to be marked. We keep the typed answer and the result with your progress. Photos are used only for that check and aren't saved by us.</p>
+      <h3>Help and support</h3>
+      <p>When you write to support, an AI help assistant usually answers first. Your words are sent to an AI model through OpenRouter with emails, phone numbers, links, card and ID numbers removed, and without your name or account. If a message suggests someone may be in danger, we show helplines straight away and a person on our team reads it. Only you and our team can read your conversations. We delete them 90 days after they close, or after a year when they are about a payment, an account, privacy, a legal matter or someone's safety. We keep a record of what was done (not what was said) after that.</p>
       <h3>Who helps us run the app</h3>
       <ul>
         <li><b>Supabase:</b> stores accounts and progress.</li>
         <li><b>GitHub Pages:</b> serves the website.</li>
-        <li><b>OpenRouter and the AI model provider:</b> AI marking.</li>
+        <li><b>OpenRouter and the AI model provider:</b> AI marking and the help assistant.</li>
         <li><b>Stripe and Safepay:</b> payments.</li>
         <li><b>OpenStreetMap:</b> map pictures in the admin area only.</li>
       </ul>
@@ -110,7 +112,7 @@ function Contact({ b, name, email }) {
   return (
     <article class="card legal-body">
       <h2>Contact</h2>
-      <p>Questions, problems or ideas? We'd like to hear from you.</p>
+      <p>Questions, problems or ideas? We'd like to hear from you. If you have an account, sign in and open <a href="#/help">Help and support</a>.</p>
       {email ? <p><b>Email:</b> <a href={`mailto:${email}`}>{email}</a></p> : <p class="muted">The contact email is being set up.</p>}
       {b.business_address && <p><b>Address:</b> {b.business_address}</p>}
       <p class="muted small">{name}. We usually reply within two working days.</p>
