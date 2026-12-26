@@ -116,13 +116,13 @@ export function ArenaHome({ subject, go, subpage = '' }) {
           )}
           {duels && duels.length > 0 ? (
             <section class="s-card"><h3>Your duels</h3>{duels.map((d) => <DuelRow d={d} go={go} />)}</section>
-          ) : duels && <p class="muted center">Same 10 questions, play any time, 2 to 4 players. Start one with a friend.</p>}
+          ) : duels && <p class="muted center">Same questions, any time</p>}
         </>
       )}
 
       {shown === 'boss' && (
         <>
-          <div class="boss-head"><Blot size={64} /><p class="muted">One hard question a week. One try. Get it right for credits.</p></div>
+          <div class="boss-head"><Blot size={64} /><p class="muted">One try · Boss badge · real students only</p></div>
           {boss === null ? <Spinner /> : boss.length ? boss.map((b) => <BossCard b={b} onTry={() => setBossOpen(b.subject_code)} />) : <p class="muted">No boss question this week yet.</p>}
           <BossSheet subject={bossOpen} onClose={() => { setBossOpen(null); loadBoss().then(setBoss).catch(() => {}); }} />
           {challenges && challenges.length > 0 && (

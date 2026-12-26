@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks';
 import './styles.css';
 import './shell.css';
 import { setTimeSubject, startTimeLog } from './timeLog.js';
+import { watchFeatures } from './nudges.js';
 import { idleWatch, rememberStudent, signOutClean } from './shell/device.js';
 import { SUPABASE_URL, applyMySubjects, isDailyLimit, setMinorNow, claimInvite, friendByInvite, deviceTimeZone, loadSubjects, setSubjects, loadMe, loadPaper, loadQuestions, loadReadyCounts, loadStats, loadTopics, saveProfile, sb, withTimeout, resetDevice } from './api.js';
 import { ErrorBox, setHelpLink } from './kit.jsx';
@@ -178,6 +179,7 @@ function Signed({ user }) {
   const [play, setPlay] = useState(null); // {cfg, questions}
   // Time studying (spec 11 section 13): counted while signed in; a set in progress counts for its subject.
   useEffect(() => { if (uid) startTimeLog((name, args) => sb.rpc(name, args)); }, [uid]);
+  useEffect(watchFeatures, []);
   // Shared family computers (spec 11 section 16): who studied here (first name only), switching, idle sign-out.
   const [switcher, setSwitcher] = useState(false);
   useEffect(() => { if (uid && profile) rememberStudent({ id: uid, name: profile.display_name || 'Student' }); }, [uid, profile?.display_name]);

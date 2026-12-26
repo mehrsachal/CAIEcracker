@@ -8,6 +8,8 @@ import {
   shuffle, spotGeom, spotsFound, svgRatio, svgSrc, svgTextBoxes,
 } from '../api/schools.js';
 import { Btn, ErrorBox, Nib, Sheet } from '../ui.jsx';
+import { usePlaying } from '../playing.js';
+import { haptic } from '../motion.js';
 import './schools.css';
 
 const param = (k) => (new RegExp(`[?&]${k}=([A-Za-z0-9_-]+)`).exec(window.location.hash) || [])[1] || null;
@@ -61,6 +63,7 @@ export function Drills({ go, subject: picked = null }) {
 }
 
 export function DrillPlayer({ id, onExit }) {
+  usePlaying();
   const [d, setD] = useState(null);
   const [error, setError] = useState(null);
   const [answers, setAnswers] = useState({});
@@ -114,7 +117,7 @@ export function DrillPlayer({ id, onExit }) {
   async function check() {
     const miss = d.format === 'order' ? gradeOrder(d.spec, order) : d.format === 'mistake' ? gradeMistakes(d.spec, taps) : gradeChoices(d.format, d.spec, answers);
     const local = { score: items.length - miss.length, max: items.length, missed: miss };
-    setResult(local); setBusy(true);
+    setResult(local); setBusy(true); haptic(miss.length ? 'wrong' : 'win');
     try { setResult({ ...local, ...(await sendDrillAttempt(d.id, miss, Date.now() - started.current)) }); } catch (_) { setResult({ ...local, offline: true }); }
     setBusy(false);
   }

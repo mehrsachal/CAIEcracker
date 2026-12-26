@@ -1,5 +1,6 @@
 // Duels by link (E10): same 10 MCQ for both players, each plays when they like, results compare after both finish.
 // Answers are only shown once both have finished, so nobody can pass the answers on.
+import { usePlaying } from '../playing.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Btn, ErrorBox, Nib, Sheet, Spinner } from '../ui.jsx';
 import { SUBJECTS, prefetchImages, subjectMeta } from '../api.js';
@@ -50,6 +51,7 @@ export function DuelLinkPage({ code, onExit }) {
 
 // Playing a duel by link, one question at a time against its own clock.
 export function DuelPlay({ duelId, onExit }) {
+  usePlaying();
   const [cur, setCur] = useState(null);
   const [st, setSt] = useState(null);
   const [offset, setOffset] = useState(0);

@@ -245,12 +245,12 @@ function EarnCredits() {
       <ul class="earn-list">{rows.map(([icon, what, how]) => <li><span class="earn-icon"><Icon name={icon} size={20} /></span><div><b>{what}</b><small class="muted">{how}</small></div></li>)}</ul>
       <p class="muted tiny">You can earn up to {r.monthly_cap} free credits a month. This month: {r.earned_this_month}.</p>
       {/* Under-16s get the private invite card there, so the link says that (tester U7). */}
-      <a class="btn btn-secondary block" href="#/earn">{isMinorNow() ? 'Invite friends privately' : 'Share a post and earn credits'}</a>
+      <a class="btn btn-secondary block" data-feature="me.earn" href="#/earn">{isMinorNow() ? 'Invite friends privately' : 'Share a post and earn credits'}</a>
       {link && (
         <div class="invite-box">
           <p class="small"><b>Your invite link</b>{inv.joined ? ` · ${inv.joined} joined, ${inv.rewarded} counted` : ''}</p>
           <code class="invite-link">{link}</code>
-          <Btn kind="secondary" class="block" onClick={share}>{copied ? 'Link copied' : 'Share my invite link'}</Btn>
+          <Btn kind="secondary" class="block" data-feature="friends.invite" onClick={share}>{copied ? 'Link copied' : 'Share my invite link'}</Btn>
         </div>
       )}
       <AddReferral />

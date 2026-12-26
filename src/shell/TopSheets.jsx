@@ -38,10 +38,10 @@ export function HelpSheet({ open, onClose, go }) {
     <Sheet open={open} onClose={onClose} title="How can we help?">
       <div class="help-head"><Rubi size={64} /><p class="muted">Rubi rubs out problems. Pick one and we'll sort it.</p></div>
       <div class="opt-list">
-        <button class="opt" onClick={() => to('help/new')}><span class="opt-ic blue"><Icon name="chat" /></span><span class="t">Ask support<small>An answer in minutes, a person if you need one</small></span><Icon name="chevron" size={18} /></button>
-        <button class="opt" onClick={() => to('help/new?about=problem')}><span class="opt-ic amber"><Icon name="alert" /></span><span class="t">Report a problem<small>Something broken or wrong in a question</small></span><Icon name="chevron" size={18} /></button>
-        <button class="opt" onClick={() => to('store')}><span class="opt-ic green"><Icon name="card" /></span><span class="t">Payments and credits<small>Plans, packs and your credit history</small></span><Icon name="chevron" size={18} /></button>
-        <button class="opt" onClick={() => to('help')}><span class="opt-ic purple"><Icon name="help" /></span><span class="t">Help pages<small>Quick answers to common questions</small></span><Icon name="chevron" size={18} /></button>
+        <button class="opt" onClick={() => to('help/new')}><span class="opt-ic blue"><Icon name="chat" /></span><span class="t">Ask support</span><Icon name="chevron" size={18} /></button>
+        <button class="opt" onClick={() => to('help/new?about=problem')}><span class="opt-ic amber"><Icon name="alert" /></span><span class="t">Report a problem</span><Icon name="chevron" size={18} /></button>
+        <button class="opt" onClick={() => to('store')}><span class="opt-ic green"><Icon name="card" /></span><span class="t">Payments and credits</span><Icon name="chevron" size={18} /></button>
+        <button class="opt" onClick={() => to('help')}><span class="opt-ic purple"><Icon name="help" /></span><span class="t">Help pages</span><Icon name="chevron" size={18} /></button>
       </div>
       <div class="safe-box"><Icon name="heart" size={18} /><span>Feeling overwhelmed? You can talk to someone now.</span> <button class="link" onClick={() => to('help/numbers')}>See helplines</button></div>
     </Sheet>

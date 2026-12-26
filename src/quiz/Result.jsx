@@ -8,9 +8,10 @@
 //   res.peak         true at a peak (new best, full paper, 7 day streak, badge, duel win): shows Share
 //   res.headline     a fact headline from the engine ("New best on Moments")
 // Props: ghostLine ({ kind: 'ghost', text }) from the arena helper (E12, papers only), onShare, onNext.
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Btn, Nib } from '../ui.jsx';
 import { subjectMeta } from '../api.js';
+import { animate, haptic } from '../motion.js';
 import { isAuto } from '../marking.js';
 import { aiAll, aiSubscribe } from './aiStore.js';
 import { pacingLine, pickLines } from './lines.js';
@@ -83,6 +84,22 @@ function MomentSlot({ feature }) {
   return C ? <C feature={feature} page="practice" /> : null;
 }
 
+// Quest progress after a set, read once the result is already on screen (its own small chunk).
+function QuestSlot() {
+  const [q, setQ] = useState(null);
+  useEffect(() => { let on = true; import('../screens/Quests.jsx').then((m) => m.loadQuests(true)).then((r) => { if (on) setQ(r); }).catch(() => {}); return () => { on = false; }; }, []);
+  const list = q?.quests || [];
+  if (!list.length || q.claimed) return null;
+  const n = list.filter((x) => x.done).length; const left = list.length - n;
+  return (
+    <div class="card line quest-line">
+      <p><b>Quests {n}/{list.length}</b> <span class="muted small">{left === 0 ? 'Your chest is ready to open on Learn' : `${left === 1 ? 'One' : left} more for ${q.reward} credits`}</span></p>
+    </div>
+  );
+}
+
+const clock = (ms) => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
 export function Results({ data, onDone, onRetry, onNext, onShare, ghostLine = null, me = null, onCredits }) {
   const { attempts, questions, cfg } = data;
   const res = useMemo(() => withEngine(data.res, cfg), [data.res]);
@@ -131,7 +148,12 @@ export function Results({ data, onDone, onRetry, onNext, onShare, ghostLine = nu
   const max = Number(res.marks_max);
   const pct = max ? Math.round((marks / max) * 100) : 0;
   const mood = pct >= 70 ? 'celebrate' : pct >= 40 ? 'happy' : 'keepgoing';
-  const headline = res.headline || (cfg.mode === 'paper' && res.mode === 'paper' ? 'Full paper finished' : `${marks} of ${max} marks`);
+  const headline = res.headline || (cfg.mode === 'paper' && res.mode === 'paper' ? 'Full paper finished' : 'Set done!');
+  const ms = attempts.reduce((a, x) => a + Number(x.time_ms || 0), 0);
+  const streak = Number(res.profile?.streak ?? data.streakBefore ?? 0);
+  const tiles = useRef(null);
+  useEffect(() => { animate(tiles.current, 'shine'); haptic('done'); }, []);
+  const answersRef = useRef(null);
 
   const pace = pacingLine(attempts, questions, partLabel);
   const lines = pickLines([...(res.lines || []), pace, ghostLine].filter(Boolean));
@@ -140,9 +162,14 @@ export function Results({ data, onDone, onRetry, onNext, onShare, ghostLine = nu
   return (
     <div class="screen results">
       <div class="result-hero">
-        <Nib size={96} mood={mood} class="center" />
+        <Nib size={72} mood={mood} class="center" />
         <h1 class="result-headline">{headline}</h1>
-        <p class="result-score"><b>{marks}/{max}</b> <span class="muted">marks</span> <span class="muted small">{pct}%</span></p>
+        {cfg.title && <p class="muted small">{cfg.title}</p>}
+        <div class={`rgrid ${ms > 0 ? '' : 'two'}`} ref={tiles}>
+          <div class="rt score"><span>Score</span><b class="result-score">{marks}/{max}</b><small>{pct}%</small></div>
+          {ms > 0 && <div class="rt time"><span>Time</span><b>{clock(ms)}</b><small>min:sec</small></div>}
+          <div class="rt streak"><span>Streak</span><b>{streak}</b><small>{streak === 1 ? 'day' : 'days'}</small></div>
+        </div>
         {pending > 0 && (
           <div class="pending-ai">
             <p class="small">{pending} answer{pending === 1 ? '' : 's'} still being checked</p>
@@ -172,6 +199,7 @@ export function Results({ data, onDone, onRetry, onNext, onShare, ghostLine = nu
           ))}
         </div>
       )}
+      {!cfg.firstQuiz && <QuestSlot />}
       {moment && <MomentSlot feature={moment} />}
       {cfg.mode === 'paper' && cfg.paperCode && <GhostSlot paperCode={cfg.paperCode} />}
       {linesLater && <p class="lines-later muted small center">Your comparison lines update tomorrow.</p>}
@@ -182,10 +210,13 @@ export function Results({ data, onDone, onRetry, onNext, onShare, ghostLine = nu
           ? <Btn class="block" onClick={() => { track('result_action', { kind: 'next' }); (onNext || onRetry)?.(next.cfg); }}>{next.label}</Btn>
           : cfg.mode !== 'paper' && <Btn class="block" onClick={() => { track('result_action', { kind: 'more' }); onRetry?.(); }}>Do 5 more</Btn>}
         {res.peak && onShare && <Btn kind="secondary" class="block" onClick={() => { track('share_open', {}); onShare(shareInput(data)); }}>Share</Btn>}
-        <Btn kind="quiet" class="block" onClick={onDone}>Done</Btn>
+        <div class="row2">
+          <Btn kind="quiet" onClick={() => answersRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })}>Review answers</Btn>
+          <Btn kind="quiet" onClick={onDone}>Done</Btn>
+        </div>
       </div>
 
-      <h3 class="section-title">Your answers</h3>
+      <h3 class="section-title" ref={answersRef}>Your answers</h3>
       <ul class="result-list">
         {attempts.map((a) => {
           const q = byId.get(a.past_question_id);

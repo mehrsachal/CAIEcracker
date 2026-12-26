@@ -20,6 +20,10 @@ function state() { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); }
 function put(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (_) { /* private mode */ } }
 
 export function featureUsed(id) { const s = state(); s.used = { ...(s.used || {}), [id]: Date.now() }; put(s); }
+// One listener for every entry point marked data-feature="<id>" (main.jsx starts it once).
+export function watchFeatures() {
+  document.addEventListener('click', (e) => { const el = e.target?.closest?.('[data-feature]'); if (el && !el.disabled) featureUsed(el.dataset.feature); }, true);
+}
 export function wasUsed(id) { return !!state().used?.[id]; }
 
 // kind: 'tip' | 'walkthrough' | 'banner'. Returns true if one may show now; call shown(kind) when it does.

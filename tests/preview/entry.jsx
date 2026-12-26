@@ -9,7 +9,9 @@ import { Practice } from '../../src/screens/Practice.jsx';
 import { Admin } from '../../src/screens/Admin.jsx';
 import { Store } from '../../src/screens/Store.jsx';
 import { Auth } from '../../src/screens/Auth.jsx';
-import { Player } from '../../src/screens/Player.jsx';
+import { Player, Results } from '../../src/screens/Player.jsx';
+import { ArenaHome } from '../../src/screens/ArenaHome.jsx';
+import { Focus } from '../../src/screens/Focus.jsx';
 import { Ribbon, TabBar } from '../../src/shell/Shell.jsx';
 import { FriendsScreen, MeScreen, ProgressScreen } from '../../src/shell/slots.jsx';
 import { Q } from '../smoke/fixtures2.js';
@@ -21,6 +23,7 @@ Object.assign(rpcMocks, { app_support_home: () => SF.home, app_support_get: ({ p
   admin_support_counts: () => SF.counts, admin_support_inbox: () => SF.inbox, admin_support_open: () => SF.kase, admin_support_act: () => SF.kase, admin_support_config: () => SF.config, admin_support_save: () => SF.config, admin_support_log: () => SF.log, admin_support_verify: () => ({ ok: true, lines: 12 }) });
 sb.functions = { ...sb.functions, invoke: async (n) => ({ data: n === 'support' ? { action: 'done', view: SF.chat } : { url: '#' }, error: null }) };
 
+const SUBS = [{ code: '9702', name: 'Physics', short: 'Physics', level: 'A' }, { code: '9701', name: 'Chemistry', short: 'Chemistry', level: 'A' }];
 const me = { is_admin: true, credits: 5, settings: { ai_enabled: true, ai_ready: true, ai_cost_small: 1, ai_cost_large: 2, ai_large_marks: 5, stripe_ready: true } };
 const topics = [
   { id: 45, subject_code: '9702', code: '1', parent_id: null, title: 'Physical quantities and units', level: 'AS' },
@@ -51,6 +54,10 @@ function App() {
   const go = (r) => { location.hash = r; };
   const start = async () => { go('player'); return null; };
   if (route === 'player') return <Player cfg={{ mode: 'lesson', subject: '9702', title: 'SI units' }} questions={Q} me={me} onExit={() => go('home')} onFinished={() => go('home')} onCredits={() => {}} />;
+  if (route === 'exam') return <Player cfg={{ mode: 'paper', subject: '9702', title: 'Paper 1', durationMin: 60 }} questions={Q} me={me} onExit={() => go('home')} onFinished={() => go('home')} onCredits={() => {}} />;
+  if (route === 'result') return <Results me={me} onCredits={() => {}} onDone={() => go('home')} onRetry={() => {}} onNext={() => {}} data={{ cfg: { mode: 'lesson', subject: '9702', title: 'SI units' }, questions: Q, streakBefore: 5, extras: {},
+    res: { marks_awarded: 6, marks_max: 8, sent: Q.length, saved: Q.length, profile: { streak: 6 }, lines: [{ kind: 'badge', text: 'Three in a row earned. Practised 3 days running' }] }, attempts: Q.map((q, k) => ({ past_question_id: q.past_question_id, marks_awarded: k % 2 ? 0 : q.marks || 1, time_ms: 21000, answer: { option: 'A' } })) }} />;
+  if (route === 'focus') return <Focus subject="9702" onClose={() => go('home')} />;
   if (route === 'signin') return <Auth />;
   const [tab, ...rest] = route.split('/');
   const sub = rest.join('/');
@@ -58,13 +65,14 @@ function App() {
   const shared = { user: { email: 'student@example.com' }, me, profile, setProfile() {}, stats, topics, ready, subject: '9702', setSubject() {}, go, onStart: start, refreshMe() {} };
   return (
     <div class="app">
-      <Ribbon streak={profile.streak} credits={me.credits} />
+      <Ribbon streak={profile.streak} credits={me.credits} subject="9702" subjects={SUBS} setSubject={() => {}} go={go} />
       <main>
         {tab === 'home' && <Home me={me} profile={profile} stats={stats} subject="9702" home={homeFull} onStart={start} onResume={() => go('player')} go={go} />}
         {tab === 'home-new' && <Home me={me} profile={{ ...profile, onboarded_at: new Date().toISOString() }} stats={{ ...stats, by_topic: [] }} subject="9702" home={null} onStart={start} onResume={() => {}} go={go} />}
         {tab === 'home-done' && <Home me={me} profile={profile} stats={stats} subject="9702" home={{ ...homeFull, today_minutes: 24, nudge: null }} onStart={start} onResume={() => {}} go={go} />}
         {tab === 'practice' && <Practice subject="9702" setSubject={() => {}} onAddSubject={() => {}} topics={topics} ready={ready} stats={stats} profile={profile} me={me} view={sub || 'topics'}
           onStart={start} onStartPaper={() => go('player')} onResume={() => {}} go={go} wide={matchMedia('(min-width: 1024px)').matches} />}
+        {tab === 'arena' && <ArenaHome subject="9702" go={go} subpage={sub} />}
         {tab === 'friends' && <FriendsScreen {...shared} />}
         {tab === 'me' && sub === 'progress' && <div class="screen"><ProgressScreen subject="9702" stats={stats} topics={topics} ready={ready} profile={profile} onStart={start} /></div>}
         {tab === 'me' && sub !== 'progress' && <MeScreen {...shared} />}

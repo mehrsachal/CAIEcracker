@@ -6,6 +6,8 @@ import { Btn, Nib } from '../kit.jsx';
 import { Icon } from '../icons-more.jsx';
 import { subjectMeta } from '../api.js';
 import { flush, setFocus } from '../timeLog.js';
+import { usePlaying } from '../playing.js';
+import { haptic } from '../motion.js';
 import './focus.css';
 
 const PRESETS = [[25, 5], [45, 10]];
@@ -19,6 +21,7 @@ export function Focus({ subject, onClose }) {
   const [left, setLeft] = useState(25 * 60);
   const [running, setRunning] = useState(false);
   const last = useRef(0);
+  usePlaying(true, running && phase === 'focus');
   const total = (phase === 'break' ? plan[1] : plan[0]) * 60;
 
   useEffect(() => {
@@ -38,7 +41,7 @@ export function Focus({ subject, onClose }) {
   useEffect(() => {
     if (left > 0 || !running) return;
     if (phase === 'focus') { setPhase('break'); setLeft(plan[1] * 60); }
-    else { setPhase('done'); setRunning(false); flush(); }
+    else { setPhase('done'); setRunning(false); flush(); haptic('done'); }
   }, [left]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function pick(p) { setPlan(p); setLeft(p[0] * 60); setPhase('ready'); setRunning(false); }

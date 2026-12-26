@@ -1,6 +1,7 @@
 // Live arena (spec 04 section 2a): lobby with a live waiting count, matching, timed 1 v 1 MCQ match, result.
 // Realtime is opened only on this screen and closed when the student leaves it. When the server says the
 // Realtime limit is reached, the lobby polls a cached count instead.
+import { usePlaying } from '../playing.js';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Btn, ErrorBox, Nib, Sheet, Spinner } from '../ui.jsx';
 import { SUBJECTS, prefetchImages, resetTime, subjectMeta } from '../api.js';
@@ -9,6 +10,7 @@ import { arenaEnter, arenaFind, arenaLeave, arenaPing, arenaPlayBot, arenaPoll, 
 import { BotTag, DuelQuestion, PlayerCard, ProgressPip, RematchBox, TimerBar, errText, useCountdown, useInterval } from './arena-ui.jsx';
 
 export function Arena({ subject: startSubject, uid, onExit }) {
+  usePlaying();
   const [info, setInfo] = useState(null);
   const [error, setError] = useState(null);
   const [subject, setSubject] = useState(startSubject || null);

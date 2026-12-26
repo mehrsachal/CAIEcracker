@@ -5,6 +5,8 @@ import { Bar, Btn, ErrorBox, Sheet, Spinner } from '../ui.jsx';
 import { SUBJECTS, subjectMeta } from '../api.js';
 import { arenaCounts, bossAnswer, bossStart, claimChallenge, duelInvites, loadBoss, loadChallenges, myDuels } from '../api/arena.js';
 import { BotTag, DuelQuestion, errText } from './arena-ui.jsx';
+import { usePlaying } from '../playing.js';
+import { haptic } from '../motion.js';
 import { DuelCreateSheet } from './Duel.jsx';
 
 export function Compete({ subject, go }) {
@@ -134,9 +136,10 @@ export function BossSheet({ subject, onClose }) {
     if (!subject) return;
     bossStart(subject).then((r) => (r.done ? setRes(r) : setQ(r.q))).catch((e) => setError(new Error(errText(e))));
   }, [subject]);
+  usePlaying(!!q && !res);
   const send = async () => {
     setBusy(true);
-    try { setRes(await bossAnswer(subject, pick)); } catch (e) { setError(new Error(errText(e))); }
+    try { const r = await bossAnswer(subject, pick); setRes(r); haptic(r.correct ? 'win' : 'wrong'); } catch (e) { setError(new Error(errText(e))); }
     setBusy(false);
   };
   return (

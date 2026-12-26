@@ -57,13 +57,13 @@ export function Ribbon({ streak, credits, subject, subjects, setSubject, onAddSu
     <header class="cc-ribbon">
       <a class="logo desk-only" href="#/home" aria-label="CAIE Cracker home"><img src="./icon.svg" alt="" width="28" height="28" /></a>
       {meta && subjects?.length > 0 ? (
-        <button class="subj-switch" onClick={() => setSheet('subj')} aria-label={`Subject: ${meta.name}. Change subject`}>
+        <button class="subj-switch" data-feature="top.subject" onClick={() => setSheet('subj')} aria-label={`Subject: ${meta.name}. Change subject`}>
           <SubjectTile subject={meta} size={26} /><span class="subj-name">{meta.short}{meta.level === 'O' ? ' O' : ' A'}</span><Icon name="down" size={16} />
         </button>
       ) : <a class="logo mob-only" href="#/home" aria-label="CAIE Cracker home"><img src="./icon.svg" alt="" width="28" height="28" /></a>}
       <div class="rib-stats"><Stats streak={streak} credits={credits} />
         <button class="help-btn kbd-btn" onClick={() => setSheet('keys')} aria-label="Keyboard shortcuts"><Icon name="key" size={20} /></button>
-        <button class="help-btn" onClick={() => setSheet('help')} aria-label="Help"><Icon name="lifebuoy" size={20} /></button>
+        <button class="help-btn" data-feature="top.help" onClick={() => setSheet('help')} aria-label="Help"><Icon name="lifebuoy" size={20} /></button>
       </div>
       {mod && <mod.SubjectSheet open={sheet === 'subj'} onClose={() => setSheet(null)} subject={subject} subjects={subjects} setSubject={setSubject} onAddSubject={onAddSubject} />}
       {mod && <mod.HelpSheet open={sheet === 'help'} onClose={() => setSheet(null)} go={go} />}

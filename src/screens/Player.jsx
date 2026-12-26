@@ -4,7 +4,9 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { completeSession, loadAsset, loadQuestionExtras, prefetchImages } from '../api.js';
 import { answerText, autoMark, isAuto, msPoints } from '../marking.js';
-import { Blocks, Btn, Md, Sheet } from '../ui.jsx';
+import { Blocks, Btn, Md, Nib, Sheet } from '../ui.jsx';
+import { animate, haptic } from '../motion.js';
+import { usePlaying } from '../playing.js';
 import { Icon } from '../icons-more.jsx';
 import { RESUME_KEY, clearResume, loadResume } from '../resume.js';
 import { aiBindSession, aiGet, aiQueue, aiReset, aiSetCredits, aiSubscribe } from '../quiz/aiStore.js';
@@ -156,7 +158,7 @@ function AnswerInput({ q, value, onChange, locked, deferred }) {
             return (
               <button class={`option ${picked ? 'picked' : ''} ${right ? 'right' : ''} ${missed ? 'missed' : ''}`} disabled={locked}
                 aria-pressed={picked ? 'true' : 'false'} onClick={() => onChange({ ...(value || {}), option: o.id })}>
-                <span class="opt-id">{o.id}</span>
+                <span class="opt-id">{o.id}</span>{lettersOnly && <kbd class="opt-key" aria-hidden="true">{opts.indexOf(o) + 1}</kbd>}
                 {!lettersOnly && <Blocks blocks={o.blocks} class="opt-body" />}
                 {right && <span class="opt-glyph" aria-label="the answer">✓</span>}
               </button>
@@ -185,7 +187,7 @@ function AnswerInput({ q, value, onChange, locked, deferred }) {
     <div class="written">
       {!locked && (
         <div class="write-ways seg" role="tablist" aria-label="How you answer">
-          {WAYS.map(([id, label]) => <button type="button" role="tab" aria-selected={way === id ? 'true' : 'false'} class={`seg-btn ${way === id ? 'on' : ''}`} onClick={() => pick(id)}>{label}{id === 'photo' && photoLocked(ps) ? ' (paid plans)' : ''}</button>)}
+          {WAYS.map(([id, label]) => <button type="button" role="tab" aria-selected={way === id ? 'true' : 'false'} class={`seg-btn ${way === id ? 'on' : ''}`} data-feature={id === 'photo' ? 'play.picture' : undefined} onClick={() => pick(id)}>{label}{id === 'photo' && photoLocked(ps) ? ' (paid plans)' : ''}</button>)}
         </div>
       )}
       {photoNote && <p class="muted small">Picture answers come with paid plans and packs. You can type your answer instead.</p>}
@@ -219,7 +221,7 @@ function EarlierParts({ q, open }) {
   );
 }
 
-function QuestionCard({ q, value, onChange, locked, deferred, follows, extras, practice }) {
+function QuestionCard({ q, value, onChange, locked, deferred, follows, extras, practice, children }) {
   const hasCtx = Array.isArray(q.context_blocks) && q.context_blocks.length > 0;
   // Open only when the student hasn't just seen those parts (Sachal's 25 Dec alert: no part without the information
   // it builds on), placed under the question's opening text with a Hide/Show label (tester P22).
@@ -250,6 +252,7 @@ function QuestionCard({ q, value, onChange, locked, deferred, follows, extras, p
         <AnswerInput q={q} value={value} onChange={onChange} locked={locked} deferred={deferred} />
         {practice && !locked && isWritten(q) && <KeywordBingo keywords={ex.keywords} text={value?.text} />}
         {practice && !locked && <HintLadder hints={ex.hints} used={Number(value?.hints) || 0} onUse={(n) => onChange({ ...(value || {}), hints: n })} />}
+        {children}
       </div>
     </div>
   );
@@ -375,7 +378,7 @@ export function AiCheck({ q, me, answer, self }) {
   if (!open) {
     return (
       <div class="ai-entry">
-        <Btn kind="secondary" class="block" onClick={() => (ready ? start(answer?.text) : setOpen(true))}>Check with AI · {cost} credit{cost === 1 ? '' : 's'}</Btn>
+        <Btn kind="secondary" class="block" data-feature="play.ai_marking" onClick={() => (ready ? start(answer?.text) : setOpen(true))}>Check with AI · {cost} credit{cost === 1 ? '' : 's'}</Btn>
       </div>
     );
   }
@@ -495,6 +498,7 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resu
   // Answers at the end (exam mode): full papers by default, or whenever instant marking is off.
   const deferred = cfg.instant === false || (cfg.instant == null && paper);
   const aiOn = cfg.ai !== false;
+  usePlaying(true, deferred); // no tips or banners over a question; no vibration in papers and exam-style sets
   const [i, setI] = useState(resume?.i || 0);
   const [answers, setAnswers] = useState(resume?.answers || {});
   const [askFinish, setAskFinish] = useState(null);
@@ -571,11 +575,26 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resu
   const recordTime = () => { if (pid != null) times.current[pid] = (times.current[pid] || 0) + (Date.now() - qStart.current); qStart.current = Date.now(); };
   const go = (to) => { recordTime(); setI(to); };
 
-  useEffect(() => { if (result && !deferred && fbRef.current) fbRef.current.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); }, [!!result, i]);
+  // Auto-marked parts answer in the panel at the bottom, so the page stays put; written parts scroll to their marking.
+  const toMarking = () => {
+    const el = fbRef.current; if (!el) return;
+    el.querySelectorAll('.ms-original').forEach((d) => { d.open = true; });
+    el.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  };
+  useEffect(() => { if (result && !deferred && !result.auto) fbRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); }, [!!result, i]);
+  // Right: the answer bounces. Wrong: a small shake. Only at the moment of checking, never when coming back to a part.
+  const justChecked = useRef(false);
+  useEffect(() => {
+    if (!justChecked.current || !result?.auto) return;
+    justChecked.current = false;
+    animate(document.querySelector(result.correct ? '.option.right, .numeric' : '.option.missed, .numeric'), result.correct ? 'bounce' : 'shake');
+    haptic(result.correct ? 'right' : 'wrong');
+  }, [result]);
 
   function check() {
     recordTime();
     track('q_check', { pq: pid });
+    justChecked.current = true;
     if (isAuto(q)) setChecked({ ...checked, [pid]: { auto: true, ...autoMark(q, answer) } });
     else setChecked({ ...checked, [pid]: { auto: false } });
   }
@@ -644,7 +663,7 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resu
 
   // Keyboard: A to D pick, Enter checks or continues, arrows move (exam mode), T opens tools.
   const keys = useRef({});
-  keys.current = { q, answer, result, deferred, phase, i, total, check, next, setAnswer, go, subj: q?.subject_code || cfg.subject };
+  keys.current = { q, answer, result, deferred, phase, i, total, check, next, setAnswer, go, quit, toMarking, subj: q?.subject_code || cfg.subject };
   useEffect(() => {
     const onKey = (e) => {
       const k = keys.current;
@@ -653,6 +672,8 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resu
       const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable);
       if (document.querySelector('.sheet, .viewer')) return;
       if (!typing && (e.key === 't' || e.key === 'T') && hasTools(k.subj)) { e.preventDefault(); setTools(true); return; }
+      if (e.key === 'Escape') { e.preventDefault(); k.quit(); return; }
+      if (!typing && (e.key === 'm' || e.key === 'M') && k.result && !k.deferred) { e.preventDefault(); k.toMarking(); return; }
       if (!typing && k.q.answer_type === 'mcq' && !(k.result && !k.deferred)) {
         const map = { a: 'A', b: 'B', c: 'C', d: 'D', 1: 'A', 2: 'B', 3: 'C', 4: 'D' };
         const opt = map[e.key.toLowerCase()];
@@ -698,6 +719,10 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resu
     else setPhase('mark');
   }
   const showFeedback = !deferred && !!result;
+  const panel = showFeedback && result.auto && !result.skipped; // right or wrong, in the panel at the bottom
+  const why = (q.marks || 1) > 1 && !result?.correct ? 'See the mark scheme'
+    : trapLine(q, extras[pid]) || q.ai_explanation_blocks?.length || q.examiner_comment_blocks?.length ? 'See why' : null;
+  const kbdHint = <p class="kbd-hint">{q.answer_type === 'mcq' ? 'Keys: A to D to pick, ' : 'Keys: '}Enter to {deferred ? 'go to the next question' : 'check and continue'}, ← → to move, M for the mark scheme, T for tools</p>;
   const aiHere = aiGet(pid);
   const checking = aiHere && (aiHere.state === 'running' || aiHere.state === 'queued');
 
@@ -726,16 +751,16 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resu
       <div class="player-body">
         {cfg.title && i === 0 && !result && <p class="lesson-title">{cfg.title}</p>}
         <QuestionCard q={q} value={answer} onChange={setAnswer} locked={showFeedback} deferred={deferred} extras={extras[pid]} practice={!deferred}
-          follows={i > 0 && questions[i - 1]?.paper_code === q.paper_code && questions[i - 1]?.question_no === q.question_no} />
+          follows={i > 0 && questions[i - 1]?.paper_code === q.paper_code && questions[i - 1]?.question_no === q.question_no}>
         {showFeedback && (
           <div class="feedback" ref={fbRef}>
             <MarkingBlock q={q} answer={answer} result={result} ticks={tk} setTicks={setTk} me={me} onCredits={onCredits} aiOn={aiOn} extras={extras[pid]} selfNow={selfFor(q)} />
           </div>
         )}
+        {kbdHint}
+        </QuestionCard>
         {error && <p class="form-error">Couldn't save: {String(error.message || error)}</p>}
       </div>
-
-      <p class="kbd-hint">{q.answer_type === 'mcq' ? 'Keys: A to D to pick, ' : 'Keys: '}Enter to {deferred ? 'go to the next question' : 'check and continue'}, ← → to move, T for tools</p>
 
       {!deferred && !result && (
         <div class="footer">
@@ -745,7 +770,15 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resu
         </div>
       )}
       {!deferred && result && (
-        <div class="footer">
+        <div class={`footer ${panel ? `fb ${result.correct ? 'ok' : 'no'}` : ''}`}>
+          {panel && (
+            <div class="fb-row" role="status">
+              <Nib size={44} mood={result.correct ? 'celebrate' : 'keepgoing'} />
+              <div class="fb-text"><b>{result.correct ? 'Nice one!' : 'Not quite'}</b>
+                <span>{!result.correct && <>The answer is <Md text={answerText(q).replace(/^Option /, '')} inline />. </>}
+                  {why && <button type="button" class="link" data-feature="play.mark_scheme" onClick={toMarking}>{why}</button>}</span></div>
+            </div>
+          )}
           {i > 0 && <Btn kind="quiet" onClick={() => go(i - 1)} aria-label="Back to the last part">‹</Btn>}
           {checking && <span class="chip small checking">Checking…</span>}
           <Btn class="block" onClick={next} disabled={phase === 'saving'}>

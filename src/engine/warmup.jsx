@@ -1,5 +1,6 @@
 // 60-second warm-up (C14): quick cards of formulas, tests and identities. Original cards, graded on the phone,
 // never used for anything competitive. Counts toward study time (up to 2 minutes a run) and warm-up badges.
+import { usePlaying } from '../playing.js';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { subjectMeta } from '../api.js';
 import { Btn, ErrorBox } from '../ui.jsx';
@@ -10,6 +11,7 @@ import './engine.css';
 const shuffle = (a) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
 
 export function Warmup({ subjects = [], onClose, seconds = 60 }) {
+  usePlaying();
   const [avail, setAvail] = useState(null);
   const [subject, setSubject] = useState(null);
   const [cards, setCards] = useState(null);

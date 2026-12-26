@@ -130,7 +130,7 @@ function Feed({ onFindFriends, go }) {
   if (err && !items) return <ErrorBox error={new Error("Couldn't load your feed. Duels and the arena still work.")} onRetry={load} />;
   if (!items) return <Skeleton rows={3} />;
   if (!items.length) {
-    return <div class="s-card center"><Nib mood="happy" size={64} /><p><b>More friends, more cheering</b></p><Btn onClick={onFindFriends}><Icon name="userPlus" size={18} /> Invite friends</Btn></div>;
+    return <div class="s-card center"><Nib mood="happy" size={64} /><p><b>More friends, more cheering</b></p><Btn data-feature="friends.invite" onClick={onFindFriends}><Icon name="userPlus" size={18} /> Invite friends</Btn></div>;
   }
   return (
     <div class="feed">

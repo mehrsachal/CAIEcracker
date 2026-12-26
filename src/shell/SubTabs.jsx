@@ -12,7 +12,7 @@ export function SubTabs({ tab, items, value, onChange, label }) {
   return (
     <div class="subtabs" role="tablist" aria-label={label}>
       {items.map((it) => (
-        <button role="tab" aria-selected={value === it.id} class={value === it.id ? 'on' : ''}
+        <button role="tab" data-feature={`${tab}.${it.id === 'prefs' ? 'settings' : it.id}`} aria-selected={value === it.id} class={value === it.id ? 'on' : ''}
           aria-label={`${it.label}${it.count ? `, ${it.count === '!' ? 'waiting' : `${it.count} new`}` : ''}`}
           onClick={() => { rememberSub(tab, it.id); onChange(it.id); }}>
           <span class="st-ic"><Icon name={it.icon} size={20} />{it.count ? <span class="dotn" aria-hidden="true">{it.count}</span> : null}</span>
