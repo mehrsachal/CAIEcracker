@@ -108,6 +108,7 @@ export async function openPortal() { return { url: 'https://billing.stripe.com/x
 export async function adminUserAction() { return { ok: true }; }
 export const WEBHOOK_URL = 'https://example.supabase.co/functions/v1/stripe-webhook';
 export const admin = {
+  deletionRequests: async () => [], examStatus: async () => ({ samples: 0, run: null }),
   overview: async () => ({ users: 2, new_7d: 2, active_7d: 1, sessions_7d: 3, subscribers: 0, revenue_30d: {}, ai_checks_7d: 0, ai_failed_7d: 0, ai_tokens_7d: { input: 0, output: 0 }, credits_outstanding: 6 }),
   users: async () => ({ total: 1, users: [{ id: 'u1', email: 'a@b.c', display_name: 'A', credits: 3, is_admin: true, created_at: new Date().toISOString(), sessions: 1, ai_checks: 0 }] }),
   user: async () => ({ ledger: [], payments: [], ai_checks: [], sessions: [] }),
@@ -250,3 +251,4 @@ export const examinerBatch = async () => ({ done: true, calls: 0, cost_usd: 0 })
 export const resetTime = () => '5:00 AM';
 export const limitText = (m) => m;
 export const scanQuota = async () => ({ limit: 100, used: 0, resets_at: null });
+export const clearStudentData = () => {};

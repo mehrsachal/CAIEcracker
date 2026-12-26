@@ -13,6 +13,7 @@ const STATE_WORDS = {
   earned: ['✓', 'Strong: you get most of these marks'],
   partial: ['½', 'Getting there: about half the marks'],
   missed: ['–', 'Worth another go: most marks still to win'],
+  started: ['·', 'Started: too few answers to judge yet'],
   untouched: ['○', 'Not tried yet'],
 };
 
@@ -75,7 +76,7 @@ function CoverageBar({ coverage }) {
   return (
     <div class="coverage">
       <p class="cap">{coverage.earned} of {total} syllabus points green</p>
-      <div class="cov-bar" role="img" aria-label={`${coverage.earned} strong, ${coverage.partial} getting there, ${coverage.missed} worth another go, ${coverage.untouched} not tried`}>
+      <div class="cov-bar" role="img" aria-label={`${coverage.earned} strong, ${coverage.partial} getting there, ${coverage.missed} worth another go, ${coverage.started || 0} started, ${coverage.untouched} not tried`}>
         <i class="e" style={{ width: pct(coverage.earned) }} /><i class="p" style={{ width: pct(coverage.partial) }} /><i class="m" style={{ width: pct(coverage.missed) }} />
       </div>
     </div>

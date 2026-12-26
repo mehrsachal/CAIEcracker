@@ -187,9 +187,25 @@ function Signed({ user }) {
       const c = JSON.parse(localStorage.getItem(bootKey) || 'null');
       if (c && c.v === 1 && Date.now() - c.at < 7 * 86400e3) applyBoot(c.t, c.r, c.subs, c.m, c.s);
     } catch (_) { /* no cache */ }
+    let cached = null;
+    try { cached = JSON.parse(localStorage.getItem(bootKey) || 'null'); } catch (_) { /* no cache */ }
     try {
-      const [t, r, subs, m, s] = await withTimeout(Promise.all([loadTopics(), loadReadyCounts(), loadSubjects(), loadMe(), loadStats(null)]), 15000, 'Loading your course');
+      // One slow call must not block the app (tester P14): each loads on its own, a failed one is tried again once,
+      // and the app opens with what did load, falling back to the copy kept on this device.
+      const calls = [loadTopics, loadReadyCounts, loadSubjects, loadMe, () => loadStats(null)];
+      const keys = ['t', 'r', 'subs', 'm', 's'];
+      const once = (i) => withTimeout(calls[i](), 15000, 'Loading your course');
+      let got = await Promise.allSettled(calls.map((_, i) => once(i)));
+      if (got.some((g) => g.status === 'rejected')) {
+        await new Promise((ok) => setTimeout(ok, 1500));
+        got = await Promise.all(got.map((g, i) => (g.status === 'fulfilled' ? g : once(i).then((value) => ({ status: 'fulfilled', value }), (reason) => ({ status: 'rejected', reason })))));
+      }
+      const vals = got.map((g, i) => (g.status === 'fulfilled' ? g.value : cached?.[keys[i]]));
+      const missing = got.findIndex((g, i) => g.status === 'rejected' && vals[i] === undefined);
+      if (missing >= 0 && missing < 4) throw got[missing].reason;
+      const [t, r, subs, m, s] = vals;
       applyBoot(t, r, subs, m, s);
+      if (got.some((g) => g.status === 'rejected')) return;
       try { localStorage.setItem(bootKey, JSON.stringify({ v: 1, at: Date.now(), t, r, subs, m, s })); } catch (_) { /* storage full */ }
       const tz = deviceTimeZone();
       if (tz && m?.profile && m.profile.timezone !== tz) saveProfile(user, { timezone: tz }).then(setProfile).catch(() => {});

@@ -50,7 +50,7 @@ function Terms({ name, mail }) {
       <h3>Fair use</h3>
       <p>Don't try to break, overload, copy or scrape the app, and don't use it to harm others. Only fixed messages and emojis can be sent to other students.</p>
       <h3>Changes and ending</h3>
-      <p>We may change the app or these terms. If a change matters, we'll tell you in the app before it applies. You can delete your account at any time by writing to {mail}.</p>
+      <p>We may change the app or these terms. If a change matters, we'll tell you in the app before it applies. You can delete your account at any time from Me (Delete my account at the bottom), or by writing to {mail}.</p>
       <h3>Liability</h3>
       <p>We work hard to keep the app accurate and available, but we can't promise it will always be error-free. Nothing in these terms takes away rights you have by law.</p>
     </article>

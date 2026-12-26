@@ -65,13 +65,13 @@ export function nudgeEvent(kind, n) {
 }
 
 // Practice grid from the engine: app_subject_grid + app_predicted_grades → practice_v1.
-const STATE = { mastered: 'earned', green: 'earned', amber: 'partial', started: 'partial', red: 'missed', untouched: 'untouched' };
+const STATE = { mastered: 'earned', green: 'earned', amber: 'partial', started: 'started', red: 'missed', untouched: 'untouched' };
 export async function practiceData(subject) {
   const [g, pred] = await Promise.all([loadSubjectGrid(subject), loadPredicted().catch(() => [])]);
-  const coverage = { earned: 0, partial: 0, missed: 0, untouched: 0 };
+  const coverage = { earned: 0, partial: 0, missed: 0, started: 0, untouched: 0 };
   let mistakes = 0;
   const units = (g?.units || []).map((u) => ({
-    id: u.id, code: u.code, name: u.title, level: null,
+    id: u.id, code: u.code, name: u.title, level: u.level ?? null,
     points: (u.topics || []).map((t) => {
       const state = STATE[t.status] || 'untouched';
       coverage[state] += 1;

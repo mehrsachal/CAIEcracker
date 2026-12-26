@@ -250,3 +250,13 @@ reset role;
 -- J02: free daily limit is 100, and the quota says when it resets.
 select pg_temp.ok(pp__setting_int('scan_limit_free', 0) = 100, 'Limit: free students get 100 questions a day');
 select pg_temp.ok(pp__scan_limit('aaaaaaaa-0000-0000-0000-0000000000a1') >= 100, 'Limit: a free student''s limit is 100');
+-- K01: practicals stay in Papers, blanks aren't mistakes, deletion requests, bots button.
+select pg_temp.ok(pp__is_practical('9702', 3) and not pp__is_practical('9709', 3) and not pp__is_practical('9702', 4), 'Practicals: Physics P3 yes, Maths P3 no');
+select pg_temp.as_user('aaaaaaaa-0000-0000-0000-0000000000a1');
+set role authenticated;
+select pg_temp.ok((app_request_account_deletion()->>'ok')::boolean, 'Delete account: request saved');
+select pg_temp.fails($q$select * from pp_deletion_requests$q$, '', 'Delete account: requests are private');
+select pg_temp.fails($q$select admin_deletion_requests()$q$, '', 'Delete account: list is admin only');
+select pg_temp.ok((app_arena_enter(false)->>'bots') is not null, 'Arena: bots flag answers');
+reset role;
+select pg_temp.ok(exists (select 1 from pp_deletion_requests where user_id = 'aaaaaaaa-0000-0000-0000-0000000000a1'), 'Delete account: request is there');

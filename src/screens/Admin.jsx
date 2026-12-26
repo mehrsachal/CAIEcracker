@@ -120,6 +120,34 @@ function Overview() {
   );
 }
 
+// Students who asked to delete their account from Me. Privacy promises it within 30 days.
+function DeletionRequests() {
+  const [rows, err, reload] = useLoad(admin.deletionRequests);
+  const [busy, setBusy] = useState(null);
+  const open = (rows || []).filter((r) => r.still_exists);
+  if (err) return <ErrorBox error={err} onRetry={reload} />;
+  if (!open.length) return null;
+  return (
+    <section class="card">
+      <h4>Asked to delete their account ({open.length})</h4>
+      <ul class="admin-list small">
+        {open.map((r) => {
+          const days = Math.floor((Date.now() - new Date(r.requested_at).getTime()) / 86400e3);
+          return (
+            <li><div><b>{r.email || 'No email'}</b><br /><small class={days >= 25 ? 'form-error' : 'muted'}>Asked {days} day{days === 1 ? '' : 's'} ago{days >= 25 ? ', due within 30 days' : ''}</small></div>
+              <Btn kind="danger" disabled={busy === r.user_id} onClick={async () => {
+                if (!window.confirm(`Delete ${r.email} permanently?`)) return;
+                setBusy(r.user_id);
+                try { await adminUserAction({ action: 'delete', user_id: r.user_id, confirm_email: r.email }); reload(); } catch (e) { alert(e.message || String(e)); }
+                setBusy(null);
+              }}>Delete</Btn></li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 function Users({ me }) {
   const [q, setQ] = useState('');
   const [search, setSearch] = useState('');
@@ -133,6 +161,7 @@ function Users({ me }) {
         <Btn kind="secondary" type="submit">Search</Btn>
       </form>
       <Btn kind="soft" class="block" onClick={() => setCreating(true)}>+ Add a user</Btn>
+      <DeletionRequests />
       {error && <ErrorBox error={error} onRetry={reload} />}
       {!data ? <Spinner /> : (
         <>

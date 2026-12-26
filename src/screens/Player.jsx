@@ -169,7 +169,7 @@ function EarlierParts({ q, open }) {
   if (!blocks.length) return null;
   return (
     <details class="earlier" open={open}>
-      <summary>Earlier parts of Question {q.question_no || ''} · tap to show</summary>
+      <summary><span class="when-closed">Show</span><span class="when-open">Hide</span> earlier parts of Question {q.question_no || ''}</summary>
       <div class="paper-sheet earlier-sheet"><Blocks blocks={blocks} class="ctx" /></div>
     </details>
   );
@@ -177,6 +177,8 @@ function EarlierParts({ q, open }) {
 
 function QuestionCard({ q, value, onChange, locked, deferred, follows, extras, practice }) {
   const hasCtx = Array.isArray(q.context_blocks) && q.context_blocks.length > 0;
+  // Open only when the student hasn't just seen those parts (Sachal's 25 Dec alert: no part without the information
+  // it builds on), placed under the question's opening text with a Hide/Show label (tester P22).
   const earlierOpen = !follows;
   const earlierPaths = new Set(earlierOpen ? (q.earlier_blocks || []).map((b) => b && b.path) : []);
   const refs = (Array.isArray(q.ref_blocks) ? q.ref_blocks : []).filter((b) => !earlierPaths.has(b.path));
@@ -189,9 +191,9 @@ function QuestionCard({ q, value, onChange, locked, deferred, follows, extras, p
         {q.topic_title && <span class="topic-line muted">{q.topic_title}</span>}
         <SyllabusBadge s={ex.syllabus} />
       </div>
-      <EarlierParts q={q} open={earlierOpen} />
       <div class="paper-sheet" title="Tap a picture to zoom">
         {hasCtx && <Blocks blocks={q.context_blocks} class="ctx" />}
+        <EarlierParts q={q} open={earlierOpen} />
         {refs.length > 0 && (
           <div class="refs">
             {refs.map((b) => <div class="ref"><p class="small muted">Fig. {b.ref_fig}, from an earlier part of this question</p><Blocks blocks={[b]} /></div>)}
@@ -441,6 +443,7 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resu
   const aiOn = cfg.ai !== false;
   const [i, setI] = useState(resume?.i || 0);
   const [answers, setAnswers] = useState(resume?.answers || {});
+  const [askFinish, setAskFinish] = useState(null);
   const [checked, setChecked] = useState(resume?.checked || {}); // pqid -> {auto, marks, correct, skipped}
   const [ticks, setTicks] = useState(() => Object.fromEntries(Object.entries(resume?.ticks || {}).map(([k, v]) => [k, new Set(v)])));
   const [phase, setPhase] = useState('play'); // play | mark | saving
@@ -631,6 +634,15 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resu
   const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   const nChecked = questions.filter((qq) => checked[qq.past_question_id]).length;
   const nAnswered = questions.filter((qq) => hasAnswer(qq, answers[qq.past_question_id])).length;
+  // Before marking: say how many are blank, and if a paper is too quick to count toward the grade (tester P20, P26).
+  function tryFinish() {
+    recordTime();
+    const blank = total - nAnswered;
+    const dur = paper ? (cfg.durationMin ? cfg.durationMin * 60 : Math.round(totalMarks * 75)) : 0;
+    const quick = paper && (Date.now() - new Date(started.current).getTime()) / 1000 < 0.4 * dur;
+    if (blank > 0 || quick) setAskFinish({ blank, quick, need: Math.ceil((0.4 * dur) / 60) });
+    else setPhase('mark');
+  }
   const showFeedback = !deferred && !!result;
   const aiHere = aiGet(pid);
   const checking = aiHere && (aiHere.state === 'running' || aiHere.state === 'queued');
@@ -650,7 +662,8 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resu
       {deferred && (
         <div class="qnav">
           {questions.map((qq, k) => (
-            <button class={`dot ${k === i ? 'cur' : ''} ${hasAnswer(qq, answers[qq.past_question_id]) ? 'done' : ''}`} onClick={() => go(k)}>
+            <button class={`dot ${k === i ? 'cur' : ''} ${hasAnswer(qq, answers[qq.past_question_id]) ? 'done' : ''}`} onClick={() => go(k)}
+              ref={k === i ? (el) => { try { el?.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (_) { /* old browser */ } } : undefined}>
               {partLabel(qq).replace(/^Q/, '')}
             </button>
           ))}
@@ -691,9 +704,15 @@ export function Player({ cfg, questions, onExit, onFinished, me, onCredits, resu
           <Btn kind="quiet" disabled={i === 0} onClick={() => go(i - 1)}>‹ Back</Btn>
           {i + 1 < total
             ? <Btn kind="secondary" onClick={() => go(i + 1)}>Next</Btn>
-            : <Btn onClick={() => { recordTime(); setPhase('mark'); }}>Finish and mark</Btn>}
+            : <Btn onClick={tryFinish}>Finish and mark</Btn>}
         </div>
       )}
+      <Sheet open={!!askFinish} onClose={() => setAskFinish(null)} title="Finish and mark?">
+        {askFinish?.blank > 0 && <p>{askFinish.blank} of {total} {askFinish.blank === 1 ? 'part is' : 'parts are'} not answered. Blank parts score 0.</p>}
+        {askFinish?.quick && <p>This is quicker than a real sitting, so it will be saved as practice and won't count toward your predicted grade. Papers count after about {askFinish.need} minutes.</p>}
+        <Btn class="block" onClick={() => { setAskFinish(null); setPhase('mark'); }}>Finish and mark</Btn>
+        <Btn kind="secondary" class="block" onClick={() => setAskFinish(null)}>Keep going</Btn>
+      </Sheet>
       {paper && secs === 0 && phase === 'play' && (
         <div class="time-up"><p>Time is up. You can keep going or mark the paper now.</p><Btn onClick={() => setPhase('mark')}>Mark paper</Btn></div>
       )}

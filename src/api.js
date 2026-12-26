@@ -34,6 +34,10 @@ export let AVAILABLE = [];
 export let SUBJECTS = [];
 export function setSubjects(list, mine = null) {
   AVAILABLE = (list || []).map((s) => ({ ...(SUBJECT_META.find((m) => m.code === s.code) || {}), ...s }));
+  // Two subjects with one name (O and A Level Physics) get their level in the name, so chips can be told apart.
+  const seen = {};
+  AVAILABLE.forEach((s) => { seen[s.name] = (seen[s.name] || 0) + 1; });
+  AVAILABLE = AVAILABLE.map((s) => (seen[s.name] > 1 && s.level ? { ...s, name: `${s.level} Level ${s.name}`, short: `${s.short || s.name} (${s.level})` } : s));
   return applyMySubjects(mine);
 }
 export function applyMySubjects(mine) {
@@ -216,6 +220,7 @@ export const admin = {
   payments: async () => check(await sb.rpc('admin_payments', { p_limit: 50 })) || [],
   aiChecks: async () => check(await sb.rpc('admin_ai_checks', { p_limit: 50 })) || [],
   examStatus: async () => check(await sb.rpc('admin_exam_status')),
+  deletionRequests: async () => check(await sb.rpc('admin_deletion_requests')) || [],
   earnRules: async () => check(await sb.rpc('admin_earn_rules')),
   setEarnRules: async (v) => check(await sb.rpc('admin_set_earn_rules', { p_rules: v.rules, p_monthly: v.monthly_cap, p_lifetime: v.lifetime_cap, p_signup: v.signup, p_streak: v.streak })),
   ledger: async (days = 30) => check(await sb.rpc('admin_credit_ledger', { p_days: days, p_limit: 100 })),
@@ -343,6 +348,15 @@ export function withTimeout(promise, ms, what = 'Loading') {
     new Promise((_, rej) => { t = setTimeout(() => { const e = new Error(`${what} is taking too long. Check your connection and try again.`); e.code = 'timeout'; rej(e); }, ms); }),
   ]).finally(() => clearTimeout(t));
 }
+
+// Shared phones: one student's unfinished set, practice and home copies leave with them (tester P23).
+// Theme and the first-visit mark stay, since they belong to the device.
+export function clearStudentData() {
+  try {
+    Object.keys(localStorage).filter((k) => k.startsWith('cc.') && !['cc.theme', 'cc.seen'].includes(k)).forEach((k) => localStorage.removeItem(k));
+  } catch (_) { /* private mode */ }
+}
+try { sb?.auth?.onAuthStateChange?.((event) => { if (event === 'SIGNED_OUT') clearStudentData(); }); } catch (_) { /* tests */ }
 
 // Last resort for a device stuck on loading: clears this app's saved data and sign-in, then reloads.
 export async function resetDevice() {

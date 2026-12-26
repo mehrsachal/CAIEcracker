@@ -59,7 +59,8 @@ function Scheme({ b, grid, guidance }) {
   const [src, setSrc] = useState(null);
   useEffect(() => { let on = true; loadAsset({ bucket: b.bucket || null, path: b.path || null, asset: b.asset || null }).then((u) => on && setSrc(u)).catch(() => {}); return () => { on = false; }; }, [b.path, b.asset]);
   const rows = grid.rows;
-  const inner = Math.max(120, width - 2 * PAD);
+  // Before it can be measured (a closed panel), lay out for a small phone; the observer corrects it once shown.
+  const inner = Math.max(120, (width || 360) - 2 * PAD);
   const ansW = (r) => (r.a ? (r.a[2] - r.a[0]) * b.w : 0);
   const widest = Math.max(1, ...rows.filter((r) => r.m).map(ansW));
   const sSide = Math.min(1.2, (inner - CHIP - GAP) / widest);
@@ -71,7 +72,7 @@ function Scheme({ b, grid, guidance }) {
   let n = 0;
   return (
     <div ref={ref} class="ms-reader">
-      {width > 0 && rows.map((r) => {
+      {rows.map((r) => {
         n++;
         if (r.m && !r.a && !r.g) {
           return <div class="ms-row ms-total"><span class="ms-total-label">Total</span><Chip src={src} b={b} box={r.m} s={s} n={n} /></div>;

@@ -17,8 +17,9 @@
 .eng-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; min-height: 128px; cursor: pointer; color: inherit; font: inherit; }
 .eng-tile-num { font-size: 40px; line-height: 1; font-variant-numeric: tabular-nums; }
 .eng-tile-icon, .eng-badge-icon { font-size: 26px; }
-.eng-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
-.eng-cell { aspect-ratio: 1; border-radius: 4px; background: var(--line); }
+.eng-grid { display: grid; grid-template-columns: repeat(7, 22px); gap: 4px; }
+/* small flat squares at every width (tester P25): buttons lose the app's 3D edge here */
+.eng-cell { width: 22px; height: 22px; aspect-ratio: 1; border-radius: 4px; background: var(--line); border: 0; padding: 0; box-shadow: none; min-height: 0; cursor: pointer; }
 .eng-cell.l1 { background: color-mix(in srgb, var(--green) 30%, var(--line)); }
 .eng-cell.l2 { background: color-mix(in srgb, var(--green) 55%, var(--line)); }
 .eng-cell.l3 { background: color-mix(in srgb, var(--green) 80%, var(--line)); }
