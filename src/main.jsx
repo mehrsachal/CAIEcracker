@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks';
 import './styles.css';
 import './shell.css';
 import { setTimeSubject, startTimeLog } from './timeLog.js';
+import { idleWatch, rememberStudent, signOutClean } from './shell/device.js';
 import { SUPABASE_URL, applyMySubjects, isDailyLimit, setMinorNow, claimInvite, friendByInvite, deviceTimeZone, loadSubjects, setSubjects, loadMe, loadPaper, loadQuestions, loadReadyCounts, loadStats, loadTopics, saveProfile, sb, withTimeout, resetDevice } from './api.js';
 import { ErrorBox, setHelpLink } from './kit.jsx';
 import { clearResume, loadResume } from './resume.js';
@@ -40,6 +41,7 @@ const Help = lazyScreen(() => import('./screens/Help.jsx'), 'Help', 'list');
 const Store = lazyScreen(() => import('./screens/Store.jsx'), 'Store', 'list');
 const Earn = lazyScreen(() => import('./screens/Earn.jsx'), 'Earn', 'list');
 const FocusScreen = lazyScreen(() => import('./screens/Focus.jsx'), 'Focus', 'list');
+const SwitchSheet = lazyScreen(() => import('./shell/Switcher.jsx'), 'Switcher', 'list');
 
 try { document.documentElement.dataset.theme = localStorage.getItem('cc.theme') || 'light'; } catch (_) { /* private mode */ }
 try { if (localStorage.getItem('cc.motion') === '0') document.documentElement.dataset.motion = 'off'; } catch (_) { /* private mode */ }
@@ -175,6 +177,10 @@ function Signed({ user }) {
   const [play, setPlay] = useState(null); // {cfg, questions}
   // Time studying (spec 11 section 13): counted while signed in; a set in progress counts for its subject.
   useEffect(() => { if (uid) startTimeLog((name, args) => sb.rpc(name, args)); }, [uid]);
+  // Shared family computers (spec 11 section 16): who studied here (first name only), switching, idle sign-out.
+  const [switcher, setSwitcher] = useState(false);
+  useEffect(() => { if (uid && profile) rememberStudent({ id: uid, name: profile.display_name || 'Student' }); }, [uid, profile?.display_name]);
+  useEffect(() => idleWatch(() => signOutClean(sb)), [uid]);
   useEffect(() => { setTimeSubject(play ? (play.cfg?.subject || subject) : null); }, [play, subject]);
   const [loadingPlay, setLoadingPlay] = useState(false);
   const [result, setResult] = useState(null);
@@ -414,7 +420,9 @@ function Signed({ user }) {
         {tab === 'admin' && <Admin me={me} />}
         {['terms', 'privacy', 'refunds', 'contact'].includes(tab) && <Legal page={tab} onBack={() => go('me')} />}
       </main>
-      <TabBar tab={tabFor} go={go} isAdmin={!!me?.is_admin} streak={profile?.streak} credits={me?.credits ?? 0} dot={dot} />
+      <TabBar tab={tabFor} go={go} isAdmin={!!me?.is_admin} streak={profile?.streak} credits={me?.credits ?? 0} dot={dot}
+        who={profile ? { name: String(profile.display_name || 'Student').split(' ')[0] } : null} onSwitch={() => setSwitcher(true)} onSignOut={() => signOutClean(sb)} />
+      {switcher && <SwitchSheet uid={uid} onClose={() => setSwitcher(false)} />}
     </div>
   );
 }

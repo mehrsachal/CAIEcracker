@@ -2,6 +2,7 @@
 // value and a chevron. Sign out (asks once) and Delete account are always at the bottom. Under-16s see the same screen;
 // their locked defaults show as values with a short note, never a switch to loosen them.
 import { useState } from 'preact/hooks';
+import { signOutClean } from '../shell/device.js';
 import { clearStudentData, isMinorNow, sb } from '../api.js';
 import { Btn } from '../kit.jsx';
 import { Icon } from '../icons-more.jsx';
@@ -87,7 +88,7 @@ export function SettingsHub({ me, go }) {
           {!askOut ? <Row ic="me" colour="#6E7499" label="Sign out" onClick={() => setAskOut(true)} /> : (
             <div class="set-confirm" role="group" aria-label="Sign out?">
               <b>Sign out on this device?</b>
-              <div class="row"><Btn onClick={() => { clearStudentData(); sb.auth.signOut(); }}>Sign out</Btn><Btn kind="ghost" onClick={() => setAskOut(false)}>Cancel</Btn></div>
+              <div class="row"><Btn onClick={() => signOutClean(sb)}>Sign out</Btn><Btn kind="ghost" onClick={() => setAskOut(false)}>Cancel</Btn></div>
             </div>
           )}
           <Row ic="alert" colour="#B01A33" label="Delete account" note="Explains what is deleted, then asks you to confirm" danger onClick={() => go('me/account')} />

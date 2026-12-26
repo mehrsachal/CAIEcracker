@@ -473,3 +473,23 @@ html[data-motion="off"] .tab.on .tab-icon, html[data-motion="off"] .sheet { anim
 .keys-list { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; align-items: center; margin: 0; }
 .keys-list dd { margin: 0; }
 kbd { display: inline-block; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--line, #D9DCE5); border-bottom-width: 2px; font: 800 13px/1.6 Nunito, system-ui, sans-serif; background: var(--surface-2, #F2F3F7); }
+/* Shared computer: account block at the bottom of the sidebar or rail, the switcher, and the sign-in box. */
+.side-account { display: none; }
+@media (min-width: 1024px) {
+  .side-account { display: flex; align-items: center; gap: 10px; padding: 12px 8px 4px; border-top: 1px solid var(--line); }
+  .sa-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .sa-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sa-out { width: 40px; height: 40px; border-radius: 12px; border: 0; background: none; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; }
+}
+@media (min-width: 700px) and (max-width: 1023px) {
+  .side-account { display: flex; flex-direction: column; align-items: center; margin-top: auto; gap: 4px; }
+  .side-account .sa-text { display: none; }
+  .sa-out { width: 44px; height: 44px; border: 0; background: none; color: var(--muted); }
+}
+.sa-av { width: 36px; height: 36px; flex: none; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--brand-soft, #FDE7EB); color: var(--brand, #D4213D); font-weight: 900; }
+.switch-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.switch-row { display: flex; align-items: center; gap: 10px; min-height: 48px; }
+.switch-row .grow { flex: 1; }
+.shared-box { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 10px; font-weight: 700; }
+.shared-box input { width: 22px; height: 22px; margin-top: 2px; flex: none; }
+.shared-box small { display: block; font-weight: 600; }

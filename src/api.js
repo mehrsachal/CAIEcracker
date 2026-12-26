@@ -1,4 +1,5 @@
 import { makeClient } from './api/sbclient.js';
+import { authStorage, clearStudent } from './shell/device.js';
 
 // Public project URL and publishable key (safe in the browser; row-level security protects data).
 export const SUPABASE_URL = 'https://huhzbqlixhhvonslybpn.supabase.co';
@@ -6,8 +7,9 @@ export const SUPABASE_KEY = 'sb_publishable_MwwwWHmemGJl9wjeD80RKw_JiFRRert';
 
 // processLock: the default cross-tab browser lock can stay held by a frozen or closed tab, which left
 // every request waiting and the app stuck on loading until site data was cleared.
+// On a shared computer the sign-in lives in this tab only (spec 11 section 16, src/shell/device.js).
 export const sb = makeClient(SUPABASE_URL, SUPABASE_KEY, {
-  persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit',
+  persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit', storage: authStorage,
 });
 
 // Every subject the app knows. Which ones a user sees comes from the server (app_subjects).
@@ -364,11 +366,7 @@ export function withTimeout(promise, ms, what = 'Loading') {
 
 // Shared phones: one student's unfinished set, practice and home copies leave with them (tester P23).
 // Theme and the first-visit mark stay, since they belong to the device.
-export function clearStudentData() {
-  try {
-    Object.keys(localStorage).filter((k) => k.startsWith('cc.') && !['cc.theme', 'cc.seen'].includes(k)).forEach((k) => localStorage.removeItem(k));
-  } catch (_) { /* private mode */ }
-}
+export function clearStudentData() { clearStudent(); }
 try { sb?.auth?.onAuthStateChange?.((event) => { if (event === 'SIGNED_OUT') clearStudentData(); }); } catch (_) { /* tests */ }
 
 // Last resort for a device stuck on loading: clears this app's saved data and sign-in, then reloads.

@@ -72,7 +72,7 @@ export function Ribbon({ streak, credits, subject, subjects, setSubject, onAddSu
   );
 }
 
-export function TabBar({ tab, go, isAdmin, streak, credits, dot = null }) {
+export function TabBar({ tab, go, isAdmin, streak, credits, dot = null, who = null, onSwitch = null, onSignOut = null }) {
   // dot: { me, admin, friends }: new support replies, unseen urgent cases for an admin, friend requests waiting.
   const n = { me: (dot?.me || 0) + (dot?.admin || 0), admin: dot?.admin || 0, friends: dot?.friends || 0 };
   return (
@@ -87,6 +87,11 @@ export function TabBar({ tab, go, isAdmin, streak, credits, dot = null }) {
       ))}
       {isAdmin && <button class={`tab side-only ${tab === 'admin' ? 'on' : ''}`} onClick={() => go('admin')} aria-label="Admin"><span class="tab-icon"><Icon name="admin" />{n.admin ? <span class="dot1" aria-hidden="true" /> : null}</span><span class="tab-label">Admin</span></button>}
       <div class="side-foot"><Stats streak={streak} credits={credits} /></div>
+      {who && <div class="side-account">
+        <span class="sa-av" aria-hidden="true">{(who.name || '?').slice(0, 1).toUpperCase()}</span>
+        <div class="sa-text"><b>{who.name}</b><button type="button" class="link small" onClick={onSwitch}>Not you? Switch</button></div>
+        <button type="button" class="sa-out" aria-label="Sign out" onClick={onSignOut}><Icon name="logout" size={20} /></button>
+      </div>}
     </nav>
   );
 }
