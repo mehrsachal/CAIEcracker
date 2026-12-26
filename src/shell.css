@@ -493,3 +493,9 @@ kbd { display: inline-block; padding: 2px 8px; border-radius: 6px; border: 1px s
 .shared-box { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 10px; font-weight: 700; }
 .shared-box input { width: 22px; height: 22px; margin-top: 2px; flex: none; }
 .shared-box small { display: block; font-weight: 600; }
+.desk-tab-only { display: none; }
+@media (min-width: 700px) { .desk-tab-only { display: block; } }
+.snap-drop { border: 2px dashed transparent; border-radius: 16px; padding: 4px; }
+@media (min-width: 700px) { .snap-drop { border-color: var(--line); padding: 12px; text-align: center; } .snap-drop.over { border-color: var(--blue, #2F7CF6); background: var(--surface-2); } }
+.webcam video { width: 100%; max-height: 60dvh; border-radius: 14px; background: #000; }
+.webcam .row { display: flex; gap: 8px; margin-top: 8px; }

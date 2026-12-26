@@ -162,3 +162,7 @@
 .add-code .row { display: flex; gap: 8px; }
 .add-code input { flex: 1; min-height: 44px; text-transform: uppercase; }
 @media (min-width: 700px) { .phone-only { display: none !important; } }
+
+.share-row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.desk-tab-only-inline { display: none !important; }
+@media (min-width: 700px) { .desk-tab-only-inline { display: inline-flex !important; } }

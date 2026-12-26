@@ -45,6 +45,7 @@ const SwitchSheet = lazyScreen(() => import('./shell/Switcher.jsx'), 'Switcher',
 
 try { document.documentElement.dataset.theme = localStorage.getItem('cc.theme') || 'light'; } catch (_) { /* private mode */ }
 try { if (localStorage.getItem('cc.motion') === '0') document.documentElement.dataset.motion = 'off'; } catch (_) { /* private mode */ }
+try { window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.__ccInstall = e; }); window.addEventListener('appinstalled', () => { window.__ccInstall = null; }); } catch (_) { /* tests */ }
 
 // supabase-js keeps the session under this key. Knowing at once whether there is one lets a new visitor
 // see the sign-in form straight away and a returning student see Home's skeleton, never a spinner.

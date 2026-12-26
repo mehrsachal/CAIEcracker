@@ -28,6 +28,8 @@ export function SettingsHub({ me, go }) {
   const [askOut, setAskOut] = useState(false);
   const [mo, setMo] = useState(motionOn);
   const [vib, setVib] = useState(vibrationOn);
+  const [canInstall, setCanInstall] = useState(() => typeof window !== 'undefined' && !!window.__ccInstall && window.matchMedia?.('(min-width: 700px)').matches);
+  async function install() { const e = window.__ccInstall; if (!e) return; e.prompt(); try { await e.userChoice; } catch (_) { /* closed */ } window.__ccInstall = null; setCanInstall(false); }
   const minor = isMinorNow();
   const nextTheme = () => {
     const i = THEMES.findIndex(([k]) => k === theme); const t = THEMES[(i + 1) % THEMES.length][0];
@@ -44,6 +46,7 @@ export function SettingsHub({ me, go }) {
       { ic: 'eye', colour: '#1B2145', label: 'Theme', value: THEMES.find(([k]) => k === theme)?.[1], run: nextTheme },
       { ic: 'zap', colour: '#8B5CF6', label: 'Animations', value: mo ? 'On' : 'Off', run: () => { setMotion(!mo); setMo(!mo); } },
       ...(canVibrate() ? [{ ic: 'heart', colour: '#FF7FA3', label: 'Vibration', value: vib ? 'On' : 'Off', run: () => { setVibration(!vib); setVib(!vib); } }] : []),
+      ...(canInstall ? [{ ic: 'down', colour: '#22B573', label: 'Install on this computer', run: install }] : []),
       { ic: 'target', colour: '#F08A24', label: 'Daily goal and next exam', to: 'me/study' },
       { ic: 'chart', colour: '#D4213D', label: 'Progress and history', to: 'me/progress' },
     ]],
