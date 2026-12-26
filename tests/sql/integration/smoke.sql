@@ -222,3 +222,6 @@ select pg_temp.ok((srv_reverse_payment('pi_smoke_founder', null, 1, 'refund:smok
 select pg_temp.ok((select balance from pp_wallets where user_id = 'aaaaaaaa-0000-0000-0000-0000000000a1') = (select v::int from r where k = 'bal_before') - 80, 'Refund: credits and bonus both reversed');
 select pg_temp.ok((srv_reverse_payment('pi_smoke_founder', null, 1, 'refund:smoke', 'refunded')->>'bonus_taken')::int = 0
   or (select balance from pp_wallets where user_id = 'aaaaaaaa-0000-0000-0000-0000000000a1') = (select v::int from r where k = 'bal_before') - 80, 'Refund: a repeated webhook takes nothing twice');
+-- J02: free daily limit is 100, and the quota says when it resets.
+select pg_temp.ok(pp__setting_int('scan_limit_free', 0) = 100, 'Limit: free students get 100 questions a day');
+select pg_temp.ok(pp__scan_limit('aaaaaaaa-0000-0000-0000-0000000000a1') >= 100, 'Limit: a free student''s limit is 100');

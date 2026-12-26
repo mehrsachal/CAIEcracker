@@ -277,7 +277,7 @@ function Signed({ user }) {
       qs.splice(0, qs.length, ...okp);
       clearResume();
       setPlay({ cfg: { mode: 'paper', subject, paperCode: p.paper_code, title: p.cie_code, durationMin: p.duration_min || null, ...opts }, questions: qs });
-    } catch (e) { setError(e); } finally { setLoadingPlay(false); }
+    } catch (e) { setError(e); try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (_) { /* old browser */ } } finally { setLoadingPlay(false); }
   }
 
   const resume = (r) => { setResumable(null); setPlay({ cfg: r.cfg, questions: r.questions, resume: r }); };

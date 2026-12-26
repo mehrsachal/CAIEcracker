@@ -246,3 +246,6 @@ sb.functions = { invoke: async (name, { body }) => { schoolsMock.invokes.push([n
 
 admin.signinSettings = async () => ({ google_signin: globalThis.__google === true });
 admin.setSigninSetting = async (k, v) => { signinCalls.push([k, v]); globalThis.__google = v; return { google_signin: v }; };
+export const resetTime = () => '5:00 AM';
+export const limitText = (m) => m;
+export const scanQuota = async () => ({ limit: 100, used: 0, resets_at: null });

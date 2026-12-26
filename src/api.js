@@ -54,9 +54,21 @@ export const DIFFICULTY = [
 ];
 
 function check({ data, error }) {
-  if (error) throw new Error(error.message || String(error));
+  if (error) {
+    const e = new Error(limitText(error.message || String(error)));
+    e.hint = error.hint;
+    throw e;
+  }
   return data;
 }
+
+// The daily question count starts again at midnight UTC; say it in the student's own clock.
+export function resetTime(at) {
+  const d = at ? new Date(at) : (() => { const n = new Date(); return new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate() + 1)); })();
+  return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+export function limitText(msg) { return String(msg).replace(/at midnight UTC/g, `at ${resetTime()} your time`); }
+export async function scanQuota() { return check(await sb.rpc('app_scan_quota')); }
 
 export function localDate(d = new Date()) {
   const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
