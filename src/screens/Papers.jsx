@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { loadPapers, papersFor, subjectMeta } from '../api.js';
+import { loadPapers, papersFor, resetTime, scanQuota, subjectMeta } from '../api.js';
 import { Bar, Btn, ErrorBox, Sheet, Spinner, Toggle, getPrefs, setPrefs } from '../ui.jsx';
 
 export function Papers({ subject, stats, onStartPaper }) {
@@ -12,6 +12,8 @@ export function Papers({ subject, stats, onStartPaper }) {
   const [shown, setShown] = useState(25);
   const [starting, setStarting] = useState(null);
   const [prefs, setP] = useState(getPrefs());
+  const [quota, setQuota] = useState(null);
+  useEffect(() => { setQuota(null); if (starting) scanQuota().then(setQuota).catch(() => setQuota(null)); }, [starting]);
   const pref = (patch) => setP(setPrefs(patch));
   const s = subjectMeta(subject);
 
@@ -89,7 +91,18 @@ export function Papers({ subject, stats, onStartPaper }) {
             hint={prefs.instantPaper ? 'See the answer after each question' : 'Exam style: mark everything at the end'} />
           <Toggle on={prefs.ai} onChange={(v) => pref({ ai: v })} label="AI check" hint="Offer an AI check of written answers (uses credits)" />
         </div>
-        <Btn class="block" onClick={() => { const p = starting; setStarting(null); onStartPaper(p, { instant: prefs.instantPaper, ai: prefs.ai }); }}>Start paper</Btn>
+        {starting && quota && (() => {
+          const left = Math.max(0, Number(quota.limit) - Number(quota.used));
+          const need = Number(starting.ready_parts || starting.parts || 0);
+          if (left >= need + 15) return null;
+          return <p class={left < need ? 'form-error small' : 'small'} role="status">
+            {left < need
+              ? `This paper has ${need} questions and you have ${left} left today. More open at ${resetTime(quota.resets_at)} your time, and paid plans include more each day.`
+              : `You have ${left} of today's ${quota.limit} questions left. This paper uses ${need}.`}
+          </p>;
+        })()}
+        <Btn class="block" disabled={!!(starting && quota && Math.max(0, quota.limit - quota.used) < Number(starting.ready_parts || starting.parts || 0))}
+          onClick={() => { const p = starting; setStarting(null); onStartPaper(p, { instant: prefs.instantPaper, ai: prefs.ai }); }}>Start paper</Btn>
       </Sheet>
     </div>
   );
