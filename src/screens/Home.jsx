@@ -84,7 +84,7 @@ export function Home({ me, profile, stats, subject, resumable, home, onStart, on
   const [planOpen, setPlanOpen] = useState(false);
   const wide = useLayout() === 'laptop';
   const [tips, setTips] = useState(null);
-  useEffect(() => { loadTips().then((f) => setTips(f({ streak: profile?.streak || 0, examSet: !!home?.countdown }))).catch(() => {}); }, [!!home]);
+  useEffect(() => { if (home) loadTips().then((f) => setTips(f({ streak: profile?.streak || 0, examSet: !!home.countdown }))).catch(() => {}); }, [!!home]);
   const [setError, setSetError] = useState(null);
   const [nudgeGone, setNudgeGone] = useState(false);
   useEffect(() => { track('home_view'); }, []);
@@ -174,7 +174,8 @@ export function Home({ me, profile, stats, subject, resumable, home, onStart, on
       {!wide && tabs}
       <div class="home-main">
         <p class="greet">{greeting()}{name ? `, ${name}` : ''}</p>
-        {tips && <TipSlot tips={tips} seen={profile?.tips_seen || []} onAct={(t) => (t.route === 'start' ? startSet('short') : go(t.route))} />}
+        {/* A tip or the day's nudge, never both. */}
+        {tips && !home?.nudge && <TipSlot tips={tips} seen={profile?.tips_seen || []} onAct={(t) => (t.route === 'start' ? startSet('short') : go(t.route))} />}
         <section class="card today-card">
           <div class="today-top">
             <Ring value={todayMin / goal} size={120} stroke={10}
