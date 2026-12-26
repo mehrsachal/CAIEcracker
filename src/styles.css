@@ -668,3 +668,20 @@ details.earlier .earlier-sheet { margin-top: 8px; opacity: .92; }
 .btn-sm { min-height: 40px; padding: 8px 14px; font-size: .92rem; }
 .mk-sum code { word-break: break-all; font-size: .72rem; }
 .mk-note { background: var(--card-2, rgba(255,150,0,.1)); border-radius: 10px; padding: 8px 10px; margin: 8px 0; }
+
+/* Readable mark schemes (spec 10): one card per row of Cambridge's picture */
+.ms-read { margin: 6px 0 10px; }
+.ms-guide-toggle { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+.ms-guide-toggle input { width: auto; }
+.ms-reader { display: flex; flex-direction: column; gap: 8px; }
+.ms-row { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px; overflow: hidden; }
+.ms-row.side .ms-main { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.ms-chip-line { display: flex; justify-content: flex-end; margin-bottom: 6px; }
+.ms-chip { flex: 0 0 44px; width: 44px; min-height: 28px; display: flex; align-items: center; justify-content: center; background: var(--surface-2); border-radius: 8px; padding: 3px; }
+.ms-crop { position: relative; overflow: hidden; flex: 0 0 auto; background: #fff; border-radius: 4px; }
+.ms-crop img { position: absolute; max-width: none; user-select: none; }
+.ms-chip .ms-crop { background: transparent; mix-blend-mode: multiply; }
+.ms-guide { margin: 8px 0 0 12px; padding-left: 9px; border-left: 3px solid var(--line); }
+.ms-total { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 6px 10px; }
+.ms-total-label { font-weight: 600; color: var(--muted); }
+.ms-full img { display: block; }
