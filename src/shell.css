@@ -319,7 +319,8 @@ main { padding: 0 16px 24px; }
 .safe-box { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 14px; padding: 12px; border-radius: 14px; font-weight: 700; font-size: 14px;
   background: color-mix(in srgb, #22B573 12%, transparent); color: var(--ink); }
 /* Bottom bar: five icon tabs, the Arena raised in the middle, a count on Friends */
-.tabs .tab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.tabs .tab-label { font: 800 11px/1 Nunito, system-ui, sans-serif; } /* words under the icons: the tester found icons alone unclear (spec 11) */
+.tab { gap: 2px; min-height: 60px; }
 .tab .tab-icon { position: relative; width: 48px; height: 40px; border-radius: 12px; border: 2px solid transparent; }
 .tab.on .tab-icon { background: var(--brand-soft); border-color: color-mix(in srgb, var(--brand) 40%, transparent); }
 .tab.on .tab-icon svg { width: 26px; height: 26px; }
@@ -332,7 +333,7 @@ main { padding: 0 16px 24px; }
 @media (min-width: 1024px) {
   .cc-ribbon { display: flex; position: static; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; border: 0; padding: 16px 32px 0; }
   .cc-ribbon .rib-stat, .mob-only { display: none; }
-  .tabs .tab-label { position: static; width: auto; height: auto; clip: auto; }
+  .tabs .tab-label { font-size: 15px; }
   .tab.centre .tab-icon { width: 30px; height: 30px; margin: 0; border: 0; box-shadow: none; background: none; color: inherit; }
 }
 /* Arena tab */
@@ -358,3 +359,12 @@ main { padding: 0 16px 24px; }
 @media (prefers-reduced-motion: reduce) { .live-pill i, .btn-primary { animation: none !important; transition: none !important; } }
 /* A disabled main button reads clearly in both modes (26 Dec: grey on dark red was hard to read). */
 .btn-primary:disabled { opacity: 1; background: var(--surface-2); color: var(--muted); box-shadow: none !important; }
+/* Icon sub-tabs (spec 11, section 11) */
+.subtabs { display: flex; gap: 6px; margin: 8px 0 14px; padding: 4px; background: var(--surface-2); border-radius: 16px; }
+.subtabs button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 52px; padding: 6px 2px; border: 0; border-radius: 12px;
+  background: transparent; color: var(--muted); font: 800 12px/1.1 Nunito, system-ui, sans-serif; cursor: pointer; }
+.subtabs button.on { background: var(--surface); color: var(--ink); box-shadow: 0 2px 0 var(--line); }
+.subtabs button.on .st-ic { color: var(--brand); }
+.subtabs .st-ic { position: relative; display: grid; place-items: center; }
+.subtabs .st-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.boss-head { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; } .boss-head p { margin: 0; }

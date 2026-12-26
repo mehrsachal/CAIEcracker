@@ -294,8 +294,8 @@ ok(parseRoute('#/learn').redirect === 'practice' && parseRoute('#/papers').redir
 ok(parseRoute('#/practice/papers').tab === 'practice' && parseRoute('#/practice/papers').sub === 'papers' && parseRoute('#/nope').tab === 'home' && parseRoute('').tab === 'home', 'new routes parse');
 let tabTo = null;
 render(h(TabBar, { tab: 'practice', go: (t) => { tabTo = t; }, isAdmin: false, streak: 3, credits: 7 }), root); await tick();
-ok($$('.tab').length === 5 && $$('.tab').map((t) => t.getAttribute('aria-label')).join('|') === 'Learn|Practice|Arena|Friends|Me' && $('.tab.on').getAttribute('aria-label') === 'Practice', 'five tabs, Arena in the middle (spec 11)');
-ok(!/[\u{1F300}-\u{1FAFF}]/u.test(root.textContent) && $$('.tab svg').length === 5 && $('.tab.centre').getAttribute('aria-label') === 'Arena', 'tabs use line icons, no emoji; Arena raised');
+ok($$('.tab').length === 5 && $$('.tab').map((t) => t.getAttribute('aria-label')).join('|') === 'Learn|Practice|Compete|Friends|Me' && $('.tab.on').getAttribute('aria-label') === 'Practice', 'five tabs, Compete in the middle (spec 11)');
+ok(!/[\u{1F300}-\u{1FAFF}]/u.test(root.textContent) && $$('.tab svg').length === 5 && $('.tab.centre').getAttribute('aria-label') === 'Compete', 'tabs use line icons, no emoji; Arena raised');
 await click($$('.tab')[3]);
 ok(tabTo === 'friends', 'tab navigates');
 render(h(TabBar, { tab: 'home', go() {}, isAdmin: false, dot: { friends: 12 } }), root); await tick();

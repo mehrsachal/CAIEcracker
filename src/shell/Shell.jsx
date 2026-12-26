@@ -12,7 +12,7 @@ const loadSheets = () => (sheetsMod ? Promise.resolve(sheetsMod) : import('./Top
 export const TABS = [
   { id: 'home', label: 'Learn', icon: 'home' },
   { id: 'practice', label: 'Practice', icon: 'practice' },
-  { id: 'arena', label: 'Arena', icon: 'swords', centre: true },
+  { id: 'arena', label: 'Compete', icon: 'swords', centre: true },
   { id: 'friends', label: 'Friends', icon: 'friends' },
   { id: 'me', label: 'Me', icon: 'me' },
 ];
