@@ -1,7 +1,8 @@
 // Small pieces shared by the arena, duels, boss question and admin preview. Plain layout on the design
 // tokens; the UX thread restyles these.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { Blocks } from '../ui.jsx';
+import { Blocks, Btn, ErrorBox } from '../ui.jsx';
+import { duelRematch, duelRematchInfo } from '../api/arena.js';
 import { Icon } from '../icons-more.jsx';
 import { resetTime, subjectMeta } from '../api.js';
 import './arena.css';
@@ -107,4 +108,27 @@ export function errText(e) {
   if (e.hint === 'scan_daily_limit') return 'You have used today\'s questions for your plan. More open at ' + resetTime() + ' your time.';
   if (e.hint === 'subject_closed') return 'This subject is not open for your account yet.';
   return String(e.message || e);
+}
+
+// Under a finished duel with real people: ask for a rematch, or take one someone else asked for.
+export function RematchBox({ duelId, onOpen }) {
+  const [info, setInfo] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  useEffect(() => { duelRematchInfo(duelId).then(setInfo).catch(() => setInfo(null)); }, [duelId]);
+  if (!info || info.state === 'over') return null;
+  const go = async () => {
+    setBusy(true); setError(null);
+    try { const r = await duelRematch(duelId); onOpen(r.duel_id); } catch (e) { setError(new Error(errText(e))); }
+    setBusy(false);
+  };
+  return (
+    <div class="card center">
+      {info.state === 'offered' && <p><b>{info.from} wants a rematch</b></p>}
+      <ErrorBox error={error} />
+      {info.state === 'joined' ? <Btn kind="secondary" class="block" onClick={() => onOpen(info.duel_id)}>Open the rematch</Btn>
+        : <Btn kind={info.state === 'offered' ? 'primary' : 'secondary'} class="block" loading={busy} onClick={go}>{info.state === 'offered' ? 'Play the rematch' : 'Ask for a rematch'}</Btn>}
+      {info.state === 'none' && <p class="muted tiny">The others see your ask here and on Compete.</p>}
+    </div>
+  );
 }

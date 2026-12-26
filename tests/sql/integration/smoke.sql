@@ -165,6 +165,8 @@ reset role;
 select pg_temp.fails($q$insert into pp_question_aids(past_question_id, keywords, hints) values (90001, '["unit"]', '["think"]')$q$, 'switched off', 'C10 generating aids is blocked while the switch is off');
 update pp_settings set value = 'true' where key = 'study_aids_enabled';
 insert into pp_question_aids(past_question_id, keywords, hints) values (90001, '["unit"]', '["think"]');
+-- the student was served this part (earlier tests serve random parts, which made this check flaky)
+insert into pp_served(user_id, past_question_id) values ('aaaaaaaa-0000-0000-0000-0000000000a1', 90001) on conflict (user_id, past_question_id) do update set served_at = now();
 select pg_temp.as_user('aaaaaaaa-0000-0000-0000-0000000000a1');
 set role authenticated;
 select pg_temp.ok(app_question_extras(array[90001])->'90001' ? 'keywords', 'C10 aids show when the switch is on');
@@ -260,6 +262,113 @@ select pg_temp.fails($q$select admin_deletion_requests()$q$, '', 'Delete account
 select pg_temp.ok((app_arena_enter(false)->>'bots') is not null, 'Arena: bots flag answers');
 reset role;
 select pg_temp.ok(exists (select 1 from pp_deletion_requests where user_id = 'aaaaaaaa-0000-0000-0000-0000000000a1'), 'Delete account: request is there');
+
+-- Planner (I01): fees, AI cost, daily roll-up, usage figures, scenarios, warnings.
+insert into pp_payments(user_id, stripe_ref, kind, amount_cents, currency, credits) values ('aaaaaaaa-0000-0000-0000-0000000000a1', 'cs_smoke_fee', 'pack', 1000, 'usd', 50);
+select pg_temp.ok((select provider = 'stripe' and fee_cents = round(1000 * 5.15 / 100 + 25) and net_cents = 1000 - fee_cents from pp_payments where stripe_ref = 'cs_smoke_fee'), 'Planner: Stripe fee and net worked out on insert');
+insert into pp_payments(user_id, stripe_ref, kind, amount_cents, currency, credits) values ('aaaaaaaa-0000-0000-0000-0000000000a1', 'safepay:smoke', 'pack', 99000, 'pkr', 50);
+select pg_temp.ok((select provider = 'safepay' and fee_cents = round(99000 * 2.9 / 100 + 3000) from pp_payments where stripe_ref = 'safepay:smoke'), 'Planner: Safepay fee in paisa');
+insert into pp_ai_checks(id, user_id, past_question_id, credits) values ('dddddddd-0000-0000-0000-0000000000d1', 'aaaaaaaa-0000-0000-0000-0000000000a1', 90001, 1);
+select srv_ai_cost('check', 'dddddddd-0000-0000-0000-0000000000d1', 0.00042);
+select srv_ai_cost('check', 'dddddddd-0000-0000-0000-0000000000d1', 99);
+select pg_temp.ok((select cost_usd from pp_ai_checks where id = 'dddddddd-0000-0000-0000-0000000000d1') = 0.00042, 'Planner: exact AI cost saved, silly values ignored');
+select pp__plan_rollup((now() at time zone 'Asia/Karachi')::date);
+select pg_temp.ok((select usd_in_cents >= 1000 and pkr_in_paisa >= 99000 and ai_checks >= 1 and db_bytes > 0 from pp_plan_daily where day = (now() at time zone 'Asia/Karachi')::date), 'Planner: today''s row adds up money, AI checks and size');
+select srv_plan_usage((now() at time zone 'Asia/Karachi')::date, '{"egress_bytes": 123456789, "edge_calls": 4200}');
+select pg_temp.ok((select egress_bytes = 123456789 and edge_calls = 4200 and usage_source = 'api' from pp_plan_daily where day = (now() at time zone 'Asia/Karachi')::date), 'Planner: usage figures from the function are saved');
+set role anon;
+select pg_temp.fails($q$select admin_planner(30)$q$, '', 'Planner: anon can''t open the planner');
+select pg_temp.fails($q$select srv_plan_usage(current_date, '{"edge_calls": 1}')$q$, '', 'Planner: anon can''t write usage figures');
+reset role;
+select pg_temp.as_user('aaaaaaaa-0000-0000-0000-0000000000a1');
+set role authenticated;
+select pg_temp.fails($q$select admin_warnings()$q$, '', 'Planner: students can''t read warnings');
+reset role;
+select pg_temp.as_user('cccccccc-0000-0000-0000-0000000000e5');
+set role authenticated;
+select pg_temp.ok(jsonb_array_length(admin_planner(30)->'days') >= 1, 'Planner: admin reads the daily rows');
+select pg_temp.ok((admin_plan_usage((now() at time zone 'Asia/Karachi')::date, '{"egress_gb": 1.5}')->'days'->-1->>'usage_source') = 'typed', 'Planner: typed figures saved');
+select pg_temp.ok(jsonb_array_length(admin_plan_save_scenario('{"name": "Rs 990 test", "inputs": {"price_pkr": 990, "growth": 0.05}}')->'scenarios') = 1, 'Planner: scenario saved');
+select pg_temp.fails($q$select admin_plan_save_scenario('{"name": "x", "inputs": {}}')$q$, '2 to 60', 'Planner: scenario needs a name');
+select pg_temp.fails($q$select admin_plan_set_setting('planner_limits', '{"db_mb": "lots"}')$q$, 'numbers', 'Planner: limits must be numbers');
+select pg_temp.ok(jsonb_typeof(admin_warnings()) = 'array', 'Planner: warnings answer');
+reset role;
+update pp_settings set value = '{"db_mb": 1, "storage_mb": 1024, "mau": 50000, "egress_gb": 5, "edge_calls": 500000}' where key = 'planner_limits';
+select pg_temp.ok(pp__plan_warnings() @> '[{"key": "db"}]', 'Planner: a nearly full database raises a warning');
+
+-- ---------- M01: group duels, friend challenges, rematch, rupee percent vouchers ----------
+reset role;
+insert into pp_friend_links(a, b, requester, status) values ('cccccccc-0000-0000-0000-0000000000a7', 'cccccccc-0000-0000-0000-0000000000e5', 'cccccccc-0000-0000-0000-0000000000e5', 'accepted');
+insert into pp_duels(id, kind, subject_code, question_ids, per_q_s, created_by, ends_at, link_code, max_players, invited)
+values ('dddddddd-0000-0000-0000-000000000001', 'link', '9702', '{1,2,3}', 45, 'cccccccc-0000-0000-0000-0000000000e5', now() + interval '1 day', 'GRPTEST2', 3, '{cccccccc-0000-0000-0000-0000000000a7}');
+insert into pp_duel_players(duel_id, user_id, name) values ('dddddddd-0000-0000-0000-000000000001', 'cccccccc-0000-0000-0000-0000000000e5', 'E5');
+insert into pp_duels(id, kind, subject_code, question_ids, per_q_s, created_by, ends_at, link_code, status, finished_at)
+values ('dddddddd-0000-0000-0000-000000000002', 'link', '9702', '{1,2,3}', 45, 'cccccccc-0000-0000-0000-0000000000e5', now(), 'OLDTEST2', 'finished', now());
+insert into pp_duel_players(duel_id, user_id, name, result) values ('dddddddd-0000-0000-0000-000000000002', 'cccccccc-0000-0000-0000-0000000000e5', 'E5', 'win'),
+  ('dddddddd-0000-0000-0000-000000000002', 'cccccccc-0000-0000-0000-0000000000a7', 'A7', 'loss');
+select pg_temp.fails($q$insert into pp_duels(kind, subject_code, question_ids, per_q_s, ends_at, max_players) values ('live', '9702', '{1}', 45, now(), 3)$q$, 'max_players', 'M01 the live arena stays one on one');
+select pg_temp.as_user('cccccccc-0000-0000-0000-0000000000e5');
+set role authenticated;
+select pg_temp.fails($q$select app_duel_link_create('9702', null, 5)$q$, '2, 3 or 4', 'M01 a duel has 2 to 4 seats');
+select pg_temp.fails($q$select app_duel_link_create('9702', null, 3, array['cccccccc-0000-0000-0000-0000000000c3'::uuid])$q$, 'only challenge your friends', 'M01 a challenge goes to friends only');
+select pg_temp.fails($q$select app_duel_link_create('9702', null, 2, array['cccccccc-0000-0000-0000-0000000000a7'::uuid, 'cccccccc-0000-0000-0000-0000000000d4'::uuid])$q$, 'at most 1', 'M01 no more invites than seats');
+select pg_temp.ok((app_duel_rematch_info('dddddddd-0000-0000-0000-000000000002')->>'state') = 'none', 'M01 rematch: nothing asked yet');
+reset role;
+select pg_temp.as_user('cccccccc-0000-0000-0000-0000000000a7');
+set role authenticated;
+select pg_temp.ok(jsonb_array_length(app_duel_invites()) = 1 and (app_duel_invites()->0->>'max_players')::int = 3, 'M01 the invited friend sees the challenge on Compete');
+select pg_temp.ok((app_duel_link_join('GRPTEST2')->>'duel_id') = 'dddddddd-0000-0000-0000-000000000001', 'M01 the friend joins a 3-seat duel');
+select pg_temp.ok(jsonb_array_length(app_duel_invites()) = 0, 'M01 a joined challenge leaves the list');
+select pg_temp.ok((app_duel_link_info('GRPTEST2')->>'players')::int = 2 and not (app_duel_link_info('GRPTEST2')->>'full')::boolean, 'M01 two of three seats taken, still open');
+reset role;
+select pg_temp.as_user('cccccccc-0000-0000-0000-0000000000c3');
+set role authenticated;
+select pg_temp.ok(jsonb_array_length(app_duel_invites()) = 0, 'M01 nobody else sees a friend''s challenge');
+select pg_temp.ok(app_duel_rematch_info('dddddddd-0000-0000-0000-000000000002') is null, 'M01 rematch info only for the players');
+select pg_temp.fails($q$select app_duel_rematch('dddddddd-0000-0000-0000-000000000002')$q$, 'not in this duel', 'M01 only players can ask for a rematch');
+reset role;
+insert into pp_duels(id, kind, subject_code, question_ids, per_q_s, created_by, ends_at, link_code, rematch_of, invited)
+values ('dddddddd-0000-0000-0000-000000000003', 'link', '9702', '{1,2,3}', 45, 'cccccccc-0000-0000-0000-0000000000e5', now() + interval '1 day', 'REMTEST2', 'dddddddd-0000-0000-0000-000000000002', '{cccccccc-0000-0000-0000-0000000000a7}');
+insert into pp_duel_players(duel_id, user_id, name) values ('dddddddd-0000-0000-0000-000000000003', 'cccccccc-0000-0000-0000-0000000000e5', 'E5');
+select pg_temp.fails($q$insert into pp_duels(kind, subject_code, question_ids, per_q_s, ends_at, link_code, rematch_of) values ('link', '9702', '{1}', 45, now(), 'REMTEST3', 'dddddddd-0000-0000-0000-000000000002')$q$, 'pp_duels_one_rematch', 'M01 one rematch per duel');
+select pg_temp.as_user('cccccccc-0000-0000-0000-0000000000a7');
+set role authenticated;
+select pg_temp.ok((app_duel_rematch_info('dddddddd-0000-0000-0000-000000000002')->>'state') = 'offered' and (app_duel_rematch_info('dddddddd-0000-0000-0000-000000000002')->>'from') = 'E5', 'M01 the other player sees the rematch ask');
+select pg_temp.ok((app_duel_rematch('dddddddd-0000-0000-0000-000000000002')->>'duel_id') = 'dddddddd-0000-0000-0000-000000000003', 'M01 asking back joins the same rematch');
+select pg_temp.ok((app_duel_rematch_info('dddddddd-0000-0000-0000-000000000002')->>'state') = 'joined', 'M01 after joining it reads joined');
+reset role;
+-- rupee percent voucher (e5 is an admin, so the sandbox order is allowed)
+insert into pp_plans(id, kind, name, credits, price_cents, currency, provider) values ('pk-test', 'pack', 'Rupee test', 50, 99000, 'pkr', 'safepay');
+insert into pp_vouchers(code, kind, amount) values ('PERCENT20TEST', 'percent', 20);
+insert into pp_voucher_redemptions(voucher_id, user_id, status, percent, hold_expires_at)
+select id, 'cccccccc-0000-0000-0000-0000000000e5', 'held', 20, now() + interval '1 day' from pp_vouchers where code = 'PERCENT20TEST';
+select pg_temp.ok((srv_safepay_quote('cccccccc-0000-0000-0000-0000000000e5', 'pk-test')->>'amount_paisa')::int = 79200, 'M01 20% comes off a Rs 990 pack: Rs 792');
+select pg_temp.ok((srv_safepay_quote('cccccccc-0000-0000-0000-0000000000a7', 'pk-test')->>'amount_paisa')::int = 99000, 'M01 no voucher, full price');
+select pg_temp.fails($q$select srv_safepay_order('trk_m01_aaaa', 'cccccccc-0000-0000-0000-0000000000e5', 'pk-test', 99000)$q$, 'price_changed', 'M01 Safepay order refuses a price that differs from the quote');
+select pg_temp.ok((srv_safepay_order('trk_m01_bbbb', 'cccccccc-0000-0000-0000-0000000000e5', 'pk-test', 79200)->>'amount_paisa')::int = 79200, 'M01 Safepay order at the discounted price');
+select pg_temp.ok((select status from pp_voucher_redemptions r join pp_vouchers v on v.id = r.voucher_id where v.code = 'PERCENT20TEST') = 'held', 'M01 voucher stays held until Safepay confirms');
+select pg_temp.ok((srv_safepay_paid('trk_m01_bbbb', 792)->>'ok')::boolean, 'M01 a paid rupee order at the discounted price settles');
+select pg_temp.ok((select status from pp_voucher_redemptions r join pp_vouchers v on v.id = r.voucher_id where v.code = 'PERCENT20TEST') = 'used', 'M01 the voucher is used once Safepay confirms');
+select pg_temp.fails($q$set role authenticated; select srv_safepay_quote('cccccccc-0000-0000-0000-0000000000e5', 'pk-test')$q$, 'permission denied', 'M01 students can''t call the quote');
+reset role;
+-- ---------- L01: system status ----------
+select pg_temp.ok(srv_status_save('[{"service": "database", "level": "ok", "ms": 40}, {"service": "email", "level": "not_set"}]'), 'L01 a round of checks is saved');
+select pg_temp.ok(not srv_status_save('[{"service": "database", "level": "ok", "ms": 40}]'), 'L01 a second scheduled round within 8 minutes is ignored');
+select pg_temp.ok(srv_status_save('[{"service": "ai", "level": "down", "detail": "answered 500"}]', true), 'L01 an admin live check always saves');
+select pg_temp.ok((select count(*) from pp_status_issues where service = 'ai' and ended_at is null) = 1, 'L01 a down part opens an issue');
+select pg_temp.ok(srv_status_save('[{"service": "ai", "level": "ok", "ms": 300}]', true), 'L01 a working check saves');
+select pg_temp.ok((select count(*) from pp_status_issues where service = 'ai' and ended_at is null) = 0, 'L01 working again closes the issue');
+select srv_status_save('[{"service": "Bad Name!", "level": "ok"}]', true);
+select pg_temp.ok(not exists (select 1 from pp_status_checks where service = 'Bad Name!'), 'L01 bad service names are skipped');
+select pg_temp.as_user('cccccccc-0000-0000-0000-0000000000e5');
+set role authenticated;
+select pg_temp.ok((admin_status()->'services'->'database'->>'level') = 'ok' and (admin_status()->'services'->'email'->>'level') = 'not_set', 'L01 the admin map shows each part');
+select pg_temp.fails($q$select srv_status_save('[]')$q$, 'permission denied', 'L01 students and admins can''t write checks directly');
+reset role;
+select pg_temp.as_user('cccccccc-0000-0000-0000-0000000000a7');
+set role authenticated;
+select pg_temp.fails($q$select admin_status()$q$, '', 'L01 only admins see the status map');
+reset role;
 -- release 8 security: a deletion request goes with the account
 insert into auth.users(id, email) values ('cccccccc-0000-0000-0000-0000000000b8', 'b8@h1.invalid');
 insert into pp_deletion_requests(user_id, email) values ('cccccccc-0000-0000-0000-0000000000b8', 'b8@h1.invalid');

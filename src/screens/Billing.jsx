@@ -63,7 +63,7 @@ export function VoucherBox({ onRedeemed }) {
       if (!r?.ok) setMsg({ bad: true, text: VOUCHER_REASON[r?.reason] || "That code doesn't work." });
       else if (r.kind === 'credits') { setMsg({ text: `${r.amount} credits added. You now have ${r.credits}.` }); setCode(''); onRedeemed?.(r); }
       else {
-        setMsg({ text: `${r.amount}% off is saved on your account until ${dateText(r.until)}. It comes off when you buy a plan by card.` });
+        setMsg({ text: `${r.amount}% off is saved on your account until ${dateText(r.until)}. It comes off when you buy a plan or pack, by card or through Safepay.` });
         setCode(''); onRedeemed?.(r);
       }
     } catch (err) { setMsg({ bad: true, text: err.message }); }

@@ -28,7 +28,11 @@ export const duelAnswer = (duelId, idx, choice) => rpc('app_duel_answer', { p_du
 export const duelLeave = (duelId) => rpc('app_duel_leave', { p_duel: duelId });
 export const duelReact = (duelId, code) => rpc('app_duel_react', { p_duel: duelId, p_code: code });
 export const myDuels = (limit = 20) => rpc('app_my_duels', { p_limit: limit });
-export const duelLinkCreate = (subject, topicId = null) => rpc('app_duel_link_create', { p_subject: subject, p_topic: topicId });
+export const duelLinkCreate = (subject, topicId = null, max = 2, invite = null) =>
+  rpc('app_duel_link_create', { p_subject: subject, p_topic: topicId, p_max: max, p_invite: invite && invite.length ? invite : null });
+export const duelInvites = async () => (await rpc('app_duel_invites')) || [];
+export const duelRematch = (duelId) => rpc('app_duel_rematch', { p_duel: duelId });
+export const duelRematchInfo = (duelId) => rpc('app_duel_rematch_info', { p_duel: duelId });
 // Subjects a friend and I both study (friends only), for "Challenge" on their profile.
 export const duelSharedSubjects = async (user) => (await rpc('app_duel_shared_subjects', { p_user: user })) || [];
 export const duelLinkInfo = (code) => rpc('app_duel_link_info', { p_code: code });

@@ -6,7 +6,7 @@ import { Btn, ErrorBox, Nib, Sheet, Spinner } from '../ui.jsx';
 import { SUBJECTS, prefetchImages, resetTime, subjectMeta } from '../api.js';
 import { arenaEnter, arenaFind, arenaLeave, arenaPing, arenaPlayBot, arenaPoll, clockOffset, duelAnswer, duelLeave, duelLink, duelLinkCreate,
   duelReact, duelState, listen, REACTIONS, reactionText } from '../api/arena.js';
-import { BotTag, DuelQuestion, PlayerCard, ProgressPip, TimerBar, errText, useCountdown, useInterval } from './arena-ui.jsx';
+import { BotTag, DuelQuestion, PlayerCard, ProgressPip, RematchBox, TimerBar, errText, useCountdown, useInterval } from './arena-ui.jsx';
 
 export function Arena({ subject: startSubject, uid, onExit }) {
   const [info, setInfo] = useState(null);
@@ -253,7 +253,7 @@ function Match({ duelId, realtime, onDone }) {
 
   if (error) return <div class="screen"><ErrorBox error={new Error(errText(error))} /><Btn class="block" onClick={() => onDone(false)}>Back to lobby</Btn></div>;
   if (!st) return <Spinner label="Getting the match ready…" />;
-  if (!active) return <MatchResult st={st} onAgain={() => onDone(true)} onLobby={() => onDone(false)} />;
+  if (!active) return <MatchResult st={st} onAgain={() => onDone(true)} onLobby={() => onDone(false)} onRematch={(id) => { location.hash = `#/duelplay/${id}`; }} />;
 
   const n = st.n;
   return (
@@ -312,13 +312,20 @@ function Reactions({ onReact }) {
   return <div class="reacts" aria-label="Send a reaction">{REACTIONS.map((r) => <button class="chip" onClick={() => onReact(r.code)}>{r.text}</button>)}</div>;
 }
 
-export function MatchResult({ st, onAgain, onLobby, againLabel = 'Play again' }) {
+export function MatchResult({ st, onAgain, onLobby, againLabel = 'Play again', onRematch = null }) {
   const me = st.players.find((p) => p.me) || {};
-  const opp = st.players.find((p) => !p.me) || null;
+  const group = st.players.length > 2;
+  const opp = group ? null : st.players.find((p) => !p.me) || null;
   const score = `${me.score ?? 0}–${opp?.score ?? 0}`;
+  // Group duels: rank by score (ties share a place).
+  const ranked = [...st.players].sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+  const place = 1 + ranked.filter((p) => (p.score ?? 0) > (me.score ?? 0)).length;
+  const nth = (n) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
   const title = st.status === 'expired' ? 'No one took this duel'
+    : group ? (me.result === 'win' ? `You won with ${me.score ?? 0}` : me.result === 'draw' ? `You tied for 1st with ${me.score ?? 0}` : `You came ${nth(place)} of ${st.players.length}`)
     : me.result === 'win' ? `You won ${score}` : me.result === 'draw' ? `Draw ${score}` : opp ? `${opp.name} won ${score}` : 'Finished';
   const mood = me.result === 'win' ? 'celebrate' : me.result === 'draw' ? 'happy' : 'keepgoing';
+  const real = st.counts && st.status === 'finished' && !st.players.some((p) => p.is_bot);
   return (
     <div class="screen arena result">
       <Nib mood={mood} size={110} class="center" />
@@ -326,16 +333,24 @@ export function MatchResult({ st, onAgain, onLobby, againLabel = 'Play again' })
       {opp?.left && <p class="center muted">{opp.name} left the match.</p>}
       {me.left && <p class="center muted">You left the match, so it counts as a loss.</p>}
       {opp && <div class="vs"><PlayerCard p={me} subject={st.subject_code} /><span class="vs-mid">vs</span><PlayerCard p={opp} subject={st.subject_code} side="right" /></div>}
-      {Array.isArray(st.review) && opp && (
+      {group && (
+        <ol class="group-rank">
+          {ranked.map((p) => <li class={p.me ? 'me' : ''}><span>{p.me ? 'You' : p.name}</span><b>{p.score ?? 0}</b></li>)}
+        </ol>
+      )}
+      {Array.isArray(st.review) && (opp || group) && (
         <>
-          <p class="small muted center">You</p>
-          <div class="strip">{st.review.map((r) => { const x = r.players?.[String(me.player_id)] || {}; return <span class={x.correct ? 'y' : 'n'} title={x.ms != null ? `${Math.round(x.ms / 1000)} s` : ''}>{x.correct ? '✓' : '–'}</span>; })}</div>
-          <p class="small muted center">{opp.name}</p>
-          <div class="strip">{st.review.map((r) => { const x = r.players?.[String(opp.player_id)] || {}; return <span class={x.correct ? 'y' : 'n'}>{x.correct ? '✓' : '–'}</span>; })}</div>
+          {(group ? ranked : [me, opp]).map((p) => (
+            <>
+              <p class="small muted center">{p.me ? 'You' : p.name}</p>
+              <div class="strip">{st.review.map((r) => { const x = r.players?.[String(p.player_id)] || {}; return <span class={x.correct ? 'y' : 'n'} title={p.me && x.ms != null ? `${Math.round(x.ms / 1000)} s` : ''}>{x.correct ? '✓' : '–'}</span>; })}</div>
+            </>
+          ))}
         </>
       )}
       {!st.counts && <p class="center small muted">Practice match · not counted on boards or rankings.</p>}
       {me.credited > 0 && <div class="card reward center">You earned {me.credited} free credit{me.credited === 1 ? '' : 's'} for the win.</div>}
+      {real && onRematch && <RematchBox duelId={st.id} onOpen={onRematch} />}
       <div class="footer col">
         {onAgain && <Btn class="block" onClick={onAgain}>{againLabel}</Btn>}
         {onLobby && <Btn kind="secondary" class="block" onClick={onLobby}>Back to lobby</Btn>}
