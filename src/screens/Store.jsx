@@ -105,9 +105,9 @@ export function Store({ me, refreshMe }) {
       {!plans ? <Spinner label="Loading plans…" /> : (
         <>
           {canSafepay && canStripe && (
-            <div class="segmented pay-switch" role="tablist" aria-label="How you pay">
-              <button role="tab" aria-selected={provider === 'stripe'} class={provider === 'stripe' ? 'on' : ''} onClick={() => setPicked('stripe')}>Card, in dollars</button>
-              <button role="tab" aria-selected={provider === 'safepay'} class={provider === 'safepay' ? 'on' : ''} onClick={() => setPicked('safepay')}>Safepay, in rupees</button>
+            <div class="segmented pay-switch" role="radiogroup" aria-label="How you pay">
+              <button role="radio" aria-checked={provider === 'stripe'} class={provider === 'stripe' ? 'on' : ''} onClick={() => setPicked('stripe')}>Card, in dollars</button>
+              <button role="radio" aria-checked={provider === 'safepay'} class={provider === 'safepay' ? 'on' : ''} onClick={() => setPicked('safepay')}>Safepay, in rupees</button>
             </div>
           )}
           {subs.length > 0 && <h3 class="section-title">Monthly plan</h3>}

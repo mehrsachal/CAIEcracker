@@ -212,6 +212,11 @@ begin
   if not found then raise exception 'no_plan'; end if;
   q := srv_safepay_quote(p_user, pl.id);
   if p_amount is not null and p_amount <> (q->>'amount_paisa')::int then raise exception 'price_changed'; end if;
+  -- The voucher is taken by this order now, so it can't take money off a second order or a card checkout too (N01).
+  if nullif(q->>'voucher_redemption', '') is not null
+     and not srv_discount_take((q->>'voucher_redemption')::bigint, p_user, 'safepay:' || p_tracker) then
+    raise exception 'price_changed';
+  end if;
   insert into pp_safepay_orders(tracker, user_id, plan_id, amount_paisa, currency, credits, env, list_paisa, voucher_redemption)
   values (p_tracker, p_user, pl.id, (q->>'amount_paisa')::int, 'pkr', pl.credits, case when v_env = 'production' then 'production' else 'sandbox' end,
           pl.price_pkr, nullif(q->>'voucher_redemption', '')::bigint);

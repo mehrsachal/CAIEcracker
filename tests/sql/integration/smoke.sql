@@ -346,6 +346,7 @@ select pg_temp.ok((srv_safepay_quote('cccccccc-0000-0000-0000-0000000000e5', 'pk
 select pg_temp.ok((srv_safepay_quote('cccccccc-0000-0000-0000-0000000000a7', 'pk-test')->>'amount_paisa')::int = 99000, 'M01 no voucher, full price');
 select pg_temp.fails($q$select srv_safepay_order('trk_m01_aaaa', 'cccccccc-0000-0000-0000-0000000000e5', 'pk-test', 99000)$q$, 'price_changed', 'M01 Safepay order refuses a price that differs from the quote');
 select pg_temp.ok((srv_safepay_order('trk_m01_bbbb', 'cccccccc-0000-0000-0000-0000000000e5', 'pk-test', 79200)->>'amount_paisa')::int = 79200, 'M01 Safepay order at the discounted price');
+select pg_temp.fails($q$select srv_safepay_order('trk_v01_cccc', 'cccccccc-0000-0000-0000-0000000000e5', 'pk-test', 79200)$q$, 'price_changed', 'V01 a second rupee order can''t use the same held voucher');
 select pg_temp.ok((select status from pp_voucher_redemptions r join pp_vouchers v on v.id = r.voucher_id where v.code = 'PERCENT20TEST') = 'held', 'M01 voucher stays held until Safepay confirms');
 select pg_temp.ok((srv_safepay_paid('trk_m01_bbbb', 792)->>'ok')::boolean, 'M01 a paid rupee order at the discounted price settles');
 select pg_temp.ok((select status from pp_voucher_redemptions r join pp_vouchers v on v.id = r.voucher_id where v.code = 'PERCENT20TEST') = 'used', 'M01 the voucher is used once Safepay confirms');
