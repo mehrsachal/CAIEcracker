@@ -97,7 +97,7 @@ function Compete({ top, go }) {
         <div class="seg">{[['league', 'My group'], ['friends', 'Friends'], ['school', 'School']].map(([id, l]) => <button class={scope === id ? 'on' : ''} onClick={() => setScope(id)}>{l}</button>)}</div>
         <select class="s-input" aria-label="Subject" value={subject || ''} onChange={(e) => setSubject(e.target.value || null)} style={{ marginBottom: '8px' }}>
           <option value="">All subjects</option>
-          {SUBJECTS.map((s) => <option value={s.code}>{s.name}{s.level === 'O' ? ' (O Level)' : ''}</option>)}
+          {SUBJECTS.map((s) => <option value={s.code}>{s.name}{s.level === 'O' && !/Level/.test(s.name) ? ' (O Level)' : ''}</option>)}
         </select>
         {err && <ErrorBox error={err} onRetry={load} />}
         {!board && !err && <Skeleton rows={5} />}

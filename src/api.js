@@ -73,7 +73,14 @@ export function resetTime(at) {
 }
 /** True for the daily question limit, whichever server function refused. */
 export function isDailyLimit(e) { return e?.hint === 'scan_daily_limit' || /the most for your plan|used today's questions/i.test(String(e?.message || '')); }
-export function limitText(msg) { return String(msg).replace(/at midnight UTC/g, `at ${resetTime()} your time`); }
+// Under-16s never hear about paid plans (tester U7); main.jsx sets this once the profile is known.
+let minorNow = true;
+export function setMinorNow(v) { minorNow = v !== false; }
+export const isMinorNow = () => minorNow;
+export function limitText(msg) {
+  const t = String(msg).replace(/at midnight UTC/g, `at ${resetTime()} your time`);
+  return minorNow ? t.replace(/,? and paid plans include more each day/g, '') : t;
+}
 export async function scanQuota() { return check(await sb.rpc('app_scan_quota')); }
 
 export function localDate(d = new Date()) {

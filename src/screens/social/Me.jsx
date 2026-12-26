@@ -9,7 +9,8 @@ import { Avatar, Flag, Grid35, PersonMenu, Skeleton, minutesLabel } from './comm
 import { BadgeIcon } from '../../icons-more.jsx';
 import { lazyShare } from './shareLoader.js';
 
-export function ProfileCard({ p, onShare, actions }) {
+// headOnly: in your own Me tab the week, grid and badges come from the study cards below, so they show once (tester U5).
+export function ProfileCard({ p, onShare, actions, headOnly = false }) {
   return (
     <div>
       <div class="profile-head" style={{ textAlign: 'center', padding: '8px 0 16px' }}>
@@ -27,6 +28,7 @@ export function ProfileCard({ p, onShare, actions }) {
         {onShare && <Btn kind="secondary" onClick={onShare}>Share profile</Btn>}
         {actions}
       </div>
+      {!headOnly && <>
       <div class="s-card stats">
         <div class="stat"><b>{p.week?.study_minutes != null ? minutesLabel(p.week.study_minutes) : '–'}</b><small>studied this week</small></div>
         <div class="stat"><b>{p.streak || 0}-day</b><small>streak</small></div>
@@ -47,6 +49,7 @@ export function ProfileCard({ p, onShare, actions }) {
           {p.badges.map((b) => <div class="center" title={b.description}><div aria-hidden="true"><BadgeIcon badge={b} size={32} /></div><small>{b.name}</small></div>)}
         </div> : <p class="muted small">No badges yet.</p>}
       </div>
+      </>}
     </div>
   );
 }
@@ -69,7 +72,7 @@ export function MeSocial({ go, extra = null }) {
       {err && <ErrorBox error={err} onRetry={load} />}
       {!p && !err && <Skeleton rows={4} />}
       {p && p.needsUsername && <div class="s-card"><p>Pick a username so friends can find you and you can share your profile.</p><Btn onClick={() => go && go('settings')}>Pick a username</Btn></div>}
-      {p && !p.needsUsername && <ProfileCard p={p} onShare={share} />}
+      {p && !p.needsUsername && <ProfileCard p={p} onShare={share} headOnly />}
       {extra}
     </div>
   );

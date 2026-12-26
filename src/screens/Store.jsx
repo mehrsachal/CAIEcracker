@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { claimInvite, inPakistan, inviteLink, loadCreditHistory, loadEarnRules, loadMyInvite, loadPlans, money, openPortal, safepayCheckout, sb, startCheckout } from '../api.js';
+import { claimInvite, inPakistan, isMinorNow, inviteLink, loadCreditHistory, loadEarnRules, loadMyInvite, loadPlans, money, openPortal, safepayCheckout, sb, startCheckout } from '../api.js';
 import { Btn, ErrorBox, Nib, Spinner } from '../ui.jsx';
 import { Icon } from '../icons-more.jsx';
 import { rupeeHint } from '../api/schools.js';
@@ -224,7 +224,8 @@ function EarnCredits() {
     <section class="card earn">
       <ul class="earn-list">{rows.map(([icon, what, how]) => <li><span class="earn-icon"><Icon name={icon} size={20} /></span><div><b>{what}</b><small class="muted">{how}</small></div></li>)}</ul>
       <p class="muted tiny">You can earn up to {r.monthly_cap} free credits a month. This month: {r.earned_this_month}.</p>
-      <a class="btn btn-secondary block" href="#/earn">Share a post and earn credits</a>
+      {/* Under-16s get the private invite card there, so the link says that (tester U7). */}
+      <a class="btn btn-secondary block" href="#/earn">{isMinorNow() ? 'Invite friends privately' : 'Share a post and earn credits'}</a>
       {link && (
         <div class="invite-box">
           <p class="small"><b>Your invite link</b>{inv.joined ? ` · ${inv.joined} joined, ${inv.rewarded} counted` : ''}</p>

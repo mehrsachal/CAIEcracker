@@ -525,7 +525,7 @@ ok(root.textContent.includes('Most free credits per user a month') && root.textC
   // Me: header, week, grid, badges
   render(null, root); await tick();
   render(h(MeSocial, { go() {} }), root); await tick(60);
-  ok(root.textContent.includes('@sara_k') && root.textContent.includes('Lahore Grammar School') && root.textContent.includes('Week warrior') && $('.grid35'), 'Me shows header, school, badge and grid');
+  ok(root.textContent.includes('@sara_k') && root.textContent.includes('Lahore Grammar School') && !$('.grid35') && !root.textContent.includes('Week warrior'), 'Me shows the profile head once; week, grid and badges come from the study cards (tester U5)');
   ok(!/\bXP\b/.test(root.textContent), 'no XP on Me');
   // Someone else: private and visible
   render(null, root); await tick();

@@ -19,13 +19,13 @@ export function keepReferral(code) {
   const c = String(code || '').trim().toUpperCase();
   try { if (c) localStorage.setItem('cc.invite', c); else localStorage.removeItem('cc.invite'); } catch (_) { /* private mode */ }
 }
-function Referral({ code, setCode }) {
+function Referral({ code, setCode, onResult }) {
   const [open, setOpen] = useState(!!code);
   const [info, setInfo] = useState(null);
   useEffect(() => {
     const c = code.trim().toUpperCase();
     if (c.length < 4) { setInfo(null); return undefined; }
-    const t = setTimeout(() => { sb.rpc('app_invite_preview', { p_code: c }).then(({ data }) => setInfo(data || null)).catch(() => setInfo(null)); }, 500);
+    const t = setTimeout(() => { sb.rpc('app_invite_preview', { p_code: c }).then(({ data }) => { setInfo(data || null); onResult?.(data || null); }).catch(() => setInfo(null)); }, 500);
     return () => clearTimeout(t);
   }, [code]);
   if (!open) return <button type="button" class="link-btn small" onClick={() => setOpen(true)}>Have a referral code?</button>;
@@ -55,6 +55,9 @@ export function Auth() {
   const [password, setPassword] = useState(first.password || '');
   const [name, setName] = useState('');
   const [ref, setRef] = useState(savedInvite);
+  // A saved code that turns out wrong is dropped, so later visits don't say a friend invited them (tester U3).
+  const [inviteOk, setInviteOk] = useState(true);
+  const onRef = (r) => { if (r && !r.ok && r.reason === 'bad_code') { setInviteOk(false); keepReferral(''); } else if (r?.ok) setInviteOk(true); };
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const [err, setErr] = useState(null);
@@ -143,8 +146,8 @@ export function Auth() {
       </div>
       <form class="card auth-card" onSubmit={submit}>
         <h2>{titles[mode]}</h2>
-        {invite && mode === 'signup' && <p class="small muted">A friend invited you. The invite counts once you confirm your email and answer a few questions.</p>}
-        {mode === 'signup' && <Referral code={ref} setCode={setRef} />}
+        {invite && inviteOk && mode === 'signup' && <p class="small muted">A friend invited you. The invite counts once you confirm your email and answer a few questions.</p>}
+        {mode === 'signup' && <Referral code={ref} setCode={setRef} onResult={onRef} />}
         {google && (mode === 'signin' || mode === 'signup') && (
           <>
             <Btn type="button" class="block google-btn" disabled={busy} onClick={withGoogle}>Continue with Google</Btn>

@@ -253,6 +253,8 @@ admin.setSigninSetting = async (k, v) => { signinCalls.push([k, v]); globalThis.
 export const examinerBatch = async () => ({ done: true, calls: 0, cost_usd: 0 });
 export const resetTime = () => '5:00 AM';
 export const limitText = (m) => m;
+export const setMinorNow = () => {};
+export const isMinorNow = () => false;
 export function isDailyLimit(e) { return e?.hint === 'scan_daily_limit' || /the most for your plan|used today's questions/i.test(String(e?.message || '')); }
 export const scanQuota = async () => ({ limit: 100, used: 0, resets_at: null });
 export const clearStudentData = () => {};

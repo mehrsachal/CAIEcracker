@@ -5,7 +5,7 @@ import { closeUpgrade, showUpgrade } from './marketing/pitch.js';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import './styles.css';
 import './shell.css';
-import { SUPABASE_URL, applyMySubjects, isDailyLimit, claimInvite, friendByInvite, deviceTimeZone, loadSubjects, setSubjects, loadMe, loadPaper, loadQuestions, loadReadyCounts, loadStats, loadTopics, saveProfile, sb, withTimeout, resetDevice } from './api.js';
+import { SUPABASE_URL, applyMySubjects, isDailyLimit, setMinorNow, claimInvite, friendByInvite, deviceTimeZone, loadSubjects, setSubjects, loadMe, loadPaper, loadQuestions, loadReadyCounts, loadStats, loadTopics, saveProfile, sb, withTimeout, resetDevice } from './api.js';
 import { ErrorBox, setHelpLink } from './kit.jsx';
 import { clearResume, loadResume } from './resume.js';
 import { lazyScreen, SkeletonFor, whenIdle } from './shell/lazy.jsx';
@@ -159,6 +159,7 @@ function Signed({ user }) {
   const [error, setError] = useState(null);
   // Students who joined before usernames and age ranges were asked at set-up answer them once (ledger 63).
   const [basics, setBasics] = useState(null);
+  useEffect(() => { setMinorNow(profile ? profile.under16 !== false : true); }, [profile?.under16]); // eslint-disable-line react-hooks/exhaustive-deps
   const [play, setPlay] = useState(null); // {cfg, questions}
   const [loadingPlay, setLoadingPlay] = useState(false);
   const [result, setResult] = useState(null);

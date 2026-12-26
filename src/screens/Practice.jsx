@@ -227,7 +227,9 @@ export function Practice({ subject, setSubject, onAddSubject, topics, ready, sta
   const [server, serverError, retry] = usePracticeData(subject, { profile });
   useEffect(() => { track('practice_view', { subject }); }, []);
   const local = useMemo(() => practiceFromStats(topics, stats, subject), [topics, stats, subject]);
-  const data = server ? { ...local, ...server, units: server.units?.length ? server.units : local.units } : local;
+  // Until the server's numbers arrive, the quick guess shows only the units, so the summary doesn't change in front of the student (tester U6).
+  const data = server ? { ...local, ...server, units: server.units?.length ? server.units : local.units }
+    : PRACTICE_DATA && !serverError ? { ...local, coverage: null, mistakes: 0 } : local;
   const s = subjectMeta(subject);
   const drillsOn = !!(DRILLS && DRILLS.has && DRILLS.has(subject));
   const v = view === 'papers' && !paperAccess ? 'topics' : view === 'drills' && !drillsOn ? 'topics' : view;

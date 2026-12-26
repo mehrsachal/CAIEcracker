@@ -52,7 +52,7 @@ export function UpgradeSheet({ o }) {
   };
   if (p.minor) {
     return (
-      <Sheet open onClose={close} title="Not on the free plan">
+      <Sheet open onClose={close} title={o.feature === 'daily_limit' ? "Today's questions are used" : 'Not on the free plan'}>
         <p>{SHORT[o.feature] || 'This isn\'t on the free plan.'}</p>
         <Btn kind="secondary" class="block" onClick={close}>OK</Btn>
       </Sheet>

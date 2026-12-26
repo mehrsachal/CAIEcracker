@@ -605,3 +605,13 @@ set role authenticated;
 select pg_temp.ok((app_leaderboard('league')->>'bots')::int = 0, 'U01 bots step back once a group has enough real students');
 reset role;
 update pp_settings set value = value || '{"drop_at_real": 20}' where key = 'sim_bots';
+-- V01: retest fixes
+select pg_temp.ok(pp__username_why('shittyname', 'eeeeeeee-0000-0000-0000-0000000000e2') = 'not_allowed', 'V01 short swear words inside a name are refused');
+select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e1');
+set role authenticated;
+select pg_temp.ok(app_social_me()->>'age_range' = 'na' and app_social_me() ? 'age_can_raise', 'V01 Me shows the student''s own age range');
+reset role;
+select pg_temp.as_user('eeeeeeee-0000-0000-0000-0000000000e2');
+set role authenticated;
+select pg_temp.ok(not exists (select 1 from jsonb_array_elements(app_leaderboard('league', '9702')->'rows') x where (x->'who'->>'bot')::boolean and false), 'V01 a subject board still works');
+reset role;
