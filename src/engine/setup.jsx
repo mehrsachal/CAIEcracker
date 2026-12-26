@@ -16,7 +16,8 @@ export const COUNTRIES = [['PK', 'Pakistan', 'Asia/Karachi'], ['AE', 'United Ara
   ['EG', 'Egypt', 'Africa/Cairo'], ['MY', 'Malaysia', 'Asia/Kuala_Lumpur'], ['LK', 'Sri Lanka', 'Asia/Colombo'], ['BD', 'Bangladesh', 'Asia/Dhaka'],
   ['IN', 'India', 'Asia/Kolkata'], ['GB', 'United Kingdom', 'Europe/London'], ['NG', 'Nigeria', 'Africa/Lagos'], ['KE', 'Kenya', 'Africa/Nairobi']];
 export const suggestCountry = (tz = deviceTimeZone()) => (COUNTRIES.find((c) => c[2] === tz) || [null])[0];
-export const isUnder16 = (year) => year == null || ![12, 13].includes(year);
+// Same rule as pp_profiles.under16: only Years 12 and 13 are 16+; unknown, Other and O Level are under 16.
+export const isUnder16 = (year, level = null) => year == null || ![12, 13].includes(year) || level === 'O' || level === 'both';
 
 export function Setup({ profile, onDone, saving = false }) {
   const [step, setStep] = useState(0);
@@ -37,7 +38,7 @@ export function Setup({ profile, onDone, saving = false }) {
   useEffect(() => {
     if (step === 2 && subjects.length && !prefetch.current) prefetch.current = loadFirstQuiz(subjects[0]).catch(() => []);
   }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
-  const minor = isUnder16(year);
+  const minor = isUnder16(year, level);
   const flagNow = flag || { country: suggestCountry(), hidden: minor };
   const canNext = [!!level && year !== null, subjects.length > 0 && (!!exam || examUnsure), true][step];
 

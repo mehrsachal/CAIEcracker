@@ -173,17 +173,12 @@ insert into public.pp_settings(key, value, is_public) values
 on conflict (key) do nothing;
 
 -- ---------- internal helpers ----------
--- Under 16 / Years 9 to 11 (feature study decision 2). Read through to_jsonb so it works whether or not the
--- engine helper's school_year column (smallint, 8 to 13) exists yet. Unknown counts as under 16. Year 11 counts
--- as under 16 here (stricter than the engine's under16 column, which stops at Year 10). O Level students too.
+-- Under 16 (feature study decision 2): one rule for the whole app, kept in the engine's generated column
+-- pp_profiles.under16 (migration A01): Years 9 to 11, Other, unknown and O Level count as under 16; only
+-- Years 12 and 13 count as 16 or over. No profile row counts as under 16.
 create or replace function public.pp__is_minor(p_uid uuid) returns boolean
 language sql stable security definer set search_path = public as $$
-  select coalesce((
-    select case
-      when coalesce(j->>'level', '') = 'O' then true
-      when coalesce(j->>'school_year', '') ~ '^\s*[0-9]{1,2}\s*$' then (j->>'school_year')::int <= 11
-      else true end
-    from (select to_jsonb(p) as j from pp_profiles p where p.user_id = p_uid) x), true)
+  select coalesce((select p.under16 from pp_profiles p where p.user_id = p_uid), true)
 $$;
 
 -- Who can see a profile: 'public' (16+ only), 'school' (friends and own school), 'friends'.
@@ -362,7 +357,10 @@ create or replace function public.pp__social_after_session() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare vn int; vm numeric; vx numeric; tx numeric;
 begin
-  if old.finished_at is not null or new.finished_at is null then return new; end if;
+  -- pp_sessions.finished_at is never null (it defaults to now() on insert and the saver sets it again in the
+  -- same transaction), so "the session was just saved" is the moment its totals arrive: marks_max goes from 0.
+  -- A late AI mark (app_attach_ai_check) changes marks_awarded only, so it never posts twice.
+  if new.finished_at is null or coalesce(old.marks_max, 0) <> 0 or coalesce(new.marks_max, 0) = 0 then return new; end if;
   select count(*) filter (where not skipped and marking_method in ('auto','ai')),
          coalesce(sum(marks_awarded) filter (where not skipped and marking_method in ('auto','ai')), 0),
          coalesce(sum(marks_max) filter (where not skipped and marking_method in ('auto','ai')), 0),
@@ -381,7 +379,7 @@ begin
 exception when others then return new;
 end $$;
 drop trigger if exists pp_social_after_session on public.pp_sessions;
-create trigger pp_social_after_session after update of finished_at on public.pp_sessions
+create trigger pp_social_after_session after update of marks_max, finished_at on public.pp_sessions
   for each row execute function public.pp__social_after_session();
 
 create or replace function public.pp__social_after_streak() returns trigger

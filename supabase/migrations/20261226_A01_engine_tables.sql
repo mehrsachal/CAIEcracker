@@ -40,10 +40,12 @@ do $$ begin
   alter table public.pp_profiles add constraint pp_profiles_targets_chk check (public.pp__valid_targets(target_grades));
 exception when duplicate_object then null; end $$;
 
--- Under 16, derived conservatively: only Years 12 and 13 count as 16 or over. Years 9 to 11, Other and
--- not answered yet all get the stricter defaults (spec 08; matches the social helper's pp__is_minor reading).
+-- Under 16, derived conservatively (one rule for the whole app; social's pp__is_minor reads this column):
+-- only Years 12 and 13 count as 16 or over. Years 9 to 11, Other, not answered yet and O Level students
+-- (level 'O' or 'both') all get the stricter defaults (feature study decision 2, spec 08).
 alter table public.pp_profiles
-  add column if not exists under16 boolean generated always as (school_year is null or school_year not in (12, 13)) stored;
+  add column if not exists under16 boolean generated always as
+    (school_year is null or school_year not in (12, 13) or coalesce(level, '') in ('O', 'both')) stored;
 
 grant update (daily_goal_min, exam_series, exam_year, school_year, target_grades, nudges_off) on public.pp_profiles to authenticated;
 

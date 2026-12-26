@@ -16,7 +16,10 @@ from (values ('aaaaaaaa-0000-0000-0000-00000000000a'::uuid, 'zz-a@test.invalid')
              ('aaaaaaaa-0000-0000-0000-00000000000c'::uuid, 'zz-c@test.invalid'), ('aaaaaaaa-0000-0000-0000-00000000000d'::uuid, 'zz-d@test.invalid'),
              ('aaaaaaaa-0000-0000-0000-00000000000e'::uuid, 'zz-e@test.invalid')) x(id, email);
 select pp__setup_user(id, split_part(email, '@', 1)) from auth.users where email like 'zz-_@test.invalid';
-update pp_profiles set is_bot = true where user_id = 'aaaaaaaa-0000-0000-0000-00000000000d';
+-- d becomes a practice bot the way the arena creates them (C01): a profile row with no sign-in account.
+delete from pp_profiles where user_id = 'aaaaaaaa-0000-0000-0000-00000000000d';
+delete from auth.users where id = 'aaaaaaaa-0000-0000-0000-00000000000d';
+insert into pp_profiles(user_id, display_name, is_bot) values ('aaaaaaaa-0000-0000-0000-00000000000d', 'zz-d', true);
 
 -- no school_year column yet: everyone counts as under 16
 select pg_temp.zz_ok('unknown age is minor', pp__is_minor('aaaaaaaa-0000-0000-0000-00000000000a'));
@@ -207,7 +210,7 @@ insert into pp_sessions(id, user_id, mode, subject_code, paper_code, local_date)
 insert into pp_attempts(user_id, session_id, past_question_id, subject_code, marks_awarded, marks_max, correct, time_ms, marking_method, skipped)
 values ('aaaaaaaa-0000-0000-0000-00000000000c', 'bbbbbbbb-0000-0000-0000-000000000001', 1, '9702', 3, 4, false, 1000, 'auto', false),
        ('aaaaaaaa-0000-0000-0000-00000000000c', 'bbbbbbbb-0000-0000-0000-000000000001', 2, '9702', 2, 2, true, 1000, 'self', false);
-update pp_sessions set finished_at = now() where id = 'bbbbbbbb-0000-0000-0000-000000000001';
+update pp_sessions set marks_awarded = 5, marks_max = 6, finished_at = now() where id = 'bbbbbbbb-0000-0000-0000-000000000001';
 select pg_temp.zz_ok('paper feed: no score when part self-marked', (select data ? 'paper' and not data ? 'marks' from pp_feed
   where user_id = 'aaaaaaaa-0000-0000-0000-00000000000c' and kind = 'paper_done' order by id desc limit 1));
 
