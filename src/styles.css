@@ -667,3 +667,4 @@ details.earlier .earlier-sheet { margin-top: 8px; opacity: .92; }
 .mk-steps li { margin: 4px 0; }
 .btn-sm { min-height: 40px; padding: 8px 14px; font-size: .92rem; }
 .mk-sum code { word-break: break-all; font-size: .72rem; }
+.mk-note { background: var(--card-2, rgba(255,150,0,.1)); border-radius: 10px; padding: 8px 10px; margin: 8px 0; }
