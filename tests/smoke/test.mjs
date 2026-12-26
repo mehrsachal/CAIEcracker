@@ -301,7 +301,7 @@ ok(tabTo === 'friends', 'tab navigates');
 render(h(TabBar, { tab: 'home', go() {}, isAdmin: false, dot: { friends: 12 } }), root); await tick();
 ok($('.dotn').textContent === '9+' && $$('.tab')[3].getAttribute('aria-label').includes('12 new'), 'Friends shows a capped count of requests');
 render(h(Ribbon, { streak: 3, credits: 7, go() {} }), root); await tick();
-ok($('.help-btn') && $('.help-btn').getAttribute('aria-label') === 'Help', 'Help button in the top bar on every screen');
+ok($$('.help-btn').some((b) => b.getAttribute('aria-label') === 'Help') && $('.kbd-btn'), 'Help button in the top bar on every screen, plus the keyboard shortcuts button');
 ok($('.credits').getAttribute('href') === '#/store' && $('.credits').textContent.includes('7') && root.textContent.includes('3') && !root.textContent.includes('XP'), 'ribbon: streak and credits, credits open the Store');
 const Bad = lazyScreen(() => Promise.reject(new Error('boom')), 'X');
 render(h(Bad, {}), root); await tick(); await tick();

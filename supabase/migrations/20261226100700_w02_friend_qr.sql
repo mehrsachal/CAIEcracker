@@ -7,6 +7,7 @@
 create table if not exists public.pp_friend_codes (
   user_id uuid primary key references auth.users(id) on delete cascade,
   token_hash bytea not null unique,
+  short_hash bytea unique, -- the 8-character code to type on a laptop (spec 11 section 16), hashed the same way
   created_at timestamptz not null default now(),
   expires_at timestamptz
 );
@@ -29,10 +30,21 @@ begin
 end $$;
 revoke execute on function public.pp__friend_token() from public, anon, authenticated;
 
+-- The typed code: 8 characters from 32 that can't be mixed up (no 0, O, 1 or I), shown as XXXX-XXXX.
+create or replace function public.pp__friend_short() returns text
+language plpgsql volatile set search_path = public as $$
+declare a text := '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; b bytea := extensions.gen_random_bytes(8); t text := ''; i int;
+begin
+  for i in 0..7 loop t := t || substr(a, (get_byte(b, i) % 32) + 1, 1); end loop; -- 256 = 8 × 32, so no bias
+  return t;
+end $$;
+revoke execute on function public.pp__friend_short() from public, anon, authenticated;
+
 create or replace function public.pp__friend_code_owner(p_token text) returns uuid
 language sql stable security definer set search_path = public as $$
   select c.user_id from pp_friend_codes c join pp_profiles p on p.user_id = c.user_id
-  where p_token ~ '^[0-9A-Za-z]{12,32}$' and c.token_hash = sha256(convert_to(p_token, 'UTF8'))
+  where ((p_token ~ '^[0-9A-Za-z]{12,32}$' and c.token_hash = sha256(convert_to(p_token, 'UTF8')))
+      or (upper(replace(p_token, '-', '')) ~ '^[2-9A-HJ-NP-Z]{8}$' and c.short_hash = sha256(convert_to(upper(replace(p_token, '-', '')), 'UTF8'))))
     and (c.expires_at is null or c.expires_at > now()) and not coalesce(p.is_bot, false)
 $$;
 revoke execute on function public.pp__friend_code_owner(text) from public, anon, authenticated;
@@ -41,7 +53,7 @@ revoke execute on function public.pp__friend_code_owner(text) from public, anon,
 -- Under-16s: a new token lasts 24 hours. Otherwise this reports whether a code is on and when it ends.
 create or replace function public.app_my_code(p_new boolean default false) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare uid uuid := auth.uid(); tok text; minor boolean; c pp_friend_codes;
+declare uid uuid := auth.uid(); tok text; sh text; minor boolean; c pp_friend_codes;
 begin
   if uid is null then raise exception 'Sign in required' using errcode = '42501'; end if;
   if not exists (select 1 from pp_profiles where user_id = uid and username is not null) then raise exception 'Pick a username first.'; end if;
@@ -49,10 +61,12 @@ begin
   if p_new then
     if not pp__rate_ok(uid, 'friend_code_new', 10, interval '1 day') then raise exception 'You have made a lot of new codes today. Try again tomorrow.'; end if;
     tok := pp__friend_token();
-    insert into pp_friend_codes(user_id, token_hash, created_at, expires_at)
-    values (uid, sha256(convert_to(tok, 'UTF8')), now(), case when minor then now() + interval '24 hours' end)
-    on conflict (user_id) do update set token_hash = excluded.token_hash, created_at = now(), expires_at = excluded.expires_at;
-    return jsonb_build_object('token', tok, 'minor', minor, 'expires_at', case when minor then now() + interval '24 hours' end);
+    sh := pp__friend_short();
+    while exists (select 1 from pp_friend_codes where short_hash = sha256(convert_to(sh, 'UTF8'))) loop sh := pp__friend_short(); end loop;
+    insert into pp_friend_codes(user_id, token_hash, short_hash, created_at, expires_at)
+    values (uid, sha256(convert_to(tok, 'UTF8')), sha256(convert_to(sh, 'UTF8')), now(), case when minor then now() + interval '24 hours' end)
+    on conflict (user_id) do update set token_hash = excluded.token_hash, short_hash = excluded.short_hash, created_at = now(), expires_at = excluded.expires_at;
+    return jsonb_build_object('token', tok, 'short', left(sh, 4) || '-' || right(sh, 4), 'minor', minor, 'expires_at', case when minor then now() + interval '24 hours' end);
   end if;
   select * into c from pp_friend_codes where user_id = uid;
   return jsonb_build_object('on', c.user_id is not null and (c.expires_at is null or c.expires_at > now()), 'minor', minor, 'expires_at', c.expires_at);

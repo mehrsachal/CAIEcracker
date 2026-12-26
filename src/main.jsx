@@ -71,7 +71,7 @@ function publicUsername() {
 
 // A scanned friend code (#/f/TOKEN): signed out it shows the code page; signed in it opens under Friends.
 function friendCodeToken() {
-  const m = (location.hash || '').match(/^#\/f\/([0-9A-Za-z]{12,32})$/);
+  const m = (location.hash || '').match(/^#\/f\/([0-9A-Za-z]{12,32}|[0-9A-Za-z]{4}-?[0-9A-Za-z]{4})$/);
   return m ? m[1] : null;
 }
 const FriendCodePage = lazyScreen(() => import('./screens/social/MyCode.jsx'), 'FriendCodePage', 'list');

@@ -48,3 +48,15 @@ export function HelpSheet({ open, onClose, go }) {
   );
 }
 
+
+// Keyboard shortcuts (spec 11 section 16), from ? or the keyboard button on a laptop or tablet.
+const KEYS = [['A to D or 1 to 4', 'Pick an answer'], ['Enter', 'Check, then continue'], ['← →', 'Previous or next question'],
+  ['M', 'Mark scheme'], ['Esc', 'Close a sheet, set, timer or code screen'], ['G then L, P, C, F or M', 'Go to Learn, Practice, Compete, Friends or Me'], ['?', 'This list']];
+export function KeysSheet({ open, onClose }) {
+  return (
+    <Sheet open={open} onClose={onClose} title="Keyboard shortcuts">
+      <dl class="keys-list">{KEYS.map(([k, v]) => <><dt><kbd>{k}</kbd></dt><dd>{v}</dd></>)}</dl>
+      <p class="muted small">Keys do nothing while you are typing in a box.</p>
+    </Sheet>
+  );
+}

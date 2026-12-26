@@ -468,3 +468,8 @@ html[data-motion="off"] .tab.on .tab-icon, html[data-motion="off"] .sheet { anim
 }
 :focus-visible { outline: 3px solid var(--blue, #2F7CF6); outline-offset: 2px; }
 @media (min-width: 1440px) { .app main { max-width: 1280px; margin: 0 auto; } }
+.kbd-btn { display: none; }
+@media (min-width: 700px) and (hover: hover) { .kbd-btn { display: inline-flex; } }
+.keys-list { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; align-items: center; margin: 0; }
+.keys-list dd { margin: 0; }
+kbd { display: inline-block; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--line, #D9DCE5); border-bottom-width: 2px; font: 800 13px/1.6 Nunito, system-ui, sans-serif; background: var(--surface-2, #F2F3F7); }

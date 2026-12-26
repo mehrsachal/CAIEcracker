@@ -36,6 +36,23 @@ export function Ribbon({ streak, credits, subject, subjects, setSubject, onAddSu
   const [mod, setMod] = useState(sheetsMod);
   const setSheet = (v) => { if (v && !mod) loadSheets().then((m) => { setMod(m); setSheetState(v); }).catch(() => {}); else setSheetState(v); };
   const meta = subject ? subjectMeta(subject) : null;
+  // Keys (spec 11 section 16): ? opens the shortcuts; G then L, P, C, F or M goes to a tab. Ignored while typing.
+  useEffect(() => {
+    let g = 0;
+    const onKey = (e) => {
+      const t = e.target; if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      if (e.key === '?') { e.preventDefault(); setSheet('keys'); return; }
+      const k = e.key.toLowerCase();
+      if (k === 'g') { g = Date.now(); return; }
+      if (g && Date.now() - g < 1200) {
+        const to = { l: 'home', p: 'practice', c: 'arena', f: 'friends', m: 'me' }[k];
+        g = 0; if (to) { e.preventDefault(); go(to); }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   return (
     <header class="cc-ribbon">
       <a class="logo desk-only" href="#/home" aria-label="CAIE Cracker home"><img src="./icon.svg" alt="" width="28" height="28" /></a>
@@ -45,10 +62,12 @@ export function Ribbon({ streak, credits, subject, subjects, setSubject, onAddSu
         </button>
       ) : <a class="logo mob-only" href="#/home" aria-label="CAIE Cracker home"><img src="./icon.svg" alt="" width="28" height="28" /></a>}
       <div class="rib-stats"><Stats streak={streak} credits={credits} />
+        <button class="help-btn kbd-btn" onClick={() => setSheet('keys')} aria-label="Keyboard shortcuts"><Icon name="key" size={20} /></button>
         <button class="help-btn" onClick={() => setSheet('help')} aria-label="Help"><Icon name="lifebuoy" size={20} /></button>
       </div>
       {mod && <mod.SubjectSheet open={sheet === 'subj'} onClose={() => setSheet(null)} subject={subject} subjects={subjects} setSubject={setSubject} onAddSubject={onAddSubject} />}
       {mod && <mod.HelpSheet open={sheet === 'help'} onClose={() => setSheet(null)} go={go} />}
+      {mod && <mod.KeysSheet open={sheet === 'keys'} onClose={() => setSheet(null)} />}
     </header>
   );
 }
