@@ -6,7 +6,15 @@ import { Btn, ErrorBox, ListRow, Sheet, Skeleton } from '../kit.jsx';
 import './support.css';
 
 const tel = (n) => `tel:${String(n).replace(/[^0-9+]/g, '')}`;
-const when = (t) => new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+// "2 h ago" for a day, then the date.
+const when = (t) => {
+  const m = Math.max(0, Math.round((Date.now() - new Date(t)) / 60000));
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m} min ago`;
+  if (m < 1440) return `${Math.round(m / 60)} h ago`;
+  return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+};
+const MAX = 1000;
 const WHO = { student: 'You', ai: 'Help assistant (AI)', auto: 'Help assistant (automatic reply)', person: 'CAIE Cracker team' };
 const STATE = { ai: 'With the help assistant', waiting: 'With our team', answered: 'Our team replied', closed: 'Closed' };
 
@@ -136,7 +144,7 @@ function Conversation({ id, articles, go }) {
             {m.articles?.length > 0 && <p class="small sup-from">From: {m.articles.map((a, i) => <>{i > 0 && ', '}<button type="button" class="link-btn" onClick={() => setArt((articles || []).find((x) => x.slug === a.slug) || null)}>{a.title}</button></>)}</p>}
           </div>
         ))}
-        {sending && <><div class="sup-msg student"><small>You</small><p>{sending}</p></div><p class="muted small sup-wait">Sending…</p></>}
+        {sending && <><div class="sup-msg student"><small>You</small><p>{sending}</p></div><p class="muted small sup-wait">Writing…</p></>}
         {offer && (
           <div class="sup-offer">
             <Btn kind="secondary" loading={busy} onClick={() => act(askPerson)}>Send to a person</Btn>
@@ -148,9 +156,10 @@ function Conversation({ id, articles, go }) {
       {error && <p class="form-error" role="alert">{error.message}</p>}
       {error && id && !v && <Btn kind="secondary" onClick={load}>Try again</Btn>}
       <form class="sup-form" onSubmit={send}>
-        <textarea aria-label="Your message" rows={3} maxLength={2000} placeholder="Say what happened" value={text} onInput={(e) => setText(e.target.value)} />
+        <textarea aria-label="Your message" rows={3} maxLength={MAX} placeholder="Say what happened" value={text} onInput={(e) => setText(e.target.value)} />
         <Btn type="submit" disabled={!text.trim() || !!sending}>Send</Btn>
       </form>
+      {text.length > MAX - 200 && <p class="muted tiny num" role="status">{text.length} of {MAX} characters</p>}
       <p class="muted tiny">Don't send passwords, card numbers or ID numbers. Only you and our team can read this.</p>
       <Sheet open={!!art} onClose={() => setArt(null)} title={art?.title}><p>{art?.body}</p></Sheet>
     </div>

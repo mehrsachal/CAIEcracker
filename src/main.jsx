@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks';
 import './styles.css';
 import './shell.css';
 import { SUPABASE_URL, applyMySubjects, claimInvite, friendByInvite, deviceTimeZone, loadSubjects, setSubjects, loadMe, loadPaper, loadQuestions, loadReadyCounts, loadStats, loadTopics, saveProfile, sb, withTimeout, resetDevice } from './api.js';
-import { ErrorBox } from './kit.jsx';
+import { ErrorBox, setHelpLink } from './kit.jsx';
 import { clearResume, loadResume } from './resume.js';
 import { lazyScreen, SkeletonFor, whenIdle } from './shell/lazy.jsx';
 import { OfflineBar, Ribbon, TabBar, useRoute } from './shell/Shell.jsx';
@@ -221,6 +221,7 @@ function Signed({ user }) {
   // only for students who have written to support.
   const [dot, setDot] = useState(null);
   const isAdmin = !!me?.is_admin;
+  setHelpLink(!play && me?.settings?.support_enabled === true);
   const onHelp = route.tab === 'help' || route.tab === 'admin';
   useEffect(() => { whenIdle(() => { import('./api/support.js').then((m) => m.supportDot(isAdmin)).then(setDot).catch(() => {}); }); }, [isAdmin, onHelp]);
 

@@ -112,7 +112,7 @@ function Contact({ b, name, email }) {
   return (
     <article class="card legal-body">
       <h2>Contact</h2>
-      <p>Questions, problems or ideas? We'd like to hear from you. If you have an account, sign in and open <b>Me</b>, then <b>Help and support</b>.</p>
+      <p>Questions, problems or ideas? We'd like to hear from you. If you have an account, sign in and open <a href="#/help">Help and support</a>.</p>
       {email ? <p><b>Email:</b> <a href={`mailto:${email}`}>{email}</a></p> : <p class="muted">The contact email is being set up.</p>}
       {b.business_address && <p><b>Address:</b> {b.business_address}</p>}
       <p class="muted small">{name}. We usually reply within two working days.</p>

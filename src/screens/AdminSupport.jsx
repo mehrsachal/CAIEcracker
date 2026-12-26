@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { LEVELS, SAFETY, adminSupport, dueText, eventText, span } from '../api/supportAdmin.js';
 import { Btn, ErrorBox, Sheet, Spinner } from '../ui.jsx';
+import { Icon } from '../icons-more.jsx';
 import './support.css';
 
 const when = (t) => (t ? new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
@@ -91,13 +92,13 @@ function Inbox({ rules, onChanged }) {
       {rows && !rows.length && <p class="muted">{filter === 'open' ? 'Nothing is waiting for you.' : 'Nothing here.'}</p>}
       {rows?.map((r) => (
         <button type="button" class="sup-row" onClick={() => setSel(r.id)}>
-          <span class={`sup-lv l${r.level}`}>{r.safety ? 'Safety' : `L${r.level}`}</span>
+          <span class={`sup-lv l${r.level}`}>{r.safety ? <><Icon name="shield" size={16} /> Safety</> : `L${r.level}`}</span>
           <span class="grow">
             <b>{r.safety ? SAFETY[r.safety] : r.label}</b>{!r.seen && r.level === 4 && r.status === 'waiting' ? <span class="sup-new"> · not seen</span> : null}
             <small class="muted"> · {r.name}{r.under16 ? ' · under 16' : ''} · {span(Date.now() - new Date(r.created_at))} old</small>
             <span class="prev">{r.preview}</span>
           </span>
-          <small class={r.overdue || (r.due_at && new Date(r.due_at) < Date.now()) ? 'sup-overdue' : 'muted'}>{r.overdue ? 'overdue · ' : ''}{dueText(r)}</small>
+          <small class={r.overdue || (r.due_at && new Date(r.due_at) < Date.now()) ? 'sup-overdue' : 'muted'}>{r.overdue ? 'Overdue · ' : ''}{dueText(r)}</small>
         </button>
       ))}
       {more && <Btn kind="quiet" onClick={() => load(rows.length)}>Show more</Btn>}
@@ -120,7 +121,7 @@ function Case({ id, rules, onClose, onChanged }) {
     lower: ['Why is it going down a level?', 'Move down'], end_safety: ['What did you do, and why is it safe to end this?', 'End safety state'], raise: [null, 'Move up'] };
   return (
     <Sheet open onClose={onClose} title={c ? (c.safety ? SAFETY[c.safety] : c.label) : 'Conversation'}>
-      <div class="sup-admin">
+      <div class="sup-admin sup-case">
         {error && <ErrorBox error={error} onRetry={reload} />}
         {!c && !error && <Spinner />}
         {c && (
@@ -140,6 +141,7 @@ function Case({ id, rules, onClose, onChanged }) {
                 </div>
               ))}
             </div>
+            <div class="sup-side">
             <div class="row-btns">
               {[['reply', 'Reply'], ['note', 'Note'], ['raise', 'Move up'], ...(!c.safety && c.level > 2 ? [['lower', 'Move down']] : []), ...(c.safety ? [['end_safety', 'End safety state']] : [])]
                 .map(([k, l]) => <button type="button" class={`chip ${mode === k ? 'on' : ''}`} onClick={() => setMode(k)}>{l}</button>)}
@@ -154,6 +156,7 @@ function Case({ id, rules, onClose, onChanged }) {
               {c.status === 'ai' && <Btn kind="secondary" disabled={busy} onClick={() => act('pause_ai', { on: !c.ai_paused })}>{c.ai_paused ? 'Let the assistant answer' : 'Stop the assistant here'}</Btn>}
             </div>
             <details><summary>History ({c.history.length})</summary><ul class="sup-log">{c.history.map((e) => <li><time>{when(e.at)}</time>{eventText(e)}</li>)}</ul></details>
+            </div>
           </>
         )}
       </div>
