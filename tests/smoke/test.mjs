@@ -594,12 +594,12 @@ ok(document.body.textContent.includes('Show your Discord name?'), 'Discord asked
 
   // Share cards: all seven templates draw in both sizes; never real name or city; school/flag only when on
   const drawn = [];
-  const ctx = new Proxy({ measureText: (t) => ({ width: String(t).length * 20 }), fillText: (t) => drawn.push(String(t)) }, { get: (o, k) => (k in o ? o[k] : () => {}), set: () => true });
+  const ctx = new Proxy({ measureText: (t) => ({ width: String(t).length * 20 }), fillText: (t) => drawn.push(String(t)), createLinearGradient: () => ({ addColorStop() {} }) }, { get: (o, k) => (k in o ? o[k] : () => {}), set: () => true });
   const canvas = { getContext: () => ctx, width: 0, height: 0 };
   const base = { username: 'sara_k', school: 'Lahore Grammar School', flagName: 'Pakistan', city: 'Lahore', name: 'Sara Khan', domain: 'caiecracker.com' };
   const data = { result: { score: 34, max: 40, subject: 'Physics' }, paper: { score: 44, max: 60, grade: 'A', subject: 'Physics' }, streak: { days: 30, grid: days35() },
     grid: { grid: days35(), minutes: 200, streak: 6 }, subject_grid: { subject: 'A Level Physics', cells: ['earned', 'partial', 'untouched'], mastered: 41, total: 92 },
-    duel: { me: 8, them: 7, subject: 'Physics', opponent: null }, badge: { name: 'Week warrior', rule: '7 days in a row', icon: '★' }, invite: { inviteCode: 'SARA42' } };
+    duel: { me: 8, them: 7, subject: 'Physics', opponent: null }, badge: { name: 'Week warrior', rule: '7 days in a row', icon: '★' }, invite: { inviteCode: 'SARA42' }, profile: { minutes: 400, streak: 6, grid: days35(), level: 'A', medals: [{ name: 'First steps' }], style: 'light' } };
   function days35() { return Array.from({ length: 35 }, (_, i) => i); }
   let allOk = true;
   for (const t of TEMPLATES) for (const size of ['story', 'square']) {
@@ -608,7 +608,7 @@ ok(document.body.textContent.includes('Show your Discord name?'), 'Discord asked
     if (drawn.some((x) => x.includes('Lahore') || x.includes('Sara Khan') || x.includes('Pakistan'))) allOk = false;
     if ((size === 'story' ? canvas.height !== 1920 : canvas.height !== 1080) || canvas.width !== 1080) allOk = false;
   }
-  ok(allOk, 'eight share templates draw in both sizes without school, flag, city or real name');
+  ok(allOk, 'nine share templates (profile card too) draw in both sizes without school, flag, city or real name');
   drawn.length = 0;
   drawCard(canvas, { ...base, ...data.grid, template: 'grid', size: 'story', showSchool: true, showFlag: true });
   ok(drawn.some((x) => x.includes('Lahore Grammar School') && x.includes('Pakistan')), 'school and flag drawn only when switched on');

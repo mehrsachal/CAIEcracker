@@ -6,15 +6,17 @@ import { countryName, profileLink, socialMe } from '../../api/social.js';
 import { loadMyInvite } from '../../api.js';
 import { cardBlob, drawCard } from '../../share.js';
 import { Btn, Sheet, Toggle } from '../../ui.jsx';
+import { PROFILE_COLOURS } from '../../avatars.jsx';
 import './social.css';
 
 // Maps what a screen has to a card. 'profile' (from Me) uses the progress grid card.
 function toCard(input, me) {
-  const t = input.template === 'profile' ? 'grid' : input.template;
+  const t = input.template;
   const p = input.profile || {};
   return {
     ...input, template: t,
-    grid: input.grid || p.grid, minutes: input.minutes ?? p.week?.study_minutes, streak: input.streak ?? p.streak,
+    grid: input.grid || (t === 'profile' ? p.time?.grid : p.grid) || p.grid, minutes: input.minutes ?? (t === 'profile' ? p.time?.week_min : p.week?.study_minutes), streak: input.streak ?? p.streak,
+    level: p.level || null, medals: (p.badges || []).slice(0, 3), colours: PROFILE_COLOURS[p.colour || 0],
     username: me?.username || p.username || null,
     school: me?.school?.name || null, flagName: me?.flag_country ? countryName(me.flag_country) : null,
     domain: location.host || 'caiecracker.com',
@@ -24,6 +26,7 @@ function toCard(input, me) {
 function ShareUI({ input, onClose }) {
   const [me, setMe] = useState(null);
   const [size, setSize] = useState('story');
+  const [style, setStyle] = useState('dark'); // profile card: dark, light or colour
   const [showSchool, setShowSchool] = useState(false);
   const [showFlag, setShowFlag] = useState(false);
   const [code, setCode] = useState(null);
@@ -33,7 +36,7 @@ function ShareUI({ input, onClose }) {
   const canvas = useRef(null);
   useEffect(() => { socialMe().then(setMe).catch(() => setMe({})); loadMyInvite().then((i) => setCode(i?.code || null)).catch(() => {}); }, []);
   // Cards made from Share and earn that carry the invite code say they earn credits.
-  const card = toCard({ ...input, size, showSchool, showFlag, showCode, inviteCode: showCode ? code : null, disclose: !!input.fromEarn && (input.template === 'invite' || showCode) }, me);
+  const card = toCard({ ...input, size, style, showSchool, showFlag, showCode, inviteCode: showCode ? code : null, disclose: !!input.fromEarn && (input.template === 'invite' || showCode) }, me);
   useEffect(() => {
     if (!me) return;
     try {
@@ -41,7 +44,7 @@ function ShareUI({ input, onClose }) {
       drawCard(c, card);
       setUrl(c.toDataURL('image/png'));
     } catch (e) { setMsg(e.message); }
-  }, [me, size, showSchool, showFlag, showCode, code]);
+  }, [me, size, style, showSchool, showFlag, showCode, code]);
   const file = async () => { const b = await cardBlob(card); return new File([b], `caie-cracker-${card.template}.${b.type === 'image/png' ? 'png' : 'jpg'}`, { type: b.type }); };
   async function share() {
     try {
@@ -66,6 +69,11 @@ function ShareUI({ input, onClose }) {
           <Btn kind={size === 'story' ? 'primary' : 'secondary'} onClick={() => setSize('story')}>Story</Btn>
           <Btn kind={size === 'square' ? 'primary' : 'secondary'} onClick={() => setSize('square')}>Square</Btn>
         </div>
+        {input.template === 'profile' && (
+          <div class="share-sizes" role="radiogroup" aria-label="Style">
+            {[['dark', 'Dark'], ['light', 'Light'], ['colour', 'Colour']].map(([k, l]) => <Btn kind={style === k ? 'primary' : 'secondary'} role="radio" aria-checked={style === k ? 'true' : 'false'} onClick={() => setStyle(k)}>{l}</Btn>)}
+          </div>
+        )}
         {me && !me.minor && me.school && <Toggle on={showSchool} label="Show my school" onChange={setShowSchool} />}
         {me && me.flag_country && <Toggle on={showFlag} label="Show my flag" onChange={setShowFlag} />}
         {code && input.template !== 'invite' && <Toggle on={showCode} label="Add my invite code" onChange={setShowCode} />}

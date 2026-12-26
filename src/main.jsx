@@ -5,6 +5,7 @@ import { closeUpgrade, showUpgrade } from './marketing/pitch.js';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import './styles.css';
 import './shell.css';
+import { setTimeSubject, startTimeLog } from './timeLog.js';
 import { SUPABASE_URL, applyMySubjects, isDailyLimit, setMinorNow, claimInvite, friendByInvite, deviceTimeZone, loadSubjects, setSubjects, loadMe, loadPaper, loadQuestions, loadReadyCounts, loadStats, loadTopics, saveProfile, sb, withTimeout, resetDevice } from './api.js';
 import { ErrorBox, setHelpLink } from './kit.jsx';
 import { clearResume, loadResume } from './resume.js';
@@ -38,6 +39,7 @@ const Admin = lazyScreen(() => import('./screens/Admin.jsx'), 'Admin', 'list');
 const Help = lazyScreen(() => import('./screens/Help.jsx'), 'Help', 'list');
 const Store = lazyScreen(() => import('./screens/Store.jsx'), 'Store', 'list');
 const Earn = lazyScreen(() => import('./screens/Earn.jsx'), 'Earn', 'list');
+const FocusScreen = lazyScreen(() => import('./screens/Focus.jsx'), 'Focus', 'list');
 
 try { document.documentElement.dataset.theme = localStorage.getItem('cc.theme') || 'light'; } catch (_) { /* private mode */ }
 
@@ -161,6 +163,9 @@ function Signed({ user }) {
   const [basics, setBasics] = useState(null);
   useEffect(() => { setMinorNow(profile ? profile.under16 !== false : true); }, [profile?.under16]); // eslint-disable-line react-hooks/exhaustive-deps
   const [play, setPlay] = useState(null); // {cfg, questions}
+  // Time studying (spec 11 section 13): counted while signed in; a set in progress counts for its subject.
+  useEffect(() => { if (uid) startTimeLog((name, args) => sb.rpc(name, args)); }, [uid]);
+  useEffect(() => { setTimeSubject(play ? (play.cfg?.subject || subject) : null); }, [play, subject]);
   const [loadingPlay, setLoadingPlay] = useState(false);
   const [result, setResult] = useState(null);
   const [home, refreshHome, patchHome] = useHomePayload(uid, () => ({ user, profile, subject }));
@@ -361,7 +366,7 @@ function Signed({ user }) {
   const locked = subjects.length === 0;
   // Props every tab slot receives (see src/screens/SHELL.md).
   const shared = { user, me, profile, setProfile, stats, topics, ready, subject, setSubject, go, onStart: start, refreshMe };
-  const tabFor = { store: 'me', earn: 'me', duel: 'arena', duelplay: 'arena', warmup: 'practice', help: 'me' }[tab] || tab;
+  const tabFor = { focus: 'home', store: 'me', earn: 'me', duel: 'arena', duelplay: 'arena', warmup: 'practice', help: 'me' }[tab] || tab;
   const sub0 = me?.subscription;
   const renewSoon = !!(sub0 && ['active', 'trialing', 'past_due'].includes(sub0.status) && !sub0.cancel_at_period_end && sub0.current_period_end);
   return (
@@ -392,6 +397,7 @@ function Signed({ user }) {
         {tab === 'warmup' && <WarmupScreen subjects={subjects.map((x) => x.code)} onClose={() => go('practice/drills')} />}
         {tab === 'store' && <Store me={me} refreshMe={refreshMe} />}
         {tab === 'earn' && <Earn go={go} />}
+        {tab === 'focus' && <FocusScreen subject={subject} onClose={() => (history.length > 1 ? history.back() : go('home'))} />}
         {tab === 'help' && <Help subpage={sub} go={go} />}
         {tab === 'admin' && <Admin me={me} />}
         {['terms', 'privacy', 'refunds', 'contact'].includes(tab) && <Legal page={tab} onBack={() => go('me')} />}

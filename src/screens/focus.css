@@ -1,0 +1,13 @@
+.focus-screen { position: fixed; inset: 0; z-index: 60; background: var(--bg); display: flex; flex-direction: column; align-items: center; gap: 14px; padding: max(12px, env(safe-area-inset-top)) 16px 24px; overflow-y: auto; }
+.focus-top { width: 100%; max-width: 480px; display: flex; align-items: center; justify-content: space-between; min-height: 48px; }
+.focus-ring { position: relative; width: 260px; max-width: 80vw; aspect-ratio: 1; }
+.focus-ring svg { width: 100%; height: 100%; }
+.focus-ring circle { transition: stroke-dashoffset .5s linear; }
+.focus-mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.focus-time { font-size: 40px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.focus-presets { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.focus-custom { display: flex; gap: 12px; }
+.focus-custom input { width: 72px; min-height: 44px; }
+.focus-screen > .btn.block { width: 100%; max-width: 360px; }
+.focus-screen .center-row { display: flex; gap: 10px; justify-content: center; }
+@media (prefers-reduced-motion: reduce) { .focus-ring circle { transition: none; } }

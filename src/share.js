@@ -9,7 +9,7 @@ const PENCIL = '#FFC93C';
 const WHITE = '#FFFFFF';
 const FONT = 'Nunito, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
-export const TEMPLATES = ['result', 'paper', 'streak', 'grid', 'subject_grid', 'duel', 'badge', 'invite'];
+export const TEMPLATES = ['result', 'paper', 'streak', 'grid', 'subject_grid', 'duel', 'badge', 'invite', 'profile'];
 const BG = { streak: RED, badge: RED, duel: RED, invite: RED, result: NAVY, paper: NAVY, grid: NAVY, subject_grid: NAVY };
 
 function font(ctx, size, weight = 800) { ctx.font = `${weight} ${size}px ${FONT}`; }
@@ -62,8 +62,9 @@ export function drawCard(canvas, d) {
   const W = 1080; const H = d.size === 'square' ? 1080 : 1920;
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = BG[d.template] || NAVY; ctx.fillRect(0, 0, W, H);
   const story = H > W;
+  if (d.template === 'profile') return drawProfile(canvas, ctx, d, W, H, story);
+  ctx.fillStyle = BG[d.template] || NAVY; ctx.fillRect(0, 0, W, H);
   const top = story ? 120 : 60;          // logo sits in the top safe band
   drawLogo(ctx, W, top);
   const mid = story ? 860 : 520;          // centre of the main element
@@ -159,6 +160,69 @@ export function drawCard(canvas, d) {
   // Footer in the bottom band: @username left, site right.
   if (d.username) text(ctx, `@${d.username}`, 70, H - (story ? 120 : 60), 40, { align: 'left', max: W / 2 - 80 });
   text(ctx, d.domain || 'caiecracker.com', W - 70, H - (story ? 120 : 60), 40, { align: 'right', max: W / 2 - 80 });
+  return canvas;
+}
+
+// Profile card (spec 11 section 13): three styles (Dark, Light, Colour), avatar, @username and level, a big
+// "time studying this week", the grid of the last 10 weeks (8 in Square) and up to 3 medals. No real name, no school
+// unless switched on, never a photo. The avatar is drawn as its colour and first letter (no images on the card).
+const STYLES = { dark: ['#0E1124', '#0E1124', WHITE, 'rgba(255,255,255,.72)'], light: ['#FAFAF7', '#FAFAF7', NAVY, 'rgba(27,33,69,.62)'] };
+const MEDAL = [['#FFE08A', '#E0A400'], ['#F1F3F8', '#9AA2B4'], ['#F7C9A0', '#CD7F32']];
+function drawProfile(canvas, ctx, d, W, H, story) {
+  const pc = d.colours || ['#2F7CF6', '#8B5CF6'];
+  const st = d.style === 'light' ? STYLES.light : d.style === 'colour' ? [pc[0], pc[1], WHITE, 'rgba(255,255,255,.8)'] : STYLES.dark;
+  const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, st[0]); g.addColorStop(1, st[1]);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const ink = st[2]; const soft = st[3];
+  const t = (s, x, y, size, o = {}) => text(ctx, s, x, y, size, { color: ink, ...o });
+  let y = story ? 170 : 90;
+  // Wordmark, small, in the card's ink.
+  font(ctx, 44, 900); ctx.textAlign = 'center'; ctx.fillStyle = ink; ctx.fillText('CAIE Cracker', W / 2, y);
+  y += story ? 150 : 90;
+  // Avatar, @username and level.
+  const ar = story ? 90 : 70; const ax = 70 + ar;
+  const ag = ctx.createLinearGradient(ax - ar, y - ar, ax + ar, y + ar); ag.addColorStop(0, pc[0]); ag.addColorStop(1, pc[1]);
+  ctx.fillStyle = ag; ctx.beginPath(); ctx.arc(ax, y + ar, ar, 0, Math.PI * 2); ctx.fill();
+  text(ctx, (d.username || '?').slice(0, 1).toUpperCase(), ax, y + ar + ar * 0.36, ar, { weight: 900 });
+  t(d.username ? `@${d.username}` : '', ax + ar + 40, y + ar - 6, story ? 64 : 54, { align: 'left', weight: 900, max: W - ax - ar - 110 });
+  if (d.level) t(d.level === 'O' ? 'O Level' : 'A Level', ax + ar + 40, y + ar + 56, 40, { align: 'left', color: soft, weight: 700 });
+  y += 2 * ar + (story ? 150 : 90);
+  // The big number.
+  const m = Math.max(0, Math.round(d.minutes || 0));
+  const big = Math.floor(m / 60) ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m} min`;
+  t(big, W / 2, y + (story ? 120 : 90), story ? 190 : 140, { weight: 900 });
+  y += story ? 200 : 140;
+  t(['studying this week', d.streak ? `${d.streak}-day streak` : null].filter(Boolean).join(' · '), W / 2, y, story ? 48 : 40, { color: soft, weight: 700, max: W - 140 });
+  y += story ? 90 : 50;
+  // Grid: weeks as columns, oldest first.
+  const weeks = story ? 10 : 8; const n = weeks * 7;
+  const days = (d.grid || []).slice(-n); while (days.length < n) days.unshift(0);
+  const gap = 10; const cell = Math.min(story ? 84 : 52, Math.floor((W - 160 - (weeks - 1) * gap) / weeks));
+  const gw = weeks * cell + (weeks - 1) * gap; const x0 = (W - gw) / 2;
+  days.forEach((v, i) => {
+    ctx.globalAlpha = LEVEL_ALPHA[levelOf(v)]; ctx.fillStyle = d.style === 'light' ? RED : (d.style === 'colour' ? WHITE : '#FF5C74');
+    roundRect(ctx, x0 + Math.floor(i / 7) * (cell + gap), y + (i % 7) * (cell + gap), cell, cell, cell * 0.22); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+  y += 7 * cell + 6 * gap + (story ? 110 : 60);
+  // Medals.
+  const medals = (d.medals || []).slice(0, 3);
+  if (medals.length && story) {
+    const mr = 62; const step = 300; const mx0 = W / 2 - ((medals.length - 1) * step) / 2;
+    medals.forEach((b, i) => {
+      const cx = mx0 + i * step;
+      ctx.fillStyle = i % 2 ? '#2F7CF6' : RED; ctx.beginPath(); ctx.moveTo(cx - 34, y - 70); ctx.lineTo(cx - 6, y - 70); ctx.lineTo(cx + 6, y - 10); ctx.lineTo(cx - 22, y - 10); ctx.fill();
+      ctx.fillStyle = i % 2 ? '#22B573' : '#2F7CF6'; ctx.beginPath(); ctx.moveTo(cx + 34, y - 70); ctx.lineTo(cx + 6, y - 70); ctx.lineTo(cx - 6, y - 10); ctx.lineTo(cx + 22, y - 10); ctx.fill();
+      const mg = ctx.createLinearGradient(cx - mr, y, cx + mr, y + 2 * mr); mg.addColorStop(0, MEDAL[i][0]); mg.addColorStop(1, MEDAL[i][1]);
+      ctx.fillStyle = mg; ctx.beginPath(); ctx.arc(cx, y + mr - 10, mr, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(cx, y + mr - 10, mr - 14, 0, Math.PI * 2); ctx.stroke();
+      t(b.name || '', cx, y + 2 * mr + 46, 34, { weight: 800, max: step - 20 });
+    });
+  }
+  const extras = [d.showSchool && d.school ? d.school : null, d.showFlag && d.flagName ? d.flagName : null].filter(Boolean).join(' · ');
+  if (extras) t(extras, W / 2, H - (story ? 300 : 140), 38, { color: soft, max: W - 140 });
+  if (d.showCode && d.inviteCode) t(`Join with ${d.inviteCode}`, W / 2, H - (story ? 200 : 80), 48, { weight: 900, color: d.style === 'light' ? RED : PENCIL, max: W - 140 });
+  if (d.disclose) t('Credits for sharing · #ad', W / 2, H - (story ? 130 : 40), 30, { color: soft, weight: 700 });
   return canvas;
 }
 
