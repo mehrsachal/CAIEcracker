@@ -8,6 +8,12 @@ import { Btn, ListRow, Nib, NudgeCard, Ring, Sheet, SubjectTile } from '../kit.j
 import { Icon } from '../icons.jsx';
 import { track } from '../shell/events.js';
 import { NUDGE_EVENT, StudyPlanBody, TODAY_SET } from '../shell/slots.jsx';
+import { SubTabs, lastSub } from '../shell/SubTabs.jsx';
+import { lazyScreen } from '../shell/lazy.jsx';
+
+// Learn sub-tabs (spec 11 section 11): Today and Quests; the learning path joins them in the next release.
+const QuestsPane = lazyScreen(() => import('./Quests.jsx'), 'Quests', 'list');
+const LEARN_SUBS = ['today', 'quests'];
 
 function greeting() {
   const h = new Date().getHours();
@@ -68,7 +74,10 @@ export function ProgressGrid({ days = [], goal = 20 }) {
   return <div class="pgrid" role="img" aria-label="Practice minutes over the last 5 weeks">{cells}</div>;
 }
 
-export function Home({ me, profile, stats, subject, resumable, home, onStart, onResume, go }) {
+export function Home({ me, profile, stats, subject, resumable, home, onStart, onResume, go, view: view0 = null, refreshMe }) {
+  const [view, setView] = useState(() => (LEARN_SUBS.includes(view0) ? view0 : lastSub('learn', LEARN_SUBS, 'today')));
+  const [qn, setQn] = useState(null); // quests done today, for the chest on the Today card
+  useEffect(() => { import('./Quests.jsx').then((m) => m.loadQuests()).then((q) => setQn({ done: (q.quests || []).filter((x) => x.done).length, n: (q.quests || []).length, claimed: q.claimed })).catch(() => {}); }, [view]);
   const [planOpen, setPlanOpen] = useState(false);
   const [setError, setSetError] = useState(null);
   const [nudgeGone, setNudgeGone] = useState(false);
@@ -147,8 +156,16 @@ export function Home({ me, profile, stats, subject, resumable, home, onStart, on
     </button>
   );
 
+  const tabs = (
+    <SubTabs tab="learn" label="Learn" value={view} onChange={setView} items={[
+      { id: 'today', label: 'Today', icon: 'home' },
+      { id: 'quests', label: 'Quests', icon: 'badge', count: qn && !qn.claimed && qn.done === qn.n && qn.n > 0 ? '!' : 0 },
+    ]} />
+  );
+  if (view === 'quests') return <div class="screen home-quests">{tabs}<QuestsPane refreshMe={refreshMe} /></div>;
   return (
     <div class="screen home">
+      {tabs}
       <div class="home-main">
         <p class="greet">{greeting()}{name ? `, ${name}` : ''}</p>
         <section class="card today-card">
@@ -161,7 +178,15 @@ export function Home({ me, profile, stats, subject, resumable, home, onStart, on
             </div>
             {card.nib && <Nib size={56} mood={card.nib} />}
           </div>
-          <Btn kind={card.kind || 'primary'} class="block" onClick={card.act}>{card.btn}</Btn>
+          <div class="start-row">
+            <Btn kind={card.kind || 'primary'} class="grow" data-feature="learn.today" onClick={card.act}>{card.btn}</Btn>
+            <Btn kind="secondary" class="icon-btn" aria-label="Focus timer" data-feature="learn.focus" onClick={() => go('focus')}><Icon name="clock" /></Btn>
+          </div>
+          {qn && qn.n > 0 && (
+            <button type="button" class="chest-chip" data-feature="learn.quests" onClick={() => setView('quests')}>
+              <Icon name="badge" size={18} /> Quests {qn.done}/{qn.n}{qn.claimed ? ' · chest opened' : ' · 2 credits for all three'}
+            </button>
+          )}
           <Btn kind="quiet" class="block" onClick={() => go('practice')}>Choose something else</Btn>
         </section>
 

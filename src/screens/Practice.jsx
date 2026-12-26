@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { SubTabs, lastSub, rememberSub } from '../shell/SubTabs.jsx';
 import { DIFFICULTY, SUBJECTS, papersFor, subjectMeta } from '../api.js';
 import { Btn, ListRow, Nib, Sheet, Skeleton, Toggle, getPrefs, subjectMark } from '../kit.jsx';
-import { Icon } from '../icons.jsx';
+import { Icon } from '../icons-more.jsx'; // registers target, zap and friends for the sub-tabs
 import { track } from '../shell/events.js';
 import { DRILLS, PapersView, PRACTICE_DATA } from '../shell/slots.jsx';
 import { SubjectSheet, countReady, subjectUnits } from './Learn.jsx';

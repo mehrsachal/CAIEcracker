@@ -1,6 +1,6 @@
 // Icon sub-tabs under every main tab (design spec 11, section 11): 2 to 4 items, an icon and one word each, the last
 // one used remembered per tab, and a small red count (or "!") when something waits there. Nothing nests deeper.
-import { Icon } from '../icons-more.jsx';
+import { Icon } from '../icons.jsx'; // core only: Learn is in the main script; lazy screens register more icons
 
 export function lastSub(tab, allowed, fallback) {
   try { const v = localStorage.getItem(`cc.tab.${tab}`); if (v && allowed.includes(v)) return v; } catch (_) { /* private mode */ }

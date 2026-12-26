@@ -411,3 +411,21 @@ main { padding: 0 16px 24px; }
 }
 html[data-motion="off"] .mo-pop, html[data-motion="off"] .mo-bounce, html[data-motion="off"] .mo-shake, html[data-motion="off"] .mo-shine,
 html[data-motion="off"] .tab.on .tab-icon, html[data-motion="off"] .sheet { animation: none !important; }
+
+/* Learn › Today: Start with the focus timer beside it, and the quest chest chip (spec 11 sections 2, 10, 12). */
+.start-row { display: flex; gap: 8px; align-items: stretch; }
+.start-row .grow { flex: 1; }
+.start-row .icon-btn { width: 56px; min-width: 56px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.chest-chip { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; margin-top: 8px; border-radius: 14px; border: 1px dashed #E0A400; background: #FFF8E1; color: #7A5A00; font: inherit; font-weight: 800; }
+.quests-head { display: flex; align-items: center; gap: 12px; }
+.quests-head h2 { margin: 0; }
+.quests-head p { margin: 2px 0 0; }
+.quest { display: flex; align-items: center; gap: 12px; padding: 12px; border-bottom: 1px solid var(--line, #E5E7EE); }
+.quest:last-child { border-bottom: 0; }
+.quest-ic { width: 40px; height: 40px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: #FFF4D6; color: #B57F00; flex: none; }
+.quest.done .quest-ic { background: #E3F6EC; color: #147A49; }
+.quest .grow { flex: 1; min-width: 0; }
+.quest .bar { height: 8px; border-radius: 999px; background: var(--surface-2, #EEF0F5); margin-top: 6px; overflow: hidden; }
+.quest .bar i { display: block; height: 100%; border-radius: 999px; background: #F5B800; transition: width .3s ease-out; }
+.quest.done .bar i { background: #22B573; }
+.chest-btn { margin-top: 12px; }

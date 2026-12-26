@@ -392,7 +392,7 @@ function Signed({ user }) {
         {loadingPlay && <div class="overlay" role="status" aria-label="Getting your questions"><SkeletonFor shape="list" /></div>}
         {locked && (tab === 'home' || tab === 'practice') && <ComingSoon me={me} profile={profile} go={go} />}
         {!locked && tab === 'home' && renewSoon && <RenewalNotice me={me} />}
-        {!locked && tab === 'home' && <Home me={me} profile={profile} stats={stats} subject={subject} resumable={resumable} home={home} onStart={start} onResume={resume} go={go} />}
+        {!locked && tab === 'home' && <Home me={me} profile={profile} stats={stats} subject={subject} resumable={resumable} home={home} onStart={start} onResume={resume} go={go} view={sub || null} refreshMe={refreshMe} />}
         {!locked && tab === 'practice' && <Practice subject={subject} setSubject={setSubject} onAddSubject={addSubject} topics={topics} ready={ready} stats={stats} profile={profile} me={me}
           view={sub || 'topics'} resumable={resumable} onStart={start} onStartPaper={startPaper} onResume={resume} go={go} paperAccess={me?.papers_access !== false}
           wide={typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(min-width: 1024px)').matches} />}
