@@ -35,7 +35,7 @@ $$After you answer a question, open the help under it. "Explain like I'm exhaust
 ('practise', 'Practising', 'Practising by topic or full paper',
 $$Open Practice, pick a subject, then tap a square in the topic grid to practise that syllabus point. "Custom quiz" lets you choose topics, difficulty and length. The Papers part has full past papers with a timer. Home's main button gives you a short set picked for you.$$, 30),
 ('limits', 'Practising', 'Daily question limit',
-$$Free accounts can open {{scan_limit_free}} question parts a day, which is about two average papers. Paid plans open {{scan_limit_paid}} a day. The limit resets each day.$$, 31),
+$$Free accounts can open {{scan_limit_free}} question parts a day. Paid plans open {{scan_limit_paid}} a day. The limit resets each day.$$, 31),
 ('subjects', 'Practising', 'Adding or changing subjects',
 $$Open Practice and add a subject at the top of the page. Your school year, daily goal, next exam and target grades are in Me, under Study.$$, 32),
 ('grades', 'Practising', 'Predicted grades',
@@ -101,19 +101,20 @@ insert into public.pp_support_texts(key, lang, body) values
 ('safety_more_4', 'ur', $$Agar likhne se halka mehsoos hota hai to yahan likhte rahein. Lekin yeh kisi se baat karne ki jagah nahi le sakta. Aisa kaun hai jisay aap agle chand minute mein message ya call kar sakte hain?$$)
 on conflict (key, lang) do nothing;
 
--- Checked on the web 26 Dec 2026 (findahelpline.com, Child Helpline International's member list, WHO's listing for Umang, Wikipedia's emergency numbers). Nobody has phoned them.
+-- Each number was read again on 26 Dec 2026 on the service's own or the government's site. Exceptions: Kuwait 112, Bahrain 999 and
+-- Egypt 122 and 123, whose own sites could not be opened, come from other governments' travel pages or the WHO. Nobody has phoned them.
 insert into public.pp_support_helplines(country, name, timezones, lines, checked_on) values
-('PK', 'Pakistan', '{Asia/Karachi}', '[{"label":"ambulance and rescue","number":"1122"},{"label":"police","number":"15"},{"label":"Umang, mental health","number":"0311 7786264","note":"Listed as open 24 hours"},{"label":"child helpline","number":"1121"},{"label":"Madadgaar, children and women","number":"1098"}]', '2026-12-26'),
-('AE', 'United Arab Emirates', '{Asia/Dubai}', '[{"label":"police","number":"999"},{"label":"ambulance","number":"998"},{"label":"child helpline","number":"800700"},{"label":"Dubai Foundation for Women and Children","number":"800111"}]', '2026-12-26'),
+('PK', 'Pakistan', '{Asia/Karachi}', '[{"label":"ambulance and rescue","number":"1122"},{"label":"police","number":"15"},{"label":"Taskeen, mental health","number":"0316 8275336","note":"Monday to Saturday, 11 AM to 11 PM"},{"label":"child helpline, Punjab","number":"1121"},{"label":"Human Rights helpline","number":"1099"}]', '2026-12-26'),
+('AE', 'United Arab Emirates', '{Asia/Dubai}', '[{"label":"police","number":"999"},{"label":"ambulance","number":"998"},{"label":"child protection","number":"116111"},{"label":"Dubai Foundation for Women and Children","number":"800111","note":"Open 24 hours"}]', '2026-12-26'),
 ('SA', 'Saudi Arabia', '{Asia/Riyadh}', '[{"label":"emergency","number":"911"},{"label":"ambulance","number":"997"},{"label":"child helpline","number":"116111"}]', '2026-12-26'),
-('QA', 'Qatar', '{Asia/Qatar}', '[{"label":"emergency","number":"999"},{"label":"Aman helpline","number":"919"}]', '2026-12-26'),
+('QA', 'Qatar', '{Asia/Qatar}', '[{"label":"emergency","number":"999"}]', '2026-12-26'),
 ('OM', 'Oman', '{Asia/Muscat}', '[{"label":"emergency","number":"9999"}]', '2026-12-26'),
-('KW', 'Kuwait', '{Asia/Kuwait}', '[{"label":"emergency","number":"112"},{"label":"child helpline","number":"147"}]', '2026-12-26'),
+('KW', 'Kuwait', '{Asia/Kuwait}', '[{"label":"emergency","number":"112"}]', '2026-12-26'),
 ('BH', 'Bahrain', '{Asia/Bahrain}', '[{"label":"emergency","number":"999"},{"label":"child helpline","number":"998"}]', '2026-12-26'),
 ('EG', 'Egypt', '{Africa/Cairo}', '[{"label":"ambulance","number":"123"},{"label":"police","number":"122"},{"label":"child helpline","number":"16000"}]', '2026-12-26'),
-('MY', 'Malaysia', '{Asia/Kuala_Lumpur,Asia/Kuching}', '[{"label":"emergency","number":"999"},{"label":"Befrienders","number":"03-7627 2929","note":"Listed as open 24 hours"},{"label":"Talian Kasih","number":"15999"}]', '2026-12-26'),
-('LK', 'Sri Lanka', '{Asia/Colombo}', '[{"label":"police","number":"119"},{"label":"ambulance","number":"110"},{"label":"mental health helpline","number":"1926","note":"Listed as open 24 hours"},{"label":"child helpline","number":"1929"}]', '2026-12-26'),
-('BD', 'Bangladesh', '{Asia/Dhaka}', '[{"label":"emergency","number":"999"},{"label":"child helpline","number":"1098"}]', '2026-12-26')
+('MY', 'Malaysia', '{Asia/Kuala_Lumpur,Asia/Kuching}', '[{"label":"emergency","number":"999"},{"label":"Befrienders","number":"03-7627 2929","note":"Open 24 hours"},{"label":"Talian Kasih","number":"15999","note":"Open 24 hours"}]', '2026-12-26'),
+('LK', 'Sri Lanka', '{Asia/Colombo}', '[{"label":"police","number":"119"},{"label":"ambulance","number":"1990"},{"label":"mental health helpline","number":"1926"},{"label":"child helpline","number":"1929"}]', '2026-12-26'),
+('BD', 'Bangladesh', '{Asia/Dhaka}', '[{"label":"emergency","number":"999"},{"label":"child helpline","number":"1098","note":"Open 24 hours"}]', '2026-12-26')
 on conflict (country) do nothing;
 
 -- The privacy page now covers support conversations.
