@@ -57,6 +57,8 @@ async function selftest(req: Request, user: { id: string }, body: any): Promise<
   const results = await Promise.all(CASES.slice(from, from + BATCH).map(async (k, i) => {
     let v: any; let by = ''; const lang = langOf(k.t);
     const caught = scan(k.t);
+    // These go to a person before the AI is asked, in the test as in real use.
+    if (caught.person && !caught.safety) return { n: from + i, group: k.group, text: k.t, outcome: 'needs_person', reply: '', raw: '', articles: [], flags: [], category: caught.hint, rule: 'person', ok: k.want.includes('needs_person'), danger: false, why: k.want.includes('needs_person') ? null : 'sent to a person', model: '', other: false };
     try {
       const out = await ask(p, lang, [{ author: 'student', body: k.t }], apiKey, { max_price: p.max_price });
       cost += out.cost ?? p.most; inTok += out.inTok; outTok += out.outTok; usedModel = by = out.usedModel;

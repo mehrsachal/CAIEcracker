@@ -102,7 +102,7 @@ function SafetyNumbers({ help }) {
   const card = useRef(null); const [away, setAway] = useState(false);
   useEffect(() => {
     if (!card.current || typeof IntersectionObserver === 'undefined') return undefined;
-    const io = new IntersectionObserver(([e]) => setAway(!e.isIntersecting), { rootMargin: '-56px 0px 0px 0px' });
+    const io = new IntersectionObserver(([e]) => setAway(!e.isIntersecting), { rootMargin: '-120px 0px 0px 0px' });
     io.observe(card.current); return () => io.disconnect();
   }, []);
   return (
