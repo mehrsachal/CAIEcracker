@@ -4,6 +4,7 @@
 import { lazyScreen } from '../shell/lazy.jsx';
 import { Friends } from './social/Friends.jsx';
 import { ProfileView } from './social/Me.jsx';
+import { FriendCodePage } from './social/MyCode.jsx';
 import { SchoolPage } from './social/SchoolPage.jsx';
 
 const Arena = lazyScreen(() => import('./Arena.jsx'), 'Arena', 'list');
@@ -16,6 +17,7 @@ export function FriendsTab({ subpage = '', go }) {
   const [first, second] = String(subpage || '').split('/');
   if (first === 'school' && second) return <SchoolPage id={second} go={go} />;
   if (first === 'u' && second) return <ProfileView username={second} go={go} />;
+  if (first === 'f' && second) return <FriendCodePage token={second} signedIn go={go} />;
   return <Friends key={first || 'friends'} go={go} />;
 }
 

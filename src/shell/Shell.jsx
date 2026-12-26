@@ -87,7 +87,7 @@ export function OfflineBar() {
 export const REDIRECTS = {
   learn: 'practice', papers: 'practice/papers', progress: 'me/progress', profile: 'me', dashboard: 'home',
   settings: 'me/settings', classes: 'me/classes', teacher: 'me/teacher', drills: 'practice/drills',
-  compete: 'arena', school: 'friends/school', u: 'friends/u',
+  compete: 'arena', school: 'friends/school', u: 'friends/u', f: 'friends/f',
 };
 const EXTRA = ['focus', 'store', 'earn', 'admin', 'duel', 'duelplay', 'warmup', 'terms', 'privacy', 'refunds', 'contact', 'help'];
 export function parseRoute(hash) {

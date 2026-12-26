@@ -68,6 +68,13 @@ function publicUsername() {
   return m ? m[1] : null;
 }
 
+// A scanned friend code (#/f/TOKEN): signed out it shows the code page; signed in it opens under Friends.
+function friendCodeToken() {
+  const m = (location.hash || '').match(/^#\/f\/([0-9A-Za-z]{12,32})$/);
+  return m ? m[1] : null;
+}
+const FriendCodePage = lazyScreen(() => import('./screens/social/MyCode.jsx'), 'FriendCodePage', 'list');
+
 function legalPage() {
   const m = (location.hash || '').match(/^#\/(terms|privacy|refunds|contact)\b/);
   return m ? m[1] : null;
@@ -93,6 +100,8 @@ function App() {
   if (report) return <ParentReportPage token={report} />;
   const pub = session === null && publicUsername();
   if (pub) return <PublicProfile username={pub} />;
+  const fcode = session === null && friendCodeToken();
+  if (fcode) return <FriendCodePage token={fcode} signedIn={false} />;
   if (session === undefined) return <BootFrame />;
   if (session === 'stuck') return <Stuck />;
   if (recovery && session) return <NewPassword onDone={() => setRecovery(false)} />;
@@ -241,6 +250,8 @@ function Signed({ user }) {
     // The link also asks its owner to be friends (the only way to reach an under-16 outside their school).
     // Kept until this account has a username, then sent once.
     const befriend = () => {
+      const fc = ls('cc.friend_code');
+      if (fc) sb.rpc('app_code_friend_request', { p_token: fc }).then(({ error }) => { if (!error || !/username/i.test(error.message || '')) ls('cc.friend_code', null); });
       const c = ls('cc.friend_invite');
       if (c) friendByInvite(c).then((r) => { if (r?.reason !== 'need_username') ls('cc.friend_invite', null); }).catch(() => {});
     };

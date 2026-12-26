@@ -112,3 +112,22 @@
 .card.perks ul { margin: 6px 0 0; padding-left: 20px; }
 .preview-tag { display: inline-block; margin: 0 0 6px; }
 [hidden] { display: none !important; }
+
+/* Profile actions and My code (spec 11 section 15). */
+.soc .p2-share { margin-top: 12px; }
+.icon-row { display: flex; justify-content: center; gap: 18px; margin: 12px 0 4px; }
+.icon-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 64px; min-height: 64px; border: 0; background: none; font: inherit; color: inherit; padding: 0; }
+.icon-tile span { width: 44px; height: 44px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--s-brand, #D4213D) 12%, transparent); color: var(--s-brand, #D4213D); }
+.icon-tile small { font-size: 12px; }
+.icon-tile:disabled { opacity: .45; }
+.soc .p2-nums { border: 0; border-radius: 16px; background: var(--s-surface-2, #F2F3F7); padding: 12px 6px; }
+.qr-mini { margin-left: 8px; vertical-align: middle; width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--s-line, #E5E7EE); background: none; display: inline-flex; align-items: center; justify-content: center; color: inherit; }
+.mycode-screen { position: fixed; inset: 0; z-index: 60; background: var(--bg); overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: max(12px, env(safe-area-inset-top)) 16px 24px; }
+.mycode-screen > .btn.block { width: 100%; max-width: 360px; }
+.mycode-card { background: #fff; color: #1B2145; border-radius: 24px; padding: 18px; display: flex; flex-direction: column; align-items: center; gap: 8px; box-shadow: 0 6px 24px rgba(27,33,69,.12); }
+.mycode-id { display: flex; align-items: center; gap: 8px; }
+.qr-box { position: relative; max-width: 72vw; max-height: 72vw; }
+.qr-box svg { width: 100%; height: 100%; display: block; }
+.qr-av { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; }
+.qr-empty { max-width: 72vw; max-height: 72vw; border-radius: 12px; background: repeating-linear-gradient(45deg, #F2F3F7 0 10px, #E8EAF0 10px 20px); }
+.code-page .s-card { display: flex; flex-direction: column; align-items: center; gap: 8px; }

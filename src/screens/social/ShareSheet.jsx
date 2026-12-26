@@ -3,7 +3,7 @@
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { countryName, profileLink, socialMe } from '../../api/social.js';
-import { loadMyInvite } from '../../api.js';
+import { isMinorNow, loadMyInvite } from '../../api.js';
 import { cardBlob, drawCard } from '../../share.js';
 import { Btn, Sheet, Toggle } from '../../ui.jsx';
 import { PROFILE_COLOURS } from '../../avatars.jsx';
@@ -27,6 +27,15 @@ function ShareUI({ input, onClose }) {
   const [me, setMe] = useState(null);
   const [size, setSize] = useState('story');
   const [style, setStyle] = useState('dark'); // profile card: dark, light or colour
+  // Friend QR on the profile card: only if this phone holds a code; on for 16 and over, off for under-16s.
+  const [qr, setQr] = useState(null); // { token, drawQr, friendLink }
+  const [addQr, setAddQr] = useState(false);
+  useEffect(() => {
+    if (input.template !== 'profile') return;
+    let c = null; try { c = JSON.parse(localStorage.getItem('cc.qr') || 'null'); } catch (_) { c = null; }
+    if (!c?.token || (c.expires_at && new Date(c.expires_at) < new Date())) return;
+    import('../../qr/qr.jsx').then((m) => { setQr({ token: c.token, drawQr: m.drawQr, link: m.friendLink(c.token) }); setAddQr(!isMinorNow()); }).catch(() => {});
+  }, []);
   const [showSchool, setShowSchool] = useState(false);
   const [showFlag, setShowFlag] = useState(false);
   const [code, setCode] = useState(null);
@@ -36,7 +45,7 @@ function ShareUI({ input, onClose }) {
   const canvas = useRef(null);
   useEffect(() => { socialMe().then(setMe).catch(() => setMe({})); loadMyInvite().then((i) => setCode(i?.code || null)).catch(() => {}); }, []);
   // Cards made from Share and earn that carry the invite code say they earn credits.
-  const card = toCard({ ...input, size, style, showSchool, showFlag, showCode, inviteCode: showCode ? code : null, disclose: !!input.fromEarn && (input.template === 'invite' || showCode) }, me);
+  const card = toCard({ ...input, size, style, qrText: addQr && qr ? qr.link : null, drawQr: qr?.drawQr, showSchool, showFlag, showCode, inviteCode: showCode ? code : null, disclose: !!input.fromEarn && (input.template === 'invite' || showCode) }, me);
   useEffect(() => {
     if (!me) return;
     try {
@@ -44,7 +53,7 @@ function ShareUI({ input, onClose }) {
       drawCard(c, card);
       setUrl(c.toDataURL('image/png'));
     } catch (e) { setMsg(e.message); }
-  }, [me, size, style, showSchool, showFlag, showCode, code]);
+  }, [me, size, style, showSchool, showFlag, showCode, code, addQr, qr]);
   const file = async () => { const b = await cardBlob(card); return new File([b], `caie-cracker-${card.template}.${b.type === 'image/png' ? 'png' : 'jpg'}`, { type: b.type }); };
   async function share() {
     try {
@@ -76,7 +85,8 @@ function ShareUI({ input, onClose }) {
         )}
         {me && !me.minor && me.school && <Toggle on={showSchool} label="Show my school" onChange={setShowSchool} />}
         {me && me.flag_country && <Toggle on={showFlag} label="Show my flag" onChange={setShowFlag} />}
-        {code && input.template !== 'invite' && <Toggle on={showCode} label="Add my invite code" onChange={setShowCode} />}
+        {qr && <Toggle on={addQr} label="Add my code to the picture" onChange={setAddQr} />}
+        {code && input.template !== 'invite' && !(qr && addQr) && <Toggle on={showCode} label="Add my invite code" onChange={setShowCode} />}
         <Btn class="block" onClick={share} disabled={!url}>Share</Btn>
         <div class="row-btns" style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
           <Btn kind="secondary" onClick={async () => download(await file())} disabled={!url}>Save image</Btn>

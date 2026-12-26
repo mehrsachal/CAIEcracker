@@ -33,7 +33,6 @@ export function TimeGrid({ days, weeks = 15, label = 'Time studying' }) {
       <div class="tgrid" style={{ gridTemplateColumns: `repeat(${weeks}, minmax(0, 1fr))` }} role="img" aria-label={`${label}: ${active} of the last ${n} days`}>
         {d.map((m) => <i class={`l${levelOf(m)}`} />)}
       </div>
-      <div class="tgrid-key" aria-hidden="true"><span>Less</span>{[0, 1, 2, 3, 4].map((l) => <i class={`l${l}`} />)}<span>More</span></div>
     </div>
   );
 }

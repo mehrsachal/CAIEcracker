@@ -648,7 +648,7 @@ ok(root.textContent.includes('2 Kinematics') && root.textContent.includes('AI he
 
 // uxfix: flag pictures, Google sign-in switch, comparison line, Challenge on a friend's profile
 {
-  const { Flag, flagSrc, oauthCalls, signinCalls, rpcMocks, rpcCalls, ProfileView } = m;
+  const { Flag, flagSrc, oauthCalls, signinCalls, rpcMocks, rpcCalls, ProfileView, FriendCodePage } = m;
   if (typeof globalThis.location === 'undefined') Object.defineProperty(globalThis, 'location', { value: dom.window.location, configurable: true, writable: true });
   render(null, root); await tick();
   render(h('div', null, h(Flag, { cc: 'PK' }), h(Flag, { cc: 'FI' })), root); await tick();
@@ -699,7 +699,7 @@ ok(root.textContent.includes('2 Kinematics') && root.textContent.includes('AI he
       bio: 'Physics fan', streak: 4, best_streak: 9, badges: [{ id: 'b1', name: 'First steps', category: 'start', pinned: true }], badges_total: 30,
       time: { week_min: 125, total_min: 900, grid: Array.from({ length: 105 }, (_, i) => i % 3) }, subjects: [{ subject: '9702', week_min: 40, pct: 70, grid: Array(35).fill(1) }] });
     render(h(ProfileView, { username: 'sara_k', go() {} }), root); await tick(60);
-    ok(!$('.pcover') && $('.p2-head') && root.textContent.includes('Physics fan') && root.textContent.includes('2 h 5 min') && root.textContent.includes('of 30'), 'profile: header, bio and headline numbers, no cover picture');
+    ok(!$('.pcover') && $('.p2-head') && root.textContent.includes('Physics fan') && root.textContent.includes('2 h 5 min') && $$('.icon-row .icon-tile').length === 3 && $('.qr-mini'), 'profile: header, bio, one number panel, Share and the My code, Edit and Focus icons; no cover picture');
     ok($$('.tgrid:not(.mini) i').length === 105 && $$('.subj-tile2').length === 1 && $$('.medal').length === 1, 'profile: 15-week grid, subject tile and pinned medal');
     ok(btn('share') && btn('edit') && !btn('duel'), 'owner sees Share and Edit, not Duel');
     await click($('.eye-chip')); await tick(30);
@@ -708,7 +708,25 @@ ok(root.textContent.includes('2 Kinematics') && root.textContent.includes('AI he
     ok(btn('duel') && btn('kudos') && !btn('share') && !btn('edit') && !$('[aria-label="Focus timer"]'), 'preview shows exactly what a friend sees');
     await click(btn('done')); await tick(30);
     ok(btn('share') && !$('.p2-banner'), 'Done goes back to the owner view');
+    // My code: the server shows a new token once; the QR is drawn on the phone with the avatar in the middle.
+    rpcMocks.app_my_code = ({ p_new }) => (p_new ? { token: 'Ab12Cd34Ef56Gh78', minor: false, expires_at: null } : { on: false, minor: false });
+    await click($('.qr-mini')); await tick(120);
+    ok($('.mycode-screen') && root.textContent.includes('Make my code') && !$('.qr-box'), 'My code starts empty until a code is made');
+    await click(btn('make my code')); await tick(60);
+    ok($('.qr-box svg path') && $('.qr-av') && root.textContent.includes('Friends scan this to add you.'), 'My code draws the QR with the avatar in the middle');
+    ok(JSON.parse(localStorage.getItem('cc.qr')).token === 'Ab12Cd34Ef56Gh78', 'the token is kept on this phone only');
     rpcMocks.app_profile_view = prev;
+  }
+
+  // A scanned code: an under-16's page signed in shows only Send friend request.
+  {
+    render(null, root); await tick();
+    rpcMocks.app_code_preview = () => ({ ok: true, minor: true, signed_in: true, relation: 'none' });
+    rpcMocks.app_code_friend_request = () => ({ relation: 'requested' });
+    render(h(FriendCodePage, { token: 'Ab12Cd34Ef56Gh78', signedIn: true, go() {} }), root); await tick(60);
+    ok(btn('send friend request') && !$('.av-art') && !root.textContent.includes('@'), "an under-16's code page shows nothing about them");
+    await click(btn('send friend request')); await tick(40);
+    ok(root.textContent.includes('Request sent.') && rpcCalls.filter((c) => c[0] === 'app_code_friend_request').length === 1, 'the code only sends a friend request');
   }
 
   // Challenge on a friend's profile opens the duel link sheet with the shared subjects

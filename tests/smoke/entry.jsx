@@ -27,6 +27,7 @@ export { applyMySubjects } from './mock-api.js';
 export { Legal } from '../../src/screens/Legal.jsx';
 export { Friends } from '../../src/screens/social/Friends.jsx';
 export { MeSocial, ProfileView } from '../../src/screens/social/Me.jsx';
+export { FriendCodePage } from '../../src/screens/social/MyCode.jsx';
 export { SocialSettings } from '../../src/screens/social/Settings.jsx';
 export { SchoolPage } from '../../src/screens/social/SchoolPage.jsx';
 export { SchoolPicker, FlagRow } from '../../src/screens/social/pickers.jsx';

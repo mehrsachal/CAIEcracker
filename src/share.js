@@ -221,7 +221,13 @@ function drawProfile(canvas, ctx, d, W, H, story) {
   }
   const extras = [d.showSchool && d.school ? d.school : null, d.showFlag && d.flagName ? d.flagName : null].filter(Boolean).join(' · ');
   if (extras) t(extras, W / 2, H - (story ? 300 : 140), 38, { color: soft, max: W - 140 });
-  if (d.showCode && d.inviteCode) t(`Join with ${d.inviteCode}`, W / 2, H - (story ? 200 : 80), 48, { weight: 900, color: d.style === 'light' ? RED : PENCIL, max: W - 140 });
+  // A small QR of the friend link takes the place of the "Join with CODE" line (spec 11 section 15).
+  if (d.qrText && d.drawQr) {
+    const qs = story ? 220 : 160; const qx = W - 70 - qs; const qy = H - (story ? 120 : 50) - qs;
+    ctx.fillStyle = WHITE; roundRect(ctx, qx - 14, qy - 14, qs + 28, qs + 28, 22); ctx.fill();
+    d.drawQr(ctx, d.qrText, qx, qy, qs);
+    t('Scan to add me', qx - 24, qy + qs / 2 + 14, 36, { align: 'right', color: soft, weight: 800 });
+  } else if (d.showCode && d.inviteCode) t(`Join with ${d.inviteCode}`, W / 2, H - (story ? 200 : 80), 48, { weight: 900, color: d.style === 'light' ? RED : PENCIL, max: W - 140 });
   if (d.disclose) t('Credits for sharing · #ad', W / 2, H - (story ? 130 : 40), 30, { color: soft, weight: 700 });
   return canvas;
 }

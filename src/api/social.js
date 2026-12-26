@@ -7,7 +7,7 @@ function check({ data, error }) {
   if (error) throw new Error(error.message || String(error));
   return data;
 }
-const rpc = async (name, args) => check(await sb.rpc(name, args));
+export const rpc = async (name, args) => check(await sb.rpc(name, args));
 
 // ---------- small read cache (memory, per tab session) ----------
 const cache = new Map();
