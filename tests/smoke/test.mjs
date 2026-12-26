@@ -575,7 +575,7 @@ ok(document.body.textContent.includes('Show your Discord name?'), 'Discord asked
   const base = { username: 'sara_k', school: 'Lahore Grammar School', flagName: 'Pakistan', city: 'Lahore', name: 'Sara Khan', domain: 'caiecracker.com' };
   const data = { result: { score: 34, max: 40, subject: 'Physics' }, paper: { score: 44, max: 60, grade: 'A', subject: 'Physics' }, streak: { days: 30, grid: days35() },
     grid: { grid: days35(), minutes: 200, streak: 6 }, subject_grid: { subject: 'A Level Physics', cells: ['earned', 'partial', 'untouched'], mastered: 41, total: 92 },
-    duel: { me: 8, them: 7, subject: 'Physics', opponent: null }, badge: { name: 'Week warrior', rule: '7 days in a row', icon: '★' } };
+    duel: { me: 8, them: 7, subject: 'Physics', opponent: null }, badge: { name: 'Week warrior', rule: '7 days in a row', icon: '★' }, invite: { inviteCode: 'SARA42' } };
   function days35() { return Array.from({ length: 35 }, (_, i) => i); }
   let allOk = true;
   for (const t of TEMPLATES) for (const size of ['story', 'square']) {
@@ -584,7 +584,7 @@ ok(document.body.textContent.includes('Show your Discord name?'), 'Discord asked
     if (drawn.some((x) => x.includes('Lahore') || x.includes('Sara Khan') || x.includes('Pakistan'))) allOk = false;
     if ((size === 'story' ? canvas.height !== 1920 : canvas.height !== 1080) || canvas.width !== 1080) allOk = false;
   }
-  ok(allOk, 'seven share templates draw in both sizes without school, flag, city or real name');
+  ok(allOk, 'eight share templates draw in both sizes without school, flag, city or real name');
   drawn.length = 0;
   drawCard(canvas, { ...base, ...data.grid, template: 'grid', size: 'story', showSchool: true, showFlag: true });
   ok(drawn.some((x) => x.includes('Lahore Grammar School') && x.includes('Pakistan')), 'school and flag drawn only when switched on');
@@ -596,6 +596,15 @@ ok(document.body.textContent.includes('Show your Discord name?'), 'Discord asked
   drawn.length = 0;
   drawCard(canvas, { ...base, ...data.result, selfMarked: true, segmentLine: 'better than 72%', template: 'result', size: 'story' });
   ok(drawn.includes('self-marked') && !drawn.some((x) => x.includes('72%')), 'self-marked card says so and has no percentile');
+  drawn.length = 0;
+  drawCard(canvas, { ...base, ...data.invite, template: 'invite', size: 'story' });
+  ok(drawn.includes('SARA42') && drawn.includes('Join with my code'), 'invite card carries the invite code');
+  drawn.length = 0;
+  drawCard(canvas, { ...base, ...data.grid, template: 'grid', size: 'square', showCode: true, inviteCode: 'SARA42' });
+  ok(drawn.some((x) => x === 'Join with my code SARA42'), 'any card can carry the code when switched on');
+  drawn.length = 0;
+  drawCard(canvas, { ...base, ...data.grid, template: 'grid', size: 'square', inviteCode: 'SARA42' });
+  ok(!drawn.some((x) => x.includes('SARA42')), 'no code unless switched on');
   ok(paperLabel('9702_w23_qp_41') === 'Paper 4 · 2023 Oct/Nov' && feedLine({ kind: 'streak', data: { days: 7 } }) === 'reached a 7 day streak', 'feed template helpers');
   render(null, root); await tick();
 }
@@ -681,6 +690,26 @@ ok(root.textContent.includes('2 Kinematics') && root.textContent.includes('AI he
   render(h(m.MsReader, { blocks: [{ ...blk, grid: null }] }), root); await tick();
   ok(!root.querySelector('.ms-reader'), 'no grid: no reader (full strip shows as before)');
   render(null, root); await tick();
+}
+// Share and earn: limits come from the server; under-16s see cards but no claim form; a story needs no link.
+{
+  const st = { why_not: null, post_credits: 3, monthly_cap: 15, weekly_posts: 2, big_views: 10000, big_credits: 15, earned_month: 3, code: 'SARA42',
+    posts: [{ id: '11111111-1111-1111-1111-111111111111', kind: 'post', platform: 'instagram', status: 'accepted', credits: 3, created_at: new Date().toISOString(), big: null }] };
+  m.rpcMocks.app_share_status = () => st;
+  render(h(m.Earn, { go() {} }), root); await tick(60);
+  const t = root.textContent;
+  ok(t.includes('earns 3 credits') && t.includes('up to 15 a month') && t.includes('10,000') && t.includes('SARA42') && t.includes('we both get free credits'), 'Earn shows the server\'s numbers and a caption that says credits are earned');
+  ok(!/like|likes/i.test(t.replace(/likely/gi, '')), 'Earn never asks for likes');
+  ok(root.querySelector('input[type=url]') && root.querySelector('input[type=file]'), 'a post needs a link and a screenshot');
+  const sel = root.querySelector('select'); sel.value = 'story'; sel.dispatchEvent(new Event('change', { bubbles: true })); await tick();
+  ok(!root.querySelector('input[type=url]'), 'a story needs only a screenshot');
+  ok(!!btn('claim 10,000 views'), 'an accepted post can claim the views reward');
+  render(null, root); await tick();
+  m.rpcMocks.app_share_status = () => ({ ...st, why_not: 'under16', posts: [] });
+  render(h(m.Earn, { go() {} }), root); await tick(60);
+  ok(root.textContent.includes('16 and over') && !root.querySelector('input[type=file]') && !!btn('invite card'), 'under-16s can still make cards but can\'t claim');
+  render(null, root); await tick();
+  delete m.rpcMocks.app_share_status;
 }
 console.log(errors.length ? `ERRORS: ${errors.map(String).join(' | ')}` : 'ALL GOOD');
 process.exit(errors.length ? 1 : 0);

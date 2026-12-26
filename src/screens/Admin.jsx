@@ -23,6 +23,7 @@ const TABS = [
   { id: 'schools', label: 'Schools and drills' },
   { id: 'marketing', label: 'Marketing' },
   { id: 'signup', label: 'Sign-up' },
+  { id: 'share', label: 'Share and earn' },
   { id: 'planner', label: 'Planner' },
   { id: 'system', label: 'System' },
   { id: 'settings', label: 'Settings' },
@@ -70,6 +71,7 @@ export function Admin({ me }) {
       {tab === 'planner' && <LazyTab load={() => import('./AdminPlanner.jsx')} name="AdminPlanner" />}
       {tab === 'system' && <LazyTab load={() => import('./AdminSystem.jsx')} name="AdminSystem" />}
       {tab === 'signup' && <LazyTab load={() => import('./AdminSignup.jsx')} name="AdminSignup" />}
+      {tab === 'share' && <LazyTab load={() => import('./AdminShare.jsx')} name="AdminShare" />}
     </div>
   );
 }

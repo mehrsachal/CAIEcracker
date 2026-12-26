@@ -252,3 +252,6 @@ export const resetTime = () => '5:00 AM';
 export const limitText = (m) => m;
 export const scanQuota = async () => ({ limit: 100, used: 0, resets_at: null });
 export const clearStudentData = () => {};
+// Share and earn: the screen sends one post through the share-check function.
+export const shareCalls = [];
+export async function shareCheck(body) { shareCalls.push(body); return { status: 'accepted', credits: 3, message: 'Thanks for sharing. 3 credits added.' }; }

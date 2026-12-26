@@ -165,6 +165,8 @@ async function callFn(name, body) {
 }
 
 export const aiCheck = (body) => callFn('ai-mark', body);
+// Share and earn: one post link and screenshot, checked on the server.
+export const shareCheck = (body) => callFn('share-check', body);
 // Examiner test (admin only): marks one small batch of the private sample answers per call.
 export const examinerBatch = () => callFn('ai-mark', { mode: 'examiner' });
 // Quiz and marking extras (group D): free re-check, AI help, mark reports, late AI marks, question extras.

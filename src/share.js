@@ -9,8 +9,8 @@ const PENCIL = '#FFC93C';
 const WHITE = '#FFFFFF';
 const FONT = 'Nunito, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
-export const TEMPLATES = ['result', 'paper', 'streak', 'grid', 'subject_grid', 'duel', 'badge'];
-const BG = { streak: RED, badge: RED, duel: RED, result: NAVY, paper: NAVY, grid: NAVY, subject_grid: NAVY };
+export const TEMPLATES = ['result', 'paper', 'streak', 'grid', 'subject_grid', 'duel', 'badge', 'invite'];
+const BG = { streak: RED, badge: RED, duel: RED, invite: RED, result: NAVY, paper: NAVY, grid: NAVY, subject_grid: NAVY };
 
 function font(ctx, size, weight = 800) { ctx.font = `${weight} ${size}px ${FONT}`; }
 function text(ctx, s, x, y, size, { weight = 800, color = WHITE, align = 'center', max } = {}) {
@@ -135,10 +135,24 @@ export function drawCard(canvas, d) {
       if (d.rule) sub(d.rule, story ? 410 : 300, 42);
       break;
     }
+    case 'invite': {
+      // Share and earn card: what the app is, and the student's invite code. No marks, no papers, no Cambridge marks.
+      text(ctx, 'Past papers,', W / 2, mid - (story ? 170 : 150), story ? 110 : 92, { weight: 900 });
+      text(ctx, 'one question at a time', W / 2, mid - (story ? 50 : 50), story ? 76 : 64, { weight: 900 });
+      sub('O and A Level practice with marking', story ? 60 : 30, 44);
+      if (d.inviteCode) {
+        sub('Join with my code', story ? 200 : 140, 46);
+        font(ctx, story ? 104 : 88, 900); const cw = ctx.measureText(d.inviteCode).width + 100;
+        ctx.fillStyle = PENCIL; roundRect(ctx, W / 2 - cw / 2, mid + (story ? 240 : 170), cw, story ? 150 : 128, story ? 75 : 64); ctx.fill();
+        text(ctx, d.inviteCode, W / 2, mid + (story ? 350 : 265), story ? 104 : 88, { color: NAVY, weight: 900 });
+      }
+      break;
+    }
     default: throw new Error('Unknown card');
   }
 
   // Optional lines, only when switched on for this share.
+  if (d.showCode && d.inviteCode && d.template !== 'invite') text(ctx, `Join with my code ${d.inviteCode}`, W / 2, H - (story ? 280 : 110), 44, { color: PENCIL, max: W - 140 });
   const extras = [d.showSchool && d.school ? d.school : null, d.showFlag && d.flagName ? d.flagName : null].filter(Boolean).join(' · ');
   if (extras) text(ctx, extras, W / 2, H - (story ? 360 : 150), 40, { max: W - 140 });
   // Footer in the bottom band: @username left, site right.

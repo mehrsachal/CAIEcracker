@@ -193,6 +193,7 @@ function EarnCredits() {
     <section class="card earn">
       <ul class="earn-list">{rows.map(([icon, what, how]) => <li><span class="earn-icon"><Icon name={icon} size={20} /></span><div><b>{what}</b><small class="muted">{how}</small></div></li>)}</ul>
       <p class="muted tiny">You can earn up to {r.monthly_cap} free credits a month. This month: {r.earned_this_month}.</p>
+      <a class="btn btn-secondary block" href="#/earn">Share a post and earn credits</a>
       {link && (
         <div class="invite-box">
           <p class="small"><b>Your invite link</b>{inv.joined ? ` · ${inv.joined} joined, ${inv.rewarded} counted` : ''}</p>

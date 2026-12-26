@@ -35,6 +35,7 @@ const Legal = lazyScreen(() => import('./screens/Legal.jsx'), 'Legal', 'list');
 const Admin = lazyScreen(() => import('./screens/Admin.jsx'), 'Admin', 'list');
 const Help = lazyScreen(() => import('./screens/Help.jsx'), 'Help', 'list');
 const Store = lazyScreen(() => import('./screens/Store.jsx'), 'Store', 'list');
+const Earn = lazyScreen(() => import('./screens/Earn.jsx'), 'Earn', 'list');
 
 try { document.documentElement.dataset.theme = localStorage.getItem('cc.theme') || 'light'; } catch (_) { /* private mode */ }
 
@@ -336,7 +337,7 @@ function Signed({ user }) {
   const locked = subjects.length === 0;
   // Props every tab slot receives (see src/screens/SHELL.md).
   const shared = { user, me, profile, setProfile, stats, topics, ready, subject, setSubject, go, onStart: start, refreshMe };
-  const tabFor = { store: 'me', arena: 'friends', duel: 'friends', duelplay: 'friends', warmup: 'practice', help: 'me' }[tab] || tab;
+  const tabFor = { store: 'me', earn: 'me', arena: 'friends', duel: 'friends', duelplay: 'friends', warmup: 'practice', help: 'me' }[tab] || tab;
   const sub0 = me?.subscription;
   const renewSoon = !!(sub0 && ['active', 'trialing', 'past_due'].includes(sub0.status) && !sub0.cancel_at_period_end && sub0.current_period_end);
   return (
@@ -366,6 +367,7 @@ function Signed({ user }) {
         {(tab === 'duel' || tab === 'duelplay') && <DuelScreen kind={tab === 'duelplay' ? 'play' : 'link'} id={sub} go={go} />}
         {tab === 'warmup' && <WarmupScreen subjects={subjects.map((x) => x.code)} onClose={() => go('practice/drills')} />}
         {tab === 'store' && <Store me={me} refreshMe={refreshMe} />}
+        {tab === 'earn' && <Earn go={go} />}
         {tab === 'help' && <Help subpage={sub} go={go} />}
         {tab === 'admin' && <Admin me={me} />}
         {['terms', 'privacy', 'refunds', 'contact'].includes(tab) && <Legal page={tab} onBack={() => go('me')} />}

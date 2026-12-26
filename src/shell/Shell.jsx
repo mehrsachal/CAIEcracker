@@ -67,7 +67,7 @@ export const REDIRECTS = {
   settings: 'me/settings', classes: 'me/classes', teacher: 'me/teacher', drills: 'practice/drills',
   compete: 'friends/compete', school: 'friends/school', u: 'friends/u',
 };
-const EXTRA = ['store', 'admin', 'arena', 'duel', 'duelplay', 'warmup', 'terms', 'privacy', 'refunds', 'contact', 'help'];
+const EXTRA = ['store', 'earn', 'admin', 'arena', 'duel', 'duelplay', 'warmup', 'terms', 'privacy', 'refunds', 'contact', 'help'];
 export function parseRoute(hash) {
   const full = String(hash || '').replace(/^#\/?/, '');
   const query = full.includes('?') ? full.slice(full.indexOf('?')) : '';

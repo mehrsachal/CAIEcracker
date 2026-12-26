@@ -3,6 +3,7 @@
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { countryName, profileLink, socialMe } from '../../api/social.js';
+import { loadMyInvite } from '../../api.js';
 import { cardBlob, drawCard } from '../../share.js';
 import { Btn, Sheet, Toggle } from '../../ui.jsx';
 import './social.css';
@@ -25,11 +26,13 @@ function ShareUI({ input, onClose }) {
   const [size, setSize] = useState('story');
   const [showSchool, setShowSchool] = useState(false);
   const [showFlag, setShowFlag] = useState(false);
+  const [code, setCode] = useState(null);
+  const [showCode, setShowCode] = useState(!!input.withCode || input.template === 'invite');
   const [url, setUrl] = useState(null);
   const [msg, setMsg] = useState(null);
   const canvas = useRef(null);
-  useEffect(() => { socialMe().then(setMe).catch(() => setMe({})); }, []);
-  const card = toCard({ ...input, size, showSchool, showFlag }, me);
+  useEffect(() => { socialMe().then(setMe).catch(() => setMe({})); loadMyInvite().then((i) => setCode(i?.code || null)).catch(() => {}); }, []);
+  const card = toCard({ ...input, size, showSchool, showFlag, showCode, inviteCode: showCode ? code : null }, me);
   useEffect(() => {
     if (!me) return;
     try {
@@ -37,7 +40,7 @@ function ShareUI({ input, onClose }) {
       drawCard(c, card);
       setUrl(c.toDataURL('image/png'));
     } catch (e) { setMsg(e.message); }
-  }, [me, size, showSchool, showFlag]);
+  }, [me, size, showSchool, showFlag, showCode, code]);
   const file = async () => { const b = await cardBlob(card); return new File([b], `caie-cracker-${card.template}.${b.type === 'image/png' ? 'png' : 'jpg'}`, { type: b.type }); };
   async function share() {
     try {
@@ -64,6 +67,7 @@ function ShareUI({ input, onClose }) {
         </div>
         {me && !me.minor && me.school && <Toggle on={showSchool} label="Show my school" onChange={setShowSchool} />}
         {me && me.flag_country && <Toggle on={showFlag} label="Show my flag" onChange={setShowFlag} />}
+        {code && input.template !== 'invite' && <Toggle on={showCode} label="Add my invite code" onChange={setShowCode} />}
         <Btn class="block" onClick={share} disabled={!url}>Share</Btn>
         <div class="row-btns" style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
           <Btn kind="secondary" onClick={async () => download(await file())} disabled={!url}>Save image</Btn>

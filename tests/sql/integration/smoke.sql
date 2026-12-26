@@ -452,3 +452,51 @@ update pp_settings set value = 'true' where key = 'phone_bot_check_confirmed';
 select pg_temp.ok((srv_sms_allow('+15551234567')->>'reason') = 'country', 'P01 only allowed countries');
 select pg_temp.ok((srv_sms_allow('+923001234567')->>'reason') = 'no_gateway', 'P01 nothing is sent with no gateway');
 select pg_temp.ok(not exists (select 1 from pp_sms_log where phone_hash like '%3001234567%'), 'P01 phone numbers are stored only as hashes');
+-- ---------- Q01: share and earn ----------
+insert into auth.users(id, email, email_confirmed_at, created_at) values ('dddddddd-0000-0000-0000-0000000000d1', 's1@test.invalid', now() - interval '5 days', now() - interval '5 days')
+  on conflict do nothing;
+select pp__setup_user('dddddddd-0000-0000-0000-0000000000d1', 's1');
+update pp_profiles set school_year = 13, level = 'A', invite_code = 'SHARE42' where user_id = 'dddddddd-0000-0000-0000-0000000000d1';
+select pg_temp.ok(not pp__is_minor('dddddddd-0000-0000-0000-0000000000d1'), 'Q01 test student is 16+');
+update pp_settings set value = 'true' where key = 'ai_enabled';
+select pg_temp.ok(pp__share_url_key('instagram', 'https://www.instagram.com/reel/AbC123xyz/?igsh=track') = 'abc123xyz', 'Q01 an Instagram reel link is reduced to the post');
+select pg_temp.ok(pp__share_url_key('instagram', 'https://evil.example/instagram.com/reel/AbC123xyz') is null, 'Q01 a look-alike link is refused');
+select pg_temp.ok(pp__share_url_key('youtube', 'https://youtube.com/shorts/abcdefghijk') = 'abcdefghijk', 'Q01 a YouTube Shorts link works');
+select pg_temp.ok((srv_share_begin('cccccccc-0000-0000-0000-0000000000c3', 'post', 'instagram', 'https://instagram.com/p/AAAAA1', repeat('a', 64))->>'why') = 'under16', 'Q01 under-16s can''t claim post credits');
+insert into r select 'sp1', srv_share_begin('dddddddd-0000-0000-0000-0000000000d1', 'post', 'instagram', 'https://instagram.com/p/AAAAA1', repeat('a', 64));
+select pg_temp.ok(((select v from r where k = 'sp1')->>'ok')::boolean and ((select v from r where k = 'sp1')->>'ai')::boolean and (select v from r where k = 'sp1')->>'code' = 'SHARE42', 'Q01 an adult''s post starts a check with the AI');
+select pg_temp.ok((srv_share_begin('dddddddd-0000-0000-0000-0000000000d1', 'post', 'instagram', 'https://www.instagram.com/p/AAAAA1/?x=1', repeat('b', 64))->>'why') = 'link_used', 'Q01 the same post can''t be claimed twice');
+select pg_temp.ok((srv_share_begin('dddddddd-0000-0000-0000-0000000000d1', 'post', 'tiktok', 'https://www.tiktok.com/@me/video/1234567890', repeat('a', 64))->>'why') = 'picture_used', 'Q01 the same screenshot can''t be used twice');
+select pg_temp.ok((srv_share_finish(((select v from r where k = 'sp1')->>'post_id')::uuid, 'dddddddd-0000-0000-0000-0000000000d1/' || ((select v from r where k = 'sp1')->>'post_id') || '.jpg',
+  '{"about_app": true, "card_or_name_visible": true, "code_visible": true, "real": true, "injection": false, "confidence": 0.9}', 0.0003)->>'credits')::int = 3, 'Q01 a clear post earns 3 credits');
+insert into r select 'sp2', srv_share_begin('dddddddd-0000-0000-0000-0000000000d1', 'post', 'tiktok', 'https://www.tiktok.com/@me/video/1234567890', repeat('c', 64));
+select pg_temp.ok((srv_share_finish(((select v from r where k = 'sp2')->>'post_id')::uuid, null,
+  '{"about_app": true, "card_or_name_visible": true, "code_visible": true, "real": true, "injection": true, "confidence": 0.95}', 0.0003)->>'status') = 'waiting', 'Q01 a picture that tries to instruct the AI waits for a person');
+select pg_temp.ok((srv_share_begin('dddddddd-0000-0000-0000-0000000000d1', 'post', 'youtube', 'https://youtu.be/abcdefghijk', repeat('d', 64))->>'why') = 'weekly', 'Q01 two posts a week');
+insert into r select 'big', srv_share_begin('dddddddd-0000-0000-0000-0000000000d1', 'big', 'other', null, repeat('e', 64), ((select v from r where k = 'sp1')->>'post_id')::uuid);
+select pg_temp.ok(((select v from r where k = 'big')->>'ok')::boolean and not ((select v from r where k = 'big')->>'ai')::boolean, 'Q01 a views claim skips the AI');
+select pg_temp.ok((srv_share_finish(((select v from r where k = 'big')->>'post_id')::uuid, null, '{"about_app": true, "card_or_name_visible": true, "code_visible": true, "real": true, "confidence": 1}', 0)->>'status') = 'waiting', 'Q01 a views claim always waits for an admin');
+select pg_temp.ok((srv_share_begin('dddddddd-0000-0000-0000-0000000000d1', 'big', 'other', null, repeat('f', 64), ((select v from r where k = 'sp1')->>'post_id')::uuid)->>'why') = 'claimed', 'Q01 one views claim per post');
+select pg_temp.ok(not has_function_privilege('authenticated', 'public.srv_share_begin(uuid,text,text,text,text,uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public.srv_share_finish(uuid,text,jsonb,numeric)', 'execute')
+  and not has_function_privilege('authenticated', 'public.pp__share_pay(uuid,integer,text)', 'execute'), 'Q01 students can''t call the checking steps');
+select pg_temp.as_user('dddddddd-0000-0000-0000-0000000000d1');
+set role authenticated;
+select pg_temp.ok((app_share_status()->>'earned_month')::int = 3 and app_share_status()->>'why_not' = 'weekly', 'Q01 the student sees what they earned and why they wait');
+select pg_temp.fails($q$select admin_share_queue()$q$, '', 'Q01 only admins see the queue');
+select pg_temp.fails($q$select * from pp_share_posts$q$, '', 'Q01 students can''t read the posts table');
+reset role;
+select pg_temp.as_user('cccccccc-0000-0000-0000-0000000000e5');
+set role authenticated;
+select pg_temp.ok(jsonb_array_length(admin_share_queue()->'waiting') = 2, 'Q01 the admin sees two waiting');
+select admin_share_decide(((select v from r where k = 'big')->>'post_id')::uuid, 'accept');
+select pg_temp.fails($q$select admin_share_settings('{"post_credits": 500}')$q$, 'between', 'Q01 numbers stay within limits');
+select admin_share_decide(((select v from r where k = 'sp1')->>'post_id')::uuid, 'reverse', 'Not a real post');
+reset role;
+select pg_temp.ok((select coalesce(sum(delta), 0) from pp_credit_ledger where user_id = 'dddddddd-0000-0000-0000-0000000000d1' and (source_ref like 'share:%' or source_ref like 'share_reverse:%')) = 0
+  and (select count(*) from pp_credit_ledger where user_id = 'dddddddd-0000-0000-0000-0000000000d1' and source_ref like 'share:%') = 2,
+  'Q01 a views claim adds 15 after the admin accepts; reversing the post takes back the post''s 3 and the views'' 15');
+select pg_temp.ok((select status from pp_share_posts where id = ((select v from r where k = 'sp1')->>'post_id')::uuid) = 'reversed', 'Q01 the reversed post shows to the student');
+select pg_temp.ok((srv_share_expire()->'delete_paths') = '[]'::jsonb, 'Q01 nothing younger than 30 days is deleted');
+update pp_share_posts set created_at = now() - interval '31 days' where id = ((select v from r where k = 'sp1')->>'post_id')::uuid;
+select pg_temp.ok(jsonb_array_length(srv_share_expire()->'delete_paths') = 1, 'Q01 screenshots older than 30 days are listed for deleting');

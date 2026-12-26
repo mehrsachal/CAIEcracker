@@ -5,6 +5,7 @@
 import { db } from './shared.ts';
 
 const PATH = /^[0-9a-f-]{36}\/(letterhead|id)-[A-Za-z0-9]{8,40}\.(jpg|jpeg|png|webp|pdf)$/;
+const SHARE_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/;
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response('Use POST', { status: 405 });
@@ -20,7 +21,17 @@ Deno.serve(async (req) => {
       if (!e) removed += chunk.length;
     }
     const { data: marked } = paths.length ? await db.rpc('srv_teacher_docs_deleted', { p_paths: paths }) : { data: 0 };
-    return Response.json({ expired: data?.expired ?? 0, removed, marked: marked ?? 0 });
+    // Share and earn screenshots: deleted 30 days after they were sent.
+    let shareRemoved = 0; const gone: string[] = [];
+    const { data: sh } = await db.rpc('srv_share_expire');
+    const sp: string[] = (sh?.delete_paths || []).filter((p: string) => SHARE_PATH.test(p));
+    for (let i = 0; i < sp.length; i += 100) {
+      const chunk = sp.slice(i, i + 100);
+      const { error: e } = await db.storage.from('share-proofs').remove(chunk);
+      if (!e) { shareRemoved += chunk.length; gone.push(...chunk); }
+    }
+    if (gone.length) await db.rpc('srv_share_deleted', { p_paths: gone });
+    return Response.json({ expired: data?.expired ?? 0, removed, marked: marked ?? 0, share_removed: shareRemoved });
   } catch (_) {
     return Response.json({ error: 'cleanup_failed' }, { status: 500 });
   }
